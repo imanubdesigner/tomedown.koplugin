@@ -263,6 +263,39 @@ When *Settings → Notes & highlights → Highlight color* is enabled (off by de
 - **p. 12** · 16 Nov 2026 | 10:25 · Key idea
 ```
 
+<div class="spotlight doc-spotlight" role="region" aria-label="Highlight colour settings and Obsidian semantic aliases">
+  <div class="spotlight-tabs" role="tablist" aria-label="Highlight colour views">
+    <button type="button" class="spotlight-tab is-active" role="tab" aria-selected="true" aria-controls="hl-color-menu-slide" id="tab-hl-color-menu">
+      <span class="spotlight-tab-num">01</span>
+      <span class="spotlight-tab-text">
+        <strong>Highlight color &amp; aliases</strong>
+        <span class="spotlight-tab-sub">KOReader settings &amp; custom map</span>
+      </span>
+    </button>
+    <button type="button" class="spotlight-tab" role="tab" aria-selected="false" aria-controls="hl-color-obsidian-slide" id="tab-hl-color-obsidian">
+      <span class="spotlight-tab-num">02</span>
+      <span class="spotlight-tab-text">
+        <strong>Semantic aliases in Obsidian</strong>
+        <span class="spotlight-tab-sub">KOReader colours → Obsidian notes</span>
+      </span>
+    </button>
+  </div>
+  <div class="spotlight-stage">
+    <figure class="spotlight-slide is-active" id="hl-color-menu-slide" role="tabpanel" aria-labelledby="tab-hl-color-menu">
+      <div class="doc-device-figure doc-device-figure-wide">
+        <img src="{{base}}/assets/img/highlight-colors-menu.svg" alt="Settings → Notes &amp; highlights → Highlight color and Color aliases submenus in KOReader" width="761" height="647" loading="lazy" decoding="async" />
+      </div>
+      <figcaption class="spotlight-caption">Enable <em>Highlight color</em> and map any KOReader colour to a custom semantic alias.</figcaption>
+    </figure>
+    <figure class="spotlight-slide" id="hl-color-obsidian-slide" role="tabpanel" aria-labelledby="tab-hl-color-obsidian">
+      <div class="doc-device-figure doc-device-figure-wide">
+        <img src="{{base}}/assets/img/highlight-colors-aliases.svg" alt="KOReader highlight colours paired with semantic aliases rendered in Obsidian" width="731" height="647" loading="lazy" decoding="async" />
+      </div>
+      <figcaption class="spotlight-caption">Three highlight colours in KOReader exported as <code>Key Idea</code>, <code>Example</code>, and <code>Disagree</code> in Obsidian.</figcaption>
+    </figure>
+  </div>
+</div>
+
 ### Highlight separators
 
 When *Settings → Notes & highlights → Highlight separator* (or *Current book → Format & layout → Notes & highlights → Highlight separator*) is configured, Tomedown separates consecutive highlights inside each chapter using pure CommonMark syntax compatible with **Obsidian**, **Standard (GitHub / HTML)**, and **CommonMark**:
@@ -272,6 +305,10 @@ When *Settings → Notes & highlights → Highlight separator* (or *Current book
 - **Dots (`· · ·`)**: light typographic `· · ·` divider between highlights, keeping `---` for chapter breaks.
 - **Editorial + Dots (`· · ·`)**: folds page/date/colour metadata directly inside the blockquote (`> — *p. 3 · 23 Nov 2026 | 22:17 · Yellow*`) with `· · ·` between notes.
 - **Editorial + Line (`---`)**: combines inline quote attribution with `---` between notes and `##` chapter headings.
+
+<figure class="doc-device-figure doc-device-figure-wide">
+  <img src="{{base}}/assets/img/highlights_4_separators.svg" alt="Settings → Notes &amp; highlights → Highlight separator menu in KOReader" width="761" height="647" loading="lazy" decoding="async" />
+</figure>
 
 <figure class="doc-specimen">
   <div class="doc-specimen-mat">
@@ -458,6 +495,18 @@ For devices equipped with a stylus (Kindle Scribe, Kobo Sage/Elipsa, Onyx Boox, 
 - **p. 25** · 16 Nov 2026 | 12:05 · ✍️ Handwritten note
   - **Note** — *Margin sketch and arrow*
 ```
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">KOReader InkAway · Obsidian vector SVG</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/handwritten-note-inkaway.webp" alt="InkAway handwritten margin sketch in KOReader exported as a crisp vector SVG card in Obsidian with block ID and Handwritten note metadata" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
+</figure>
 
 ## Reading Digest (`00 - Reading Digest.md`)
 

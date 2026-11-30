@@ -172,6 +172,18 @@ If your device supports a stylus (e.g. Kindle Scribe, Kobo Sage/Elipsa, Android 
 - Drawings are saved into the `drawings/` folder inside your vault (customizable via **Settings → Export → File names & folders → Drawings folder**).
 - Drawings are embedded with standard Markdown syntax (`![Handwritten note · p. X](drawings/...)`) and receive permanent block IDs (`^hl-xxxxxxxx`).
 
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">KOReader InkAway · Obsidian vector SVG</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/handwritten-note-inkaway.webp" alt="InkAway handwritten margin sketch in KOReader exported as a crisp vector SVG card in Obsidian with block ID and Handwritten note metadata" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
+</figure>
+
 ## Personal notes format, details, chapters & context
 
 In **Settings → Notes & highlights**:
@@ -181,6 +193,7 @@ In **Settings → Notes & highlights**:
 - **Chapter headings**: choose **Heading 1 (`#`)**, **Heading 2 (`##`)**, **Heading 3 (`###`)**, or **None (continuous list)**.
 - **Highlight context**: on reflowable books (EPUB, FB2, MOBI…), extracts the words right before and after your highlight and adds a `- **Context:** *…*` line below the quote.
 - **Highlight color & Color aliases**: appends the highlight's colour (`· Yellow`) or a custom semantic alias configured in **Color aliases** (e.g. `Yellow → Key idea`, `Blue → Question`) to the metadata line.
+- **Highlight separator**: separates consecutive highlights with **None** *(default)*, **Line (`---`)**, **Dots (`· · ·`)**, **Editorial + Dots (`· · ·`)**, or **Editorial + Line (`---`)**.
 - **Link IDs on highlights**: appends a stable `^hl-xxxxxxxx` block ID at the end of each quote so Obsidian can link to or embed a single highlight.
 
 <figure class="doc-specimen">
