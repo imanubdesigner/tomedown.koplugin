@@ -1067,7 +1067,7 @@ function M:exportDigest(touchmenu)
         note_style = getNoteStyle(),
         overview_style = getOverviewStyle(),
         highlight_color = shared.getHighlightColor(),
-        color_aliases = shared.getHighlightColorAliases(),
+        color_aliases = shared.getEffectiveHighlightColorAliases(),
     })
     local ok, err = util.writeToFile(digest_md, digest_path, true, false, true)
     if not ok then
@@ -1324,7 +1324,7 @@ function M:runExport(files, opts)
                         chapter_headings = getChapterHeadings(file),
                         highlight_context = getHighlightContext(file),
                         highlight_color = shared.getHighlightColor(file),
-                        color_aliases = shared.getHighlightColorAliases(),
+                        color_aliases = shared.getEffectiveHighlightColorAliases(),
                         highlight_separator = shared.getHighlightSeparator(file),
                         book_heading = getBookHeading(file),
                         overview_style = getOverviewStyle(file),
@@ -1716,7 +1716,7 @@ function M:runExport(files, opts)
                 note_style = getNoteStyle(),
                 overview_style = getOverviewStyle(),
                 highlight_color = shared.getHighlightColor(),
-                color_aliases = shared.getHighlightColorAliases(),
+                color_aliases = shared.getEffectiveHighlightColorAliases(),
             })
             local digest_ok, digest_err =
                 util.writeToFile(digest_md, digest_path, true, false, true)
