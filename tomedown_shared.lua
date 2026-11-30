@@ -1362,6 +1362,90 @@ local function resetHighlightColorAliases()
     setSetting("highlight_color_aliases", nil)
 end
 
+-- Reads any highlight colour names customized in KOReader (e.g. via a user
+-- patch overriding ReaderHighlight.highlight_colors or getHighlightColorString).
+-- Compares against KOReader's own gettext default so stock localized colour
+-- names are left to Tomedown's normal labels.
+local function getKOReaderHighlightColorNames(reader_highlight, ko_gettext)
+    local out = {}
+    local rh = reader_highlight
+    if rh == nil then
+        local ok, mod = pcall(require, "apps/reader/modules/readerhighlight")
+        if ok and type(mod) == "table" then
+            rh = mod
+        end
+    end
+    if type(rh) ~= "table" then
+        return out
+    end
+    local ko_t = ko_gettext
+    if ko_t == nil then
+        local ok, mod = pcall(require, "gettext")
+        if ok and type(mod) == "function" then
+            ko_t = mod
+        end
+    end
+    local seen = {}
+    local keys = {}
+    for __, key in ipairs(HIGHLIGHT_COLORS) do
+        seen[key] = true
+        keys[#keys + 1] = key
+    end
+    if type(rh.highlight_colors) == "table" then
+        for __, pair in ipairs(rh.highlight_colors) do
+            if type(pair) == "table" and type(pair[2]) == "string" then
+                local k = pair[2]:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+                if k ~= "" and not seen[k] then
+                    seen[k] = true
+                    keys[#keys + 1] = k
+                end
+            end
+        end
+    end
+    local function lookup(key)
+        if type(rh.getHighlightColorString) == "function" then
+            local ok, label = pcall(rh.getHighlightColorString, rh, key)
+            if ok and type(label) == "string" then
+                return label
+            end
+        end
+        if type(rh.highlight_colors) == "table" then
+            for __, pair in ipairs(rh.highlight_colors) do
+                if type(pair) == "table" and type(pair[2]) == "string"
+                        and pair[2]:lower() == key and type(pair[1]) == "string" then
+                    return pair[1]
+                end
+            end
+        end
+        return nil
+    end
+    for __, key in ipairs(keys) do
+        local label = lookup(key)
+        if type(label) == "string" then
+            label = label:gsub("^%s+", ""):gsub("%s+$", "")
+            if label ~= "" and label:lower() ~= key then
+                local default_en = key:sub(1, 1):upper() .. key:sub(2)
+                local default_loc = ko_t and ko_t(default_en) or default_en
+                if label ~= default_en and label ~= default_loc then
+                    out[key] = label
+                end
+            end
+        end
+    end
+    return out
+end
+
+--- Effective highlight colour aliases for export: starts from any custom names
+-- renamed in KOReader, then overlays Tomedown's explicit Color aliases so
+-- Tomedown aliases always take precedence.
+local function getEffectiveHighlightColorAliases(reader_highlight, ko_gettext)
+    local out = getKOReaderHighlightColorNames(reader_highlight, ko_gettext)
+    for k, v in pairs(getHighlightColorAliases()) do
+        out[k] = v
+    end
+    return out
+end
+
 local function getSpecialMarker(file)
     local override = file and getBookStyleOverride(file, "special_marker")
     local marker = override or getSetting("special_marker", "callout")
@@ -1903,6 +1987,8 @@ return {
     getHighlightColor = getHighlightColor,
     setHighlightColor = setHighlightColor,
     getHighlightColorAliases = getHighlightColorAliases,
+    getKOReaderHighlightColorNames = getKOReaderHighlightColorNames,
+    getEffectiveHighlightColorAliases = getEffectiveHighlightColorAliases,
     setHighlightColorAlias = setHighlightColorAlias,
     resetHighlightColorAliases = resetHighlightColorAliases,
     getHighlightSeparator = getHighlightSeparator,

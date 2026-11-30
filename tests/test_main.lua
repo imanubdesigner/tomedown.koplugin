@@ -6429,6 +6429,56 @@ do
             and shared.getHighlightColorAliases().yellow == "Key idea",
         "37: settings backup restore recovers highlight_color and aliases")
 
+    -- KOReader custom highlight color names fallback (e.g. user patch on ReaderHighlight)
+    do
+        local fake_ko_t = function(s)
+            if s == "Red" then return "Rosso" end
+            return s
+        end
+        local fake_rh = {
+            highlight_colors = {
+                { "Rosso", "red" },         -- stock localized name -> must NOT be treated as custom
+                { "Yellow", "yellow" },     -- stock English name -> must NOT be treated as custom
+                { "Vocabulary", "blue" },   -- user-renamed colour -> must be picked up
+                { "Favourite", "green" },   -- user-renamed colour -> must be picked up
+            },
+            getHighlightColorString = function(self, key)
+                for __, pair in ipairs(self.highlight_colors) do
+                    if pair[2] == key then return pair[1] end
+                end
+                return key
+            end,
+        }
+        local ko_names = shared.getKOReaderHighlightColorNames(fake_rh, fake_ko_t)
+        T.check(ko_names.blue == "Vocabulary" and ko_names.green == "Favourite"
+                and ko_names.red == nil and ko_names.yellow == nil,
+            "37: getKOReaderHighlightColorNames detects only user-renamed colours, ignoring stock/localized defaults")
+
+        local eff_aliases = shared.getEffectiveHighlightColorAliases(fake_rh, fake_ko_t)
+        T.check(eff_aliases.yellow == "Key idea" and eff_aliases.blue == "Vocabulary"
+                and eff_aliases.green == "Favourite",
+            "37: Tomedown Color aliases take precedence over KOReader renamed colour fallback")
+
+        -- End-to-end export picks up ReaderHighlight fallback without polluting Tomedown's own alias map
+        local prev_rh = package.loaded["apps/reader/modules/readerhighlight"]
+        local prev_gt = package.loaded["gettext"]
+        package.loaded["apps/reader/modules/readerhighlight"] = fake_rh
+        package.loaded["gettext"] = fake_ko_t
+        shared.clearBookStyleOverrides(FILE)
+        plugin:invalidateExportHash(FILE)
+        cleanDir()
+        plugin:runExport({ FILE }, { force = true })
+        UIManager:runPending()
+        local fallback_md = T.readFile(DIR .. "/" .. BASE .. ".md") or ""
+        package.loaded["apps/reader/modules/readerhighlight"] = prev_rh
+        package.loaded["gettext"] = prev_gt
+        T.check(T.contains(fallback_md, "· Key idea\n")
+                and T.contains(fallback_md, "· Vocabulary\n"),
+            "37: exported Markdown uses Tomedown alias for Yellow and KOReader renamed fallback for Blue")
+        T.check(shared.getHighlightColorAliases().blue == nil,
+            "37: KOReader fallback never pollutes Tomedown's saved highlight_color_aliases")
+    end
+
     -- Clean up section 37 state
     shared.clearBookStyleOverrides(FILE)
     shared.setHighlightColor(false)
