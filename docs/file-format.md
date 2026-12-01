@@ -382,6 +382,30 @@ FLATTEN file.lists AS L
 WHERE contains(L.tags, "#Important")
 ```
 
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · List-item highlights</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/list-item-highlights.webp" alt="Obsidian note showing blockquote list-item highlights with colour tags outside italics, block IDs, and nested Context and Note sub-items" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Blockquote list-item highlights with colour tags on an indented continuation line and nested <code>Context</code> and <code>Note</code> sub-items.</figcaption>
+</figure>
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · Plain Dataview LIST &amp; TABLE queries</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/list-item-dataview.webp" alt="Obsidian Dataview LIST and TABLE queries filtering highlights by #Important tag and showing nested Context and Note details" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Plain Dataview <code>LIST</code> and <code>TABLE</code> queries filtering by colour tag (<code>L.tags</code>) and displaying nested <code>L.children</code> details without JavaScript.</figcaption>
+</figure>
+
 <a id="links-to-a-single-highlight"></a>
 ## Granular link IDs (Block references)
 
