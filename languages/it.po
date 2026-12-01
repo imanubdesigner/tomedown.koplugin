@@ -1390,3 +1390,24 @@ msgstr "Editoriale + Linea (---)"
 
 msgid "Note:"
 msgstr "Nota:"
+
+msgid "Setup cloud via phone (QR)…"
+msgstr "Configura cloud da telefono (QR)…"
+
+msgid "LuaSocket is unavailable on this device."
+msgstr "LuaSocket non è disponibile su questo dispositivo."
+
+msgid "Could not detect the Wi-Fi IP address. Please check your Wi-Fi connection."
+msgstr "Impossibile rilevare l'indirizzo IP Wi-Fi. Verifica la connessione Wi-Fi."
+
+msgid "Could not start local pairing server: "
+msgstr "Impossibile avviare il server di abbinamento locale: "
+
+msgid "Scan with your phone (same Wi-Fi) to configure cloud storage:"
+msgstr "Scansiona con il telefono (stessa rete Wi-Fi) per configurare il cloud:"
+
+msgid "Cloud QR pairing timed out."
+msgstr "Sessione di abbinamento QR scaduta."
+
+msgid "Cloud storage configured: %1"
+msgstr "Archiviazione cloud configurata: %1"

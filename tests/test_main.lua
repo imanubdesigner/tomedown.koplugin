@@ -1172,14 +1172,15 @@ T.check(settings[4].text == "\xEF\x81\x9A  Book info", "book info group with ico
 T.check(settings[5].text == "\xEE\xB4\xBE  Cloud upload", "cloud upload group with icon")
 T.check(settings[6].text == "\xEF\x89\x89  My notes", "my notes group with icon")
 T.check(settings[7].text == "\xEE\xB6\xAE  App & updates", "app & updates group with icon")
--- Cloud upload: three fixed rows (Upload to cloud, Destination, Re-upload all files…).
+-- Cloud upload: four fixed rows (Upload to cloud, Destination, Setup via QR, Re-upload all files…).
 local cloud = settings[5].sub_item_table
 local updates = settings[7].sub_item_table
-T.check(#cloud == 3, "cloud rows without a server: " .. #cloud)
+T.check(#cloud == 4, "cloud rows without a server: " .. #cloud)
 T.check(#updates == 5, "app & updates rows: " .. #updates)
 T.check(cloud[1].text == "Upload to cloud", "upload entry")
 T.check(cloud[2].text_func() == "Destination: Not set", "destination not set")
-T.check(cloud[3].text == "\xEE\xB4\xBE  Re-upload all files…", "re-upload entry")
+T.check(cloud[3].text == "Setup cloud via phone (QR)…", "qr pairing setup entry")
+T.check(cloud[4].text == "\xEE\xB4\xBE  Re-upload all files…", "re-upload entry")
 -- Export: 10 rows when Reading digest is off; 11 when Reading digest is checked
 local files = settings[1].sub_item_table
 T.check(#files == 10, "export rows when digest off: " .. #files)
