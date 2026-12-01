@@ -1297,6 +1297,7 @@ function render.buildBookMd(book, opts)
     local show_context = opts.highlight_context == true
     local show_color = opts.highlight_color == true
     local color_aliases = opts.color_aliases
+    local as_list_item = opts.list_item_highlights == true
     local footnotes = {}
 
     local function formatContext(a)
@@ -1344,12 +1345,15 @@ function render.buildBookMd(book, opts)
                     alt = alt .. " · p. " .. tostring(a.page)
                 end
                 local img_md = "![" .. alt .. "](" .. render.encodeLinkTarget(a.drawing) .. ")"
+                local img_pfx = as_list_item and "> - " or "> "
                 if as_callout then
                     add("> [!highlight]")
-                    add("> " .. img_md)
+                    add(img_pfx .. img_md)
                 elseif as_alert then
                     add("> [!IMPORTANT]")
-                    add("> " .. img_md)
+                    add(img_pfx .. img_md)
+                elseif as_list_item then
+                    add("> - " .. img_md)
                 else
                     add(img_md)
                 end
@@ -1359,7 +1363,7 @@ function render.buildBookMd(book, opts)
                 elseif as_alert then
                     add("> [!IMPORTANT]")
                 end
-                add("> ✍️ " .. tostring(a.text or _("Handwritten note")))
+                add((as_list_item and "> - ✍️ " or "> ✍️ ") .. tostring(a.text or _("Handwritten note")))
             end
         else
             if as_callout then
@@ -1383,15 +1387,29 @@ function render.buildBookMd(book, opts)
                     wrapStyled(quote_lines, "**", "**", "**", "⭐ ")
                 end
             end
-            for __, line in ipairs(quote_lines) do
-                add("> " .. line)
+            if as_list_item then
+                for lidx, line in ipairs(quote_lines) do
+                    if lidx == 1 then
+                        add("> - " .. line)
+                    elseif line:match("^%s*$") then
+                        add(">")
+                    else
+                        add(">   " .. line)
+                    end
+                end
+            else
+                for __, line in ipairs(quote_lines) do
+                    add("> " .. line)
+                end
             end
         end
         -- Obsidian block ID: the end of the last line of the quote (or
         -- of the callout), after any closing emphasis. Checked in
         -- Obsidian: a link jumps to, and an embed shows, the whole
         -- quote, multi-paragraph and callout included.
-        if opts.block_ids and a.id and not is_std then
+        -- In list-item mode, ^hl-... is appended after inline metadata
+        -- so it remains at the very end of the list-item line.
+        if not as_list_item and opts.block_ids and a.id and not is_std then
             out[#out] = out[#out] .. " ^" .. a.id
         end
 
@@ -1428,7 +1446,61 @@ function render.buildBookMd(book, opts)
                 note_lines = nil
             end
         end
-        if is_editorial_sep and not a.handwritten then
+        if as_list_item then
+            local meta_parts = {}
+            if a.handwritten then
+                meta_parts[#meta_parts + 1] = "✍️ " .. _("Handwritten note")
+            elseif show_color then
+                local col_label = formatHighlightColor(a.color, color_aliases)
+                if col_label then
+                    meta_parts[#meta_parts + 1] = col_label
+                end
+            end
+            local li_details = {}
+            if show_page and a.page and tostring(a.page) ~= "" then
+                li_details[#li_details + 1] = "p. " .. tostring(a.page)
+            end
+            if show_date and a.date and tostring(a.date) ~= "" then
+                li_details[#li_details + 1] = tostring(a.date)
+            end
+            if #li_details > 0 then
+                meta_parts[#meta_parts + 1] = "— " .. em .. table.concat(li_details, " · ") .. em
+            end
+            if use_footnotes and note_lines then
+                footnotes[#footnotes + 1] = note_lines
+                meta_parts[#meta_parts + 1] = "[^" .. #footnotes .. "]"
+                note_lines = nil
+            end
+            if #meta_parts > 0 then
+                if opts.block_ids and a.id and not is_std then
+                    meta_parts[#meta_parts + 1] = "^" .. a.id
+                end
+                add(">   " .. table.concat(meta_parts, " "))
+            elseif opts.block_ids and a.id and not is_std then
+                out[#out] = out[#out] .. " ^" .. a.id
+            end
+            if ctx_line then
+                add(">   - **" .. _("Context:") .. "** " .. em .. ctx_line .. em)
+            end
+            if note_lines then
+                if use_note_callout then
+                    add("")
+                    add("> [!note] " .. _("Note"))
+                    for __, line in ipairs(note_lines) do
+                        add("> " .. line)
+                    end
+                else
+                    add(">   - **" .. _("Note:") .. "** " .. note_lines[1])
+                    for k = 2, #note_lines do
+                        if note_lines[k]:match("^%s*$") then
+                            add(">")
+                        else
+                            add(">     " .. note_lines[k])
+                        end
+                    end
+                end
+            end
+        elseif is_editorial_sep and not a.handwritten then
             local ed_meta = {}
             if show_page and a.page and tostring(a.page) ~= "" then
                 ed_meta[#ed_meta + 1] = "p. " .. tostring(a.page)

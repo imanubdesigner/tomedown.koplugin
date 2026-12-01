@@ -1288,10 +1288,10 @@ do
     T.check(index_group[7].checked_func() == true, "Reading now on by default")
 end
 
--- Notes & highlights: 12 static rows
+-- Notes & highlights: 14 static rows
 do
     local style_group = settings[3].sub_item_table
-    T.check(#style_group == 13, "notes & highlights rows: " .. #style_group)
+    T.check(#style_group == 14, "notes & highlights rows: " .. #style_group)
     T.check(type(style_group[1].text_func) == "function", "special marker row present")
     T.check(T.contains(style_group[1].text_func(), "Callout"),
         "special marker default Callout")
@@ -1304,10 +1304,12 @@ do
     T.check(style_group[7].text == "Every highlight is special", "callout entry")
     T.check(style_group[7].checked_func() == false, "callout off by default")
     T.check(style_group[8].text_func() == "Personal notes format: Inline", "note style entry")
-    T.check(style_group[11].text == "Page bookmarks", "page bookmarks entry")
-    T.check(style_group[11].checked_func() == false, "page bookmarks off by default")
-    T.check(style_group[13].text == "Book page", "book page submenu")
-    local book_page = style_group[13].sub_item_table
+    T.check(style_group[10].text == "List-item highlights", "list-item highlights entry")
+    T.check(style_group[10].checked_func() == false, "list-item highlights off by default")
+    T.check(style_group[12].text == "Page bookmarks", "page bookmarks entry")
+    T.check(style_group[12].checked_func() == false, "page bookmarks off by default")
+    T.check(style_group[14].text == "Book page", "book page submenu")
+    local book_page = style_group[14].sub_item_table
     T.check(book_page[2].text == "Book cover image" and book_page[2].checked_func() == false,
         "book cover image sits in Book page and starts off")
 end
@@ -1509,7 +1511,7 @@ T.check(notes[3] == nil,
 
 -- Notes & highlights: note formatting and highlights
 local highlights = settings[3].sub_item_table
-T.check(#highlights == 13, "notes & highlights rows: " .. #highlights)
+T.check(#highlights == 14, "notes & highlights rows: " .. #highlights)
 T.check(highlights[7].text == "Every highlight is special",
     "callout entry")
 T.check(highlights[7].checked_func() == false, "callout off by default")
@@ -1779,9 +1781,13 @@ settings[2].sub_item_table[1].callback()
 T.check(store.tomedown.with_index == false, "index disabled")
 settings[2].sub_item_table[1].callback()
 T.check(store.tomedown.with_index == true, "index re-enabled")
-settings[3].sub_item_table[11].callback()
+settings[3].sub_item_table[10].callback()
+T.check(store.tomedown.list_item_highlights == true, "list-item highlights enabled")
+settings[3].sub_item_table[10].callback()
+T.check(store.tomedown.list_item_highlights == false, "list-item highlights disabled")
+settings[3].sub_item_table[12].callback()
 T.check(store.tomedown.include_bookmarks == true, "page bookmarks enabled")
-settings[3].sub_item_table[11].callback()
+settings[3].sub_item_table[12].callback()
 T.check(store.tomedown.include_bookmarks == false, "page bookmarks disabled")
 developer[2].callback()
 T.check(store.tomedown.beta_releases == true, "beta releases enabled")
@@ -2010,7 +2016,7 @@ store.tomedown = { import_prompt_done = true }
 
 -- ----------------------------------------------- 5b. page bookmarks
 
-settings[3].sub_item_table[11].callback() -- enable "Page bookmarks"
+settings[3].sub_item_table[12].callback() -- enable "Page bookmarks"
 T.check(store.tomedown.include_bookmarks == true, "page bookmarks enabled for the export")
 plugin:runExport({ FILE }, {})
 UIManager:runPending()
@@ -2046,7 +2052,7 @@ if onlyBmMd then
 end
 
 -- disabled again: the section disappears
-settings[3].sub_item_table[11].callback()
+settings[3].sub_item_table[12].callback()
 T.check(store.tomedown.include_bookmarks == false, "page bookmarks disabled again")
 plugin:runExport({ FILE }, {})
 UIManager:runPending()
@@ -2587,11 +2593,11 @@ NetworkMgr.connected = true
 uploadSetup()
 plugin:runExport({ FILE }, {})
 T.check(store.tomedown.exports[FILE].hash ~= nil, "hash stored by the export")
-settings[3].sub_item_table[13].sub_item_table[2].callback()
+settings[3].sub_item_table[14].sub_item_table[2].callback()
 T.check(store.tomedown.covers == true, "covers toggled on")
 T.check(store.tomedown.exports[FILE].hash == nil,
     "the covers toggle invalidates the stored hash")
-settings[3].sub_item_table[13].sub_item_table[2].callback()
+settings[3].sub_item_table[14].sub_item_table[2].callback()
 T.check(store.tomedown.covers == false, "covers toggled off again")
 plugin:runExport({ FILE }, {})
 T.check(store.tomedown.exports[FILE].hash ~= nil, "hash back after the export")
@@ -5270,7 +5276,7 @@ do
         "28: Reset to global style settings disabled when no overrides exist")
 
     local bnh = bstyle[3].sub_item_table_func()
-    T.check(#bnh == 12
+    T.check(#bnh == 13
             and bnh[1].key == "special_marker"
             and bnh[2].key == "highlight_details"
             and bnh[3].key == "highlight_context"
@@ -5278,17 +5284,18 @@ do
             and bnh[5].key == "callout"
             and bnh[6].key == "note_style"
             and bnh[7].key == "highlight_separator"
-            and bnh[8].key == "chapter_headings"
-            and bnh[9].key == "include_bookmarks"
-            and bnh[10].key == "highlight_color"
-            and bnh[12].key == "include_handwritten",
-        "28: Current book -> Notes & highlights mirrors all 10 Global visual options")
+            and bnh[8].key == "list_item_highlights"
+            and bnh[9].key == "chapter_headings"
+            and bnh[10].key == "include_bookmarks"
+            and bnh[11].key == "highlight_color"
+            and bnh[13].key == "include_handwritten",
+        "28: Current book -> Notes & highlights mirrors all Global visual options")
 
     -- Pin FILE to chapter_headings = "none", highlight_details = "none", include_bookmarks = true,
     -- block_ids = true, and special_marker = "highlight" via submenu callbacks
-    bnh[8].sub_item_table[5].callback() -- chapter_headings = "none"
+    bnh[9].sub_item_table[5].callback() -- chapter_headings = "none"
     bnh[2].sub_item_table[5].callback() -- highlight_details = "none"
-    bnh[9].sub_item_table[2].callback() -- include_bookmarks = true
+    bnh[10].sub_item_table[2].callback() -- include_bookmarks = true
     bnh[4].sub_item_table[2].callback() -- block_ids = true
     bnh[1].sub_item_table[4].callback() -- special_marker = "highlight" (==text==)
     -- Pin FILE to hide progress in frontmatter via Frontmatter fields
@@ -5297,8 +5304,8 @@ do
             and shared.isFrontmatterKeyEnabled("progress") == true,
         "28: progress hidden for FILE only, global still enabled")
     T.check(bstyle[3].mandatory_func() == "Custom"
-            and bnh[8].mandatory_func() == "Custom"
             and bnh[9].mandatory_func() == "Custom"
+            and bnh[10].mandatory_func() == "Custom"
             and bnh[4].mandatory_func() == "Custom"
             and bnh[1].mandatory_func() == "Custom"
             and bstyle[6].mandatory_func() == "Custom"
@@ -5626,8 +5633,8 @@ do
                 and sp_sub[3].enabled_func() == false
                 and sp_sub[4].enabled_func() == false,
             "31: Callout, Alert, ==text== and ==**text**== are disabled in Standard Markdown mode")
-        local card_group = g_style[13].sub_item_table
-        T.check(g_style[13].text == "Book page"
+        local card_group = g_style[14].sub_item_table
+        T.check(g_style[14].text == "Book page"
                 and #card_group == 9
                 and card_group[9].text == "Section styles",
             "31: Book page has 9 fixed rows with Section styles submenu at the bottom")
@@ -6113,7 +6120,7 @@ do
     shared.setBookSynopsis(true)
     shared.setSynopsisMode("collapsed")
     local g_style = plugin:genSettingsMenu()[3].sub_item_table_func()
-    local g_card = g_style[13].sub_item_table
+    local g_card = g_style[14].sub_item_table
     local g_syn_disp = g_card[6]
     T.check(T.contains(g_syn_disp.text_func(), "Expanded")
             and g_syn_disp.sub_item_table[1].enabled_func() == false

@@ -1326,6 +1326,7 @@ function M:runExport(files, opts)
                         highlight_color = shared.getHighlightColor(file),
                         color_aliases = shared.getEffectiveHighlightColorAliases(),
                         highlight_separator = shared.getHighlightSeparator(file),
+                        list_item_highlights = shared.getListItemHighlights(file),
                         book_heading = getBookHeading(file),
                         overview_style = getOverviewStyle(file),
                         reading_dashboard = getReadingDashboard(file),

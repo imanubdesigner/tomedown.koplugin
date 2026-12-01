@@ -488,6 +488,59 @@ local function isEditorialAttrLine(line)
         or s:find("^—%s+%[%^%d+%]$") ~= nil
 end
 
+local function isListItemQuote(quote_lines)
+    for __, raw in ipairs(quote_lines) do
+        local s = raw:gsub("^>%s?", "")
+        if s ~= "[!highlight]" and s ~= "[!IMPORTANT]" then
+            return s:find("^%- ") ~= nil
+        end
+    end
+    return false
+end
+
+local COLOR_EMOJI_PREFIXES = {
+    "🟡", "🔴", "🔵", "🟢", "🟠", "🟣", "⚪", "⚫", "🟤",
+}
+
+local function isListItemMetaLine(s)
+    local t = (s or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if t == "" then
+        return false
+    end
+    local core = t:gsub("%s+%^hl%-[%w%-]+$", ""):gsub("%s+%[%^%d+%]$", "")
+    if core == "" then
+        return t:find("^%[%^%d+%]") ~= nil
+    end
+    if core:find("^—%s+[*_].*[*_]$") or core:find("%s+—%s+[*_].*[*_]$") then
+        return true
+    end
+    if core:find("^✍️%s+") or core:find("^#[%w_%-%/]+$") then
+        return true
+    end
+    for __, emj in ipairs(COLOR_EMOJI_PREFIXES) do
+        if core:sub(1, #emj) == emj then
+            return true
+        end
+    end
+    return false
+end
+
+local function stripListItemInlineSuffix(s)
+    s = s:gsub("%s+%^hl%-[%w%-]+$", "")
+    s = s:gsub("%s+%[%^%d+%]$", "")
+    s = s:gsub("%s+—%s+[*_].*[*_]$", "")
+    s = s:gsub("%s+✍️%s+.*$", "")
+    s = s:gsub("%s+#[%w_%-%/]+$", "")
+    for __, emj in ipairs(COLOR_EMOJI_PREFIXES) do
+        local pos = s:find(" " .. emj .. " ", 1, true)
+        if pos then
+            s = s:sub(1, pos - 1)
+            break
+        end
+    end
+    return s
+end
+
 local function canonicalQuoteKey(quote_lines)
     if #quote_lines > 0 then
         local first = quote_lines[1]:gsub("^>%s?", ""):gsub("%s+$", "")
@@ -495,19 +548,37 @@ local function canonicalQuoteKey(quote_lines)
             return nil
         end
     end
-    local norm = {}
+    local is_list_item = isListItemQuote(quote_lines)
+    local raw_content = {}
     for idx, raw in ipairs(quote_lines) do
-        if not (idx == #quote_lines and isEditorialAttrLine(raw)) then
+        if not is_list_item and idx == #quote_lines and isEditorialAttrLine(raw) then
+            -- editorial attribution line at end of quote
+        else
+            if is_list_item and raw:find("^>%s%s+%- %*%*[^*\n]+:%*%*") then
+                break
+            end
             local s = raw:gsub("^>%s?", "")
             if s ~= "[!highlight]" and s ~= "[!IMPORTANT]" then
-                s = s:gsub("%s+%^hl%-[%w%-]+$", "")
-                s = s:gsub("^⭐%s*", "")
-                s = s:gsub("^==%*%*(.*)%*%*==$", "%1")
-                s = s:gsub("^%*%*(.*)%*%*$", "%1")
-                s = s:gsub("^==(.*)==$", "%1")
-                norm[#norm + 1] = s:gsub("^%s+", ""):gsub("%s+$", "")
+                if is_list_item and #raw_content == 0 then
+                    s = s:gsub("^%- ", "")
+                end
+                raw_content[#raw_content + 1] = s
             end
         end
+    end
+    if is_list_item and #raw_content > 1 and isListItemMetaLine(raw_content[#raw_content]) then
+        table.remove(raw_content)
+    elseif is_list_item and #raw_content > 0 then
+        raw_content[#raw_content] = stripListItemInlineSuffix(raw_content[#raw_content])
+    end
+    local norm = {}
+    for __, s in ipairs(raw_content) do
+        s = s:gsub("%s+%^hl%-[%w%-]+$", "")
+        s = s:gsub("^⭐%s*", "")
+        s = s:gsub("^==%*%*(.*)%*%*==$", "%1")
+        s = s:gsub("^%*%*(.*)%*%*$", "%1")
+        s = s:gsub("^==(.*)==$", "%1")
+        norm[#norm + 1] = s:gsub("^%s+", ""):gsub("%s+$", "")
     end
     local key = table.concat(norm, "\n"):gsub("^%s+", ""):gsub("%s+$", "")
     return key ~= "" and key or nil
@@ -564,13 +635,14 @@ local function preserveQuoteComments(disk_text, rendered_text)
             end
             local qkey = canonicalQuoteKey(qlines)
             local had_editorial_attr = #qlines > 1 and isEditorialAttrLine(qlines[#qlines])
+            local had_list_item = isListItemQuote(qlines)
             -- copy optional blank line + generated metadata bullets or editorial lines
             local probe = idx
             while probe <= #dlines and dlines[probe]:match("^%s*$") do
                 probe = probe + 1
             end
             local has_bullet = probe <= #dlines and dlines[probe]:find("^%- ") ~= nil
-            if has_bullet or had_editorial_attr then
+            if has_bullet or had_editorial_attr or had_list_item then
                 if qkey then
                     seen_counts[qkey] = (seen_counts[qkey] or 0) + 1
                     qkey = qkey .. "#" .. tostring(seen_counts[qkey])
@@ -684,12 +756,13 @@ local function preserveQuoteComments(disk_text, rendered_text)
             end
             local qkey = canonicalQuoteKey(qlines)
             local had_editorial_attr = #qlines > 1 and isEditorialAttrLine(qlines[#qlines])
+            local had_list_item = isListItemQuote(qlines)
             local probe = ridx
             while probe <= #rlines and rlines[probe]:match("^%s*$") do
                 probe = probe + 1
             end
             local has_bullet = probe <= #rlines and rlines[probe]:find("^%- ") ~= nil
-            if has_bullet or had_editorial_attr then
+            if has_bullet or had_editorial_attr or had_list_item then
                 if qkey then
                     rseen[qkey] = (rseen[qkey] or 0) + 1
                     qkey = qkey .. "#" .. tostring(rseen[qkey])

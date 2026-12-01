@@ -2485,4 +2485,67 @@ do
         "highlight_separator=editorial_dots works when note_style=callout")
 end
 
+-- List-item highlights (Discussion #56: Dataview-friendly > - text format)
+do
+    local li_book = {
+        title = "Dataview Book",
+        author = "Author",
+        annotations = {
+            {
+                text = "A single highlight.",
+                chapter = "Ch 1",
+                page = "12",
+                date = "2026-04-10",
+                color = "yellow",
+                context = "before and after",
+                note = "Line one\nLine two",
+                id_seed = "2026-04-10 10:00:00",
+            },
+            {
+                text = "First paragraph.\n\nSecond paragraph.",
+                chapter = "Ch 1",
+                page = "15",
+                date = "2026-04-11",
+                special = true,
+                color = "red",
+                id_seed = "2026-04-11 11:00:00",
+            },
+        },
+    }
+    local md_li = render.buildBookMd(li_book, {
+        list_item_highlights = true,
+        highlight_color = true,
+        color_aliases = { yellow = "#key", red = "#crit" },
+        highlight_context = true,
+        block_ids = true,
+        special_marker = "bold",
+    })
+    T.check(T.contains(md_li, "> - A single highlight.\n>   #key — *p. 12 · 2026-04-10* ^hl-"),
+        "list_item_highlights puts color tag outside italics, details on indented continuation line, and block ID at end")
+    T.check(T.contains(md_li, "\n>   - **Context:** *before and after*\n>   - **Note:** Line one\n>     Line two"),
+        "list_item_highlights nests Context and multi-line Note as blockquote sub-items")
+    T.check(not T.contains(md_li, "\n- **p. 12**"),
+        "list_item_highlights omits separate bullet metadata block below quote")
+    T.check(T.contains(md_li, "> - **First paragraph.**\n>\n>   **Second paragraph.**\n>   #crit — *p. 15 · 2026-04-11* ^hl-"),
+        "list_item_highlights handles multi-paragraph styled quotes with indented continuation")
+
+    local md_li_fn = render.buildBookMd(li_book, {
+        list_item_highlights = true,
+        note_style = "footnote",
+        block_ids = true,
+    })
+    T.check(T.contains(md_li_fn, "> - A single highlight.\n>   — *p. 12 · 2026-04-10* [^1] ^hl-")
+            and T.contains(md_li_fn, "[^1]: Line one"),
+        "list_item_highlights places footnote ref before block ID on continuation line")
+
+    local md_li_bare = render.buildBookMd(li_book, {
+        list_item_highlights = true,
+        highlight_details = "none",
+        highlight_color = false,
+        block_ids = true,
+    })
+    T.check(T.contains(md_li_bare, "> - A single highlight. ^hl-"),
+        "list_item_highlights keeps lone block ID on quote line when no metadata is shown")
+end
+
 T.finish("test_render")
