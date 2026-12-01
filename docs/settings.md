@@ -140,6 +140,7 @@ The import itself is always explicit: *Current book → Book info → Import boo
 |---|---|
 | *Upload to cloud* | Any WebDAV, Dropbox, or FTP server works; off on a fresh install (local-first) |
 | *Destination: %1 ▸* | Unified cloud target submenu showing the current server and path (or `Not set` on the right). Inside: **Choose in cloud storage…** (opens KOReader's cloud browser), **Enter remote path…** (manual folder override, e.g. `/Bookshelf/Kindle`), and **Clear remote path…** (shown when a manual remote path is set) |
+| *Setup cloud via phone (QR)…* | Starts a temporary local Wi-Fi pairing server with a one-time link and displays a QR code on the e-reader. Scan it from your phone (same Wi-Fi) to configure **Koofr**, **Nextcloud**, **WebDAV**, **Dropbox**, or **FTP** from a mobile page without typing URLs or app passwords on the e-ink keyboard; saves directly into KOReader's native `cloudstorage.lua` and selects it in Tomedown |
 | *Re-upload all files…* | Confirms and re-uploads all local notes, index, covers, and drawings to the configured cloud destination |
 
 ## My notes

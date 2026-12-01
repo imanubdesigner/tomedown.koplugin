@@ -373,14 +373,31 @@ When *Settings → Notes & highlights → List-item highlights* (or *Current boo
 - **Nested sub-items**: `Context:` and `Note:` are exported as nested children (`>   - **Context:**`, `>   - **Note:**`), accessible via `L.children` in Dataview.
 - **Compatible with separators & Keep my notes**: works alongside any *Highlight separator* (`None`, `Line`, `Dots`) and *Keep my notes* preserves personal comments written below each highlight even if you toggle the option on or off.
 
-Example Dataview query to list every highlight tagged `#Important` across your book notes:
+#### Example Dataview queries
+
+**1. Inside a single book note** (for example in your *Keep my notes* zone above the generated body), listing all `#Important` highlights while stripping the tag from the displayed text:
 
 ```dataview
-LIST L.text
-FROM "Tomedown"
+LIST WITHOUT ID regexreplace(L.text, " *#Important", "")
+FROM ""
+WHERE file.path = this.file.path
 FLATTEN file.lists AS L
 WHERE contains(L.tags, "#Important")
 ```
+
+**2. Across all exported books**, grouped by book title and excluding `00 - Index.md` / `00 - Reading Digest.md`:
+
+```dataview
+LIST map(rows.L.text, (t) => regexreplace(t, " *#Important", ""))
+FROM "Tomedown"
+WHERE file.ext = "md" AND !startswith(file.name, "00 - ")
+FLATTEN file.lists AS L
+WHERE contains(L.tags, "#Important")
+GROUP BY file.link
+SORT file.name ASC
+```
+
+*(Replace `"Tomedown"` with your export folder and `#Important` with your chosen colour alias.)*
 
 <figure class="doc-specimen">
   <div class="doc-specimen-mat">
