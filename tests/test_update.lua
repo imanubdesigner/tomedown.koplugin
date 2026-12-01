@@ -177,7 +177,7 @@ local files = settings[1].sub_item_table
 local cloud = settings[5].sub_item_table
 local updates = settings[7].sub_item_table
 T.check(files[6].text == "Export when I close a book", "auto export row")
-T.check(#cloud == 3, "cloud rows without a server: " .. #cloud)
+T.check(#cloud == 4, "cloud rows without a server: " .. #cloud)
 T.check(updates[2].text_func() == "Check for updates (v" .. INSTALLED .. ")",
     "check row: " .. updates[2].text_func())
 T.check(updates[5].text == "View changelog", "changelog row")

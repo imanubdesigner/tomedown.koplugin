@@ -1400,3 +1400,23 @@ msgstr "Resaltados como elementos de lista: %1"
 
 msgid "Export each highlight as a blockquote list item (> - text) with inline metadata and nested Context/Note sub-items, suitable for Obsidian Dataview queries."
 msgstr "Exporta cada resaltado como un elemento de lista en cita (> - texto) con metadatos en línea y subelementos Contexto/Nota, adecuado para consultas de Obsidian Dataview."
+msgid "Setup cloud via phone (QR)…"
+msgstr "Configurar nube desde el teléfono (QR)…"
+
+msgid "LuaSocket is unavailable on this device."
+msgstr "LuaSocket no está disponible en este dispositivo."
+
+msgid "Could not detect the Wi-Fi IP address. Please check your Wi-Fi connection."
+msgstr "No se pudo detectar la dirección IP Wi-Fi. Revisa tu conexión Wi-Fi."
+
+msgid "Could not start local pairing server: "
+msgstr "No se pudo iniciar el servidor de emparejamiento local: "
+
+msgid "Scan with your phone (same Wi-Fi) to configure cloud storage:"
+msgstr "Escanea con tu teléfono (mismo Wi-Fi) para configurar el almacenamiento en la nube:"
+
+msgid "Cloud QR pairing timed out."
+msgstr "Tiempo agotado para el emparejamiento QR en la nube."
+
+msgid "Cloud storage configured: %1"
+msgstr "Almacenamiento en la nube configurado: %1"

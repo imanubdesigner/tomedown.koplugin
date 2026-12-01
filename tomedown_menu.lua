@@ -3684,6 +3684,13 @@ function M:genSettingsMenu()
             end,
         },
         {
+            text = _("Setup cloud via phone (QR)…"),
+            separator = true,
+            callback = function(touchmenu)
+                require("tomedown_qr_pairing").startSession(self, touchmenu)
+            end,
+        },
+        {
             text = withIcon("\xEE\xB4\xBE", _("Re-upload all files…")),
             enabled_func = function()
                 return self:hasServer()
