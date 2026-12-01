@@ -358,6 +358,30 @@ When *Settings → Notes & highlights → Highlight separator* (or *Current book
   <figcaption>Editorial inline quote attribution combined with full-width <code>---</code> separators and <code>##</code> chapter headings.</figcaption>
 </figure>
 
+### List-item highlights (Obsidian Dataview)
+
+When *Settings → Notes & highlights → List-item highlights* (or *Current book → Format & layout → Notes & highlights → List-item highlights*) is enabled, each highlight is exported as a single blockquote list item so **Obsidian Dataview** can index and filter highlights with plain queries (`FLATTEN file.lists`) without JavaScript:
+
+```markdown
+> - My life seemed only able to supply one note without any variation.
+>   #Important — *p. 41 · 1 Dec 2026 | 08:48* ^hl-56c2f5b4
+>   - **Context:** *…at any rate look forward to a recurring state…*
+>   - **Note:** Key passage on monotony.
+```
+
+- **Indented continuation lines**: multi-line and multi-paragraph quotes stay inside the same list item (`>   …`), and the metadata line sits cleanly below the quote with the colour label/tag **outside** italics (`*…*`) so Dataview populates `L.tags`.
+- **Nested sub-items**: `Context:` and `Note:` are exported as nested children (`>   - **Context:**`, `>   - **Note:**`), accessible via `L.children` in Dataview.
+- **Compatible with separators & Keep my notes**: works alongside any *Highlight separator* (`None`, `Line`, `Dots`) and *Keep my notes* preserves personal comments written below each highlight even if you toggle the option on or off.
+
+Example Dataview query to list every highlight tagged `#Important` across your book notes:
+
+```dataview
+LIST L.text
+FROM "Tomedown"
+FLATTEN file.lists AS L
+WHERE contains(L.tags, "#Important")
+```
+
 <a id="links-to-a-single-highlight"></a>
 ## Granular link IDs (Block references)
 
