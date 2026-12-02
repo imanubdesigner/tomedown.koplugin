@@ -19,6 +19,7 @@ local Notification = require("ui/widget/notification")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
 local lfs = require("libs/libkoreader-lfs")
+local logger = require("logger")
 local ffiUtil = require("ffi/util")
 local T = ffiUtil.template
 local _ = require("tomedown_i18n")
@@ -1372,7 +1373,11 @@ function M:renameBookToTemplate(file, touchmenu)
     setSetting("exports", records)
     setSetting("index_dirty", true)
     self.book_cache = {}
-    local book = self:buildBook(file)
+    local ok, book = pcall(self.buildBook, self, file)
+    if not ok then
+        logger.err("tomedown: cannot read annotations of", file, book)
+        book = nil
+    end
     if book and book.base and book.base ~= old_base then
         local dir = self:getLocalDir()
         local old_md = dir .. "/" .. old_base .. ".md"
@@ -1610,7 +1615,11 @@ function M:removeBookInfo(file, touchmenu)
     if not file or not getBookImported(file) then
         return false
     end
-    local book = self:buildBook(file)
+    local ok, book = pcall(self.buildBook, self, file)
+    if not ok then
+        logger.err("tomedown: cannot read annotations of", file, book)
+        book = nil
+    end
     local md_path = book and (self:getLocalDir() .. "/" .. book.base .. ".md")
     if not book or not md_path or not lfs.attributes(md_path, "mode") then
         -- nothing on disk to clean: just stop managing the book
@@ -3965,13 +3974,10 @@ function M:showAbout()
         end
     end
 
-    -- Hard-coded English URLs; not translatable. Display form drops the
+    -- Hard-coded English URL; not translatable. Display form drops the
     -- https:// prefix; the full URL with the scheme is what
-    -- Device:openLink and the clipboard receive on tap. Codeberg first:
-    -- it is the host that answers while the GitHub side stays a 404
+    -- Device:openLink and the clipboard receive on tap.
     local REPOS = {
-        { display = "codeberg.org/imanubdesigner/tomedown.koplugin",
-            url = "https://codeberg.org/imanubdesigner/tomedown.koplugin" },
         { display = "github.com/imanubdesigner/tomedown.koplugin",
             url = "https://github.com/imanubdesigner/tomedown.koplugin" },
     }

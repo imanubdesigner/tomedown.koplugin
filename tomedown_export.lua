@@ -159,6 +159,21 @@ local function posCompare(a, b)
     return #a < #b and -1 or 1
 end
 
+-- paged documents (PDF, DjVu, CBZ): pos0/pos1 are tables {page, x, y, ...},
+-- not xpointers. They give no sort_pos, but they do give a reading order
+-- inside the page: top to bottom, then left to right. The first pbox is the
+-- fallback when pos0 is absent or carries no coordinates.
+local function pagedXY(item)
+    local p = type(item.pos0) == "table" and item.pos0 or nil
+    local box = type(item.pboxes) == "table" and type(item.pboxes[1]) == "table" and item.pboxes[1] or nil
+    if not p and not box then
+        return nil
+    end
+    local y = (p and tonumber(p.y)) or (box and tonumber(box.y)) or 0
+    local x = (p and tonumber(p.x)) or (box and tonumber(box.x)) or 0
+    return { y, x }
+end
+
 -- reading the annotations
 
 -- when a book was last opened: the reading history carries the time of
@@ -220,7 +235,8 @@ function M:legacyAnnotations(ds)
                         datetime_updated = hl.datetime_updated,
                         pageno = pageno or 0,
                         pageref = pageno or page,
-                        pos0 = type(hl.pos0) == "string" and hl.pos0 or nil,
+                        pos0 = (type(hl.pos0) == "string" or type(hl.pos0) == "table") and hl.pos0 or nil,
+                        pboxes = type(hl.pboxes) == "table" and hl.pboxes or nil,
                     }
                 end
             end
@@ -232,25 +248,86 @@ function M:legacyAnnotations(ds)
     return items
 end
 
+local function compareFallback(a, b)
+    local ap, bp = a.sort_page or 0, b.sort_page or 0
+    if ap ~= bp then
+        return ap < bp
+    end
+    -- same page of a paged document: reading order by coordinates;
+    -- entries without coordinates (handwritten) follow the ones
+    -- with them, which keeps the order total (no cycles)
+    local axy, bxy = a.sort_xy, b.sort_xy
+    if axy and bxy then
+        if axy[1] ~= bxy[1] then
+            return axy[1] < bxy[1]
+        end
+        if axy[2] ~= bxy[2] then
+            return axy[2] < bxy[2]
+        end
+    elseif axy or bxy then
+        return axy ~= nil
+    end
+    local at, bt = tostring(a.sort_time or ""), tostring(b.sort_time or "")
+    if at ~= bt then
+        return at < bt
+    end
+    if (a.handwritten == true) ~= (b.handwritten == true) then
+        return not a.handwritten
+    end
+    return tostring(a.text or "") < tostring(b.text or "")
+end
+
+local function compareWithPos(a, b)
+    local d = posCompare(a.sort_pos, b.sort_pos)
+    if d ~= 0 then
+        return d < 0
+    end
+    return compareFallback(a, b)
+end
+
+-- Strict weak order even when items with and without sort_pos coexist:
+-- sort each partition with its own total comparator, then merge by page
+-- so unpositioned items on a page follow positioned highlights on that page.
 local function sortAnnotationItems(out)
-    table.sort(out, function(a, b)
-        if a.sort_pos and b.sort_pos then
-            local d = posCompare(a.sort_pos, b.sort_pos)
-            if d ~= 0 then
-                return d < 0
-            end
+    local with_pos, without_pos = {}, {}
+    for __, item in ipairs(out) do
+        if item.sort_pos then
+            with_pos[#with_pos + 1] = item
+        else
+            without_pos[#without_pos + 1] = item
         end
-        if a.sort_page ~= b.sort_page then
-            return a.sort_page < b.sort_page
+    end
+    if #without_pos == 0 then
+        table.sort(out, compareWithPos)
+        return out
+    end
+    if #with_pos == 0 then
+        table.sort(out, compareFallback)
+        return out
+    end
+    table.sort(with_pos, compareWithPos)
+    table.sort(without_pos, compareFallback)
+    local i, j, k = 1, 1, 1
+    while i <= #with_pos and j <= #without_pos do
+        if (with_pos[i].sort_page or 0) <= (without_pos[j].sort_page or 0) then
+            out[k] = with_pos[i]
+            i = i + 1
+        else
+            out[k] = without_pos[j]
+            j = j + 1
         end
-        if a.sort_time ~= b.sort_time then
-            return a.sort_time < b.sort_time
-        end
-        if (a.handwritten == true) ~= (b.handwritten == true) then
-            return not a.handwritten
-        end
-        return tostring(a.text or "") < tostring(b.text or "")
-    end)
+        k = k + 1
+    end
+    while i <= #with_pos do
+        out[k] = with_pos[i]
+        i = i + 1
+        k = k + 1
+    end
+    while j <= #without_pos do
+        out[k] = without_pos[j]
+        j = j + 1
+        k = k + 1
+    end
     return out
 end
 
@@ -266,6 +343,15 @@ function M:cleanAnnotations(raw)
                 and item.drawer ~= "pencil" and item.drawer ~= "stylus"
                 and not item.handwritten then
             local text = trim(item.text)
+            local xy = pagedXY(item)
+            -- no text on a paged document: an area highlight (image
+            -- selection) or a text layer that returned nothing. Keep it
+            -- as a marker instead of dropping the entry without a trace.
+            local area = false
+            if not text and xy then
+                text = "*" .. _("Area highlight") .. "*"
+                area = true
+            end
             if text then
                 local datetime = item.datetime_updated or item.datetime
                 local pos = type(item.pos0) == "string" and item.pos0 or nil
@@ -281,8 +367,10 @@ function M:cleanAnnotations(raw)
                     page = pageLabel(item),
                     date = render.fmtDateTime(datetime),
                     sort_pos = pos and posTokens(pos) or nil,
+                    sort_xy = xy,
                     sort_page = tonumber(item.pageno) or 0,
                     sort_time = tostring(datetime or ""),
+                    area = area or nil,
                     special = item.tomedown_special or nil,
                     context = trim(item.tomedown_context or item.context),
                     context_prev = trim(item.tomedown_context_prev or item.context_prev),
@@ -291,8 +379,9 @@ function M:cleanAnnotations(raw)
                     -- edited note or a resized highlight only moves
                     -- datetime_updated), so the ID outlives every edit
                     id_seed = item.datetime,
-                    id_pos = pos,
-                    id_text = text,
+                    id_pos = pos or (xy and string.format("p%s:%d:%d",
+                        tostring(item.pageno or ""), math.floor(xy[1]), math.floor(xy[2]))),
+                    id_text = area and "area" or text,
                 }
             end
         end
@@ -922,7 +1011,11 @@ function M:buildIndexEntries(dir, export_records)
         -- the .sdr still holds the previous flush while the book is open
         local open = self:openReader(file)
         local live = open and open.annotation and open.annotation.annotations
-        local book = self:buildBook(file, live)
+        local ok, book = pcall(self.buildBook, self, file, live)
+        if not ok then
+            logger.err("tomedown: cannot read annotations of", file, book)
+            book = nil
+        end
         if book and lfs.attributes(dir .. "/" .. book.base .. ".md") then
             if getBookExclusion(file) then
                 -- the file stays where it is: only the index forgets it
@@ -1015,7 +1108,11 @@ function M:buildDigestBooks()
         if getBookExclusion(file) == nil then
             local open = self:openReader(file)
             local live = open and open.annotation and open.annotation.annotations
-            local book = self:buildBook(file, live)
+            local ok, book = pcall(self.buildBook, self, file, live)
+            if not ok then
+                logger.err("tomedown: cannot read annotations of", file, book)
+                book = nil
+            end
             if book and book.annotations and #book.annotations > 0 then
                 if getIncludeHandwritten(file) then
                     local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, { prune = true })

@@ -1721,17 +1721,12 @@ T.check(#TextWidget.all > 0
         and TextWidget.all[1].text == "v" .. installed_version,
     "about shows the version")
 T.check(T.contains(TextBoxWidget.last and TextBoxWidget.last.text or "",
-    "Exports each book"), "about shows the description")
+    "Tomedown extracts your KOReader highlights"), "about shows the description")
 T.check(Button.last ~= nil
         and Button.last.text == "github.com/imanubdesigner/tomedown.koplugin",
     "about shows the GitHub URL")
-T.check(#Button.all >= 2
-        and Button.all[#Button.all - 1].text
-            == "codeberg.org/imanubdesigner/tomedown.koplugin",
-    "about shows the Codeberg URL first")
-T.check(type(Button.last.callback) == "function"
-        and type(Button.all[#Button.all - 1].callback) == "function",
-    "both repository URLs are tappable")
+T.check(type(Button.last.callback) == "function",
+    "repository URL is tappable")
 -- the logo ships with the plugin and keeps the ratio of the file itself:
 -- expected width and height come from the PNG's own IHDR chunk, so
 -- re-exporting the artwork never needs a test edit
@@ -6587,6 +6582,117 @@ do
         plugin:runExport({ FILE }, { force = true })
         UIManager:runPending()
         UIManager:reset()
+    end
+
+    -- 39. PDF area highlights, in-page coordinate sorting, strict weak order
+    --     on mixed sort_pos/no-sort_pos items, and pcall guards on buildBook
+    do
+        -- 39a. Area highlight on paged doc (pos0 table and pboxes-only fallback)
+        --      is kept with *Area highlight* marker and stable id_text="area";
+        --      empty EPUB highlight is still dropped.
+        local raw_area = {
+            {
+                drawer = "lighten",
+                text = "",
+                pageno = 4,
+                datetime = "2026-12-01 10:00:00",
+                pos0 = { page = 4, x = 40, y = 120 },
+            },
+            {
+                drawer = "lighten",
+                text = "   ",
+                pageno = 4,
+                datetime = "2026-12-01 10:01:00",
+                pboxes = { { x = 80, y = 260, w = 100, h = 50 } },
+            },
+            {
+                drawer = "lighten",
+                text = "",
+                pageno = 4,
+                datetime = "2026-12-01 10:02:00",
+                pos0 = "/body/DocFragment[2]/body/p[1]/text().0",
+            },
+        }
+        local cleaned_area = plugin:cleanAnnotations(raw_area)
+        T.check(#cleaned_area == 2, "39a: two paged area highlights kept, empty EPUB highlight dropped")
+        T.check(cleaned_area[1].area == true
+                and cleaned_area[1].text == "*Area highlight*"
+                and cleaned_area[1].id_text == "area"
+                and cleaned_area[1].id_pos == "p4:120:40",
+            "39a: pos0 table area highlight keeps marker, id_text='area', id_pos")
+        T.check(cleaned_area[2].area == true
+                and cleaned_area[2].text == "*Area highlight*"
+                and cleaned_area[2].id_pos == "p4:260:80",
+            "39a: pboxes-only fallback area highlight keeps coordinates and marker")
+
+        -- 39b. PDF in-page reading order (y then x) with handwritten note last
+        --      on the same page, independent of input order
+        local pdf_raw = {
+            { drawer = "lighten", text = "Bottom", pageno = 7, datetime = "2026-12-01 09:00:00",
+              pos0 = { page = 7, x = 20, y = 300 } },
+            { drawer = "lighten", text = "TopRight", pageno = 7, datetime = "2026-12-01 09:05:00",
+              pos0 = { page = 7, x = 200, y = 50 } },
+            { drawer = "lighten", text = "TopLeft", pageno = 7, datetime = "2026-12-01 09:10:00",
+              pos0 = { page = 7, x = 30, y = 50 } },
+        }
+        local pdf_items = plugin:cleanAnnotations(pdf_raw)
+        pdf_items[#pdf_items + 1] = {
+            text = "Handwritten note",
+            handwritten = true,
+            sort_page = 7,
+            sort_time = "2026-12-01 08:00:00",
+        }
+        plugin:sortAnnotations(pdf_items)
+        T.check(pdf_items[1].text == "TopLeft"
+                and pdf_items[2].text == "TopRight"
+                and pdf_items[3].text == "Bottom"
+                and pdf_items[4].handwritten == true,
+            "39b: PDF highlights sort top-to-bottom then left-to-right, handwritten last on page")
+
+        -- 39c. Mixed sort_pos / no-sort_pos transitivity: all 6 permutations of
+        --      (A1, A2, B) on the same page produce the exact same order (A1, A2, B)
+        local epub_pair = plugin:cleanAnnotations({
+            { drawer = "lighten", text = "A1", pageno = 5, datetime = "2026-12-01 10:05:00",
+              pos0 = "/body/DocFragment[1]/body/p[1]/text().0" },
+            { drawer = "lighten", text = "A2", pageno = 5, datetime = "2026-12-01 10:01:00",
+              pos0 = "/body/DocFragment[1]/body/p[3]/text().0" },
+        })
+        local a1, a2 = epub_pair[1], epub_pair[2]
+        local b0 = { text = "B", handwritten = true, sort_page = 5, sort_time = "2026-12-01 10:03:00" }
+        local perms = {
+            { a1, a2, b0 }, { a1, b0, a2 }, { a2, a1, b0 },
+            { a2, b0, a1 }, { b0, a1, a2 }, { b0, a2, a1 },
+        }
+        local all_same = true
+        for __, p in ipairs(perms) do
+            plugin:sortAnnotations(p)
+            if p[1].text ~= "A1" or p[2].text ~= "A2" or p[3].text ~= "B" then
+                all_same = false
+                break
+            end
+        end
+        T.check(all_same, "39c: mixed sort_pos/no-sort_pos yields identical order across all 6 permutations")
+
+        -- 39d. buildIndexEntries and buildDigestBooks survive a throwing buildBook
+        local orig_buildBook = plugin.buildBook
+        local orig_listBookFiles = plugin.listBookFiles
+        plugin.listBookFiles = function()
+            return { "/corrupt/book.epub", FILE }
+        end
+        plugin.buildBook = function(self, f, live)
+            if f == "/corrupt/book.epub" then
+                error("simulated corrupt sdr")
+            end
+            return orig_buildBook(self, f, live)
+        end
+        local idx_ok, idx_entries = pcall(plugin.buildIndexEntries, plugin, DIR, store.tomedown.exports)
+        local dig_ok, dig_books = pcall(plugin.buildDigestBooks, plugin)
+        plugin.buildBook = orig_buildBook
+        plugin.listBookFiles = orig_listBookFiles
+        T.check(idx_ok and type(idx_entries) == "table" and #idx_entries >= 1,
+            "39d: buildIndexEntries catches buildBook error and keeps valid books")
+        T.check(dig_ok and type(dig_books) == "table" and #dig_books >= 1,
+            "39d: buildDigestBooks catches buildBook error and keeps valid books")
     end
 end
 
