@@ -3087,6 +3087,18 @@ function M:genSettingsMenu()
             },
         },
         {
+            text = _("List-item highlights"),
+            help_text = _("Export each highlight as a blockquote list item (> - text) with inline metadata and nested Context/Note sub-items, suitable for Obsidian Dataview queries."),
+            checked_func = function()
+                return shared.getListItemHighlights()
+            end,
+            keep_menu_open = true,
+            callback = function()
+                setSetting("list_item_highlights", not shared.getListItemHighlights())
+                self:invalidateExportHashes()
+            end,
+        },
+        {
             text_func = function()
                 local labels = {
                     h1 = _("Heading 1 (# Chapter)"),
@@ -3669,6 +3681,13 @@ function M:genSettingsMenu()
             sub_item_table_func = function()
                 dest_table = buildDestinationRows()
                 return dest_table
+            end,
+        },
+        {
+            text = _("Setup cloud via phone (QR)…"),
+            separator = true,
+            callback = function(touchmenu)
+                require("tomedown_qr_pairing").startSession(self, touchmenu)
             end,
         },
         {
@@ -5455,7 +5474,7 @@ function M:genBookStyleMenu(file, target_table)
     -- Group 1 in Current book -> Format & layout: Notes & highlights (100% parity with Global).
     local nh_keys = {
         "special_marker", "highlight_details", "highlight_context",
-        "highlight_color", "highlight_separator", "block_ids", "callout", "note_style",
+        "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
         "chapter_headings", "include_bookmarks", "include_handwritten",
     }
     local book_nh_rows = {}
@@ -5660,6 +5679,20 @@ function M:genBookStyleMenu(file, target_table)
                 { val = "dots",           text = _("Dots (· · ·)") },
                 { val = "editorial_dots", text = _("Editorial + Dots (· · ·)") },
                 { val = "editorial_line", text = _("Editorial + Line (---)") },
+            }
+        )
+
+        nh_rows[#nh_rows + 1] = choiceRow(
+            _("List-item highlights: %1"),
+            "list_item_highlights",
+            shared.getListItemHighlights,
+            {
+                [true] = _("Enabled"),
+                [false] = _("Disabled"),
+            },
+            {
+                { val = true,  text = _("Enabled") },
+                { val = false, text = _("Disabled") },
             }
         )
 

@@ -91,6 +91,7 @@ Every row inside **Current book → Format & layout** displays `Global` on the r
    - **Highlight context**: Enable or disable surrounding sentence extraction (ideal for study essays and textbooks).
    - **Highlight color**: Enable or disable highlight colour / semantic alias labels on metadata lines for this book alone.
    - **Highlight separator**: Override the divider between consecutive highlights (**None**, **Line (`---`)**, **Dots (`· · ·`)**, **Editorial + Dots (`· · ·`)**, or **Editorial + Line (`---`)**) for this book alone.
+   - **List-item highlights**: Enable or disable Dataview-friendly blockquote list-item formatting (`> - …` with indented metadata and nested `Context:` / `Note:` sub-items) for this book alone.
    - **Link IDs on highlights**: Enable or disable `^hl-xxxxxxxx` block anchors for this book alone.
    - **Every highlight is special**: Render every highlight in this book with your special marker.
    - **Personal notes format**: **Inline**, **Callout ([!note])**, or **Footnotes** (`[^1]`).

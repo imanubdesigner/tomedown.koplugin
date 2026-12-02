@@ -358,6 +358,71 @@ When *Settings → Notes & highlights → Highlight separator* (or *Current book
   <figcaption>Editorial inline quote attribution combined with full-width <code>---</code> separators and <code>##</code> chapter headings.</figcaption>
 </figure>
 
+### List-item highlights (Obsidian Dataview)
+
+When *Settings → Notes & highlights → List-item highlights* (or *Current book → Format & layout → Notes & highlights → List-item highlights*) is enabled, each highlight is exported as a single blockquote list item so **Obsidian Dataview** can index and filter highlights with plain queries (`FLATTEN file.lists`) without JavaScript:
+
+```markdown
+> - My life seemed only able to supply one note without any variation.
+>   #Important — *p. 41 · 1 Dec 2026 | 08:48* ^hl-56c2f5b4
+>   - **Context:** *…at any rate look forward to a recurring state…*
+>   - **Note:** Key passage on monotony.
+```
+
+- **Indented continuation lines**: multi-line and multi-paragraph quotes stay inside the same list item (`>   …`), and the metadata line sits cleanly below the quote with the colour label/tag **outside** italics (`*…*`) so Dataview populates `L.tags`.
+- **Nested sub-items**: `Context:` and `Note:` are exported as nested children (`>   - **Context:**`, `>   - **Note:**`), accessible via `L.children` in Dataview.
+- **Compatible with separators & Keep my notes**: works alongside any *Highlight separator* (`None`, `Line`, `Dots`) and *Keep my notes* preserves personal comments written below each highlight even if you toggle the option on or off.
+
+#### Example Dataview queries
+
+**1. Inside a single book note** (for example in your *Keep my notes* zone above the generated body), listing all `#Important` highlights while stripping the tag from the displayed text:
+
+```dataview
+LIST WITHOUT ID regexreplace(L.text, " *#Important", "")
+FROM ""
+WHERE file.path = this.file.path
+FLATTEN file.lists AS L
+WHERE contains(L.tags, "#Important")
+```
+
+**2. Across all exported books**, grouped by book title and excluding `00 - Index.md` / `00 - Reading Digest.md`:
+
+```dataview
+LIST map(rows.L.text, (t) => regexreplace(t, " *#Important", ""))
+FROM "Tomedown"
+WHERE file.ext = "md" AND !startswith(file.name, "00 - ")
+FLATTEN file.lists AS L
+WHERE contains(L.tags, "#Important")
+GROUP BY file.link
+SORT file.name ASC
+```
+
+*(Replace `"Tomedown"` with your export folder and `#Important` with your chosen colour alias.)*
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · List-item highlights</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/list-item-highlights.webp" alt="Obsidian note showing blockquote list-item highlights with colour tags outside italics, block IDs, and nested Context and Note sub-items" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Blockquote list-item highlights with colour tags on an indented continuation line and nested <code>Context</code> and <code>Note</code> sub-items.</figcaption>
+</figure>
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · Plain Dataview LIST &amp; TABLE queries</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/list-item-dataview.webp" alt="Obsidian Dataview LIST and TABLE queries filtering highlights by #Important tag and showing nested Context and Note details" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Plain Dataview <code>LIST</code> and <code>TABLE</code> queries filtering by colour tag (<code>L.tags</code>) and displaying nested <code>L.children</code> details without JavaScript.</figcaption>
+</figure>
+
 <a id="links-to-a-single-highlight"></a>
 ## Granular link IDs (Block references)
 

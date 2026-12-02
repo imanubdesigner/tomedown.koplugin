@@ -68,6 +68,7 @@ Changing any option in **Index & library** marks the index as stale, so the next
 | *Highlight color* | Off by default: appends the highlight's colour name (e.g. `- **p. 15** · 16 Nov 2026 \| 10:20 · Yellow`) or a custom semantic alias to each highlight's metadata line across book notes, `00 - Reading Digest.md`, and `.txt` exports |
 | *Color aliases ▸* | Active while *Highlight color* is on: map any KOReader highlight colour (*Yellow*, *Red*, *Orange*, *Green*, *Blue*, *Purple*, *Pink*, *Gray*, *Olive*, *Cyan*) to a custom label (e.g. `Yellow → Key idea`, `Red → Disagree`) or reset all aliases |
 | *Highlight separator: %1* | Defaults to **None** (blank line between highlights); choose **Line (`---`)**, **Dots (`· · ·`)**, **Editorial + Dots (`· · ·`)**, or **Editorial + Line (`---`)** to separate consecutive highlights inside each chapter (the *Editorial* options fold page/date/colour attribution inside the blockquote as `> — *p. 3 · …*`) |
+| *List-item highlights* | Off by default: exports each highlight as a blockquote list item (`> - …`) with colour/tag outside italics on an indented continuation line (`>   #tag — *p. 12 · …* ^hl-…`) and nested `Context:` / `Note:` sub-items, so plain Obsidian Dataview queries (`FLATTEN file.lists`) can filter highlights by colour tag |
 | *Link IDs on highlights* | Off by default: writes a stable `^hl-xxxxxxxx` ID at the end of every quote so Obsidian can link to or transclude a single highlight (available when *Markdown style* is **Obsidian**) |
 | *Every highlight is special* | Off by default: renders every highlight using your chosen special highlight style |
 | *Personal notes format: %1* | **Inline** (smart indented bullet under the quote: italic for brief plain notes, clean roman text with preserved sub-lists and Markdown for rich/multi-line notes, default), **Callout ([!note])** (renders personal notes inside a dedicated `> [!note]` callout in Obsidian), or **Footnotes** (appends notes as numbered Markdown footnotes `[^1]` at the end of the file) |
@@ -139,6 +140,7 @@ The import itself is always explicit: *Current book → Book info → Import boo
 |---|---|
 | *Upload to cloud* | Any WebDAV, Dropbox, or FTP server works; off on a fresh install (local-first) |
 | *Destination: %1 ▸* | Unified cloud target submenu showing the current server and path (or `Not set` on the right). Inside: **Choose in cloud storage…** (opens KOReader's cloud browser), **Enter remote path…** (manual folder override, e.g. `/Bookshelf/Kindle`), and **Clear remote path…** (shown when a manual remote path is set) |
+| *Setup cloud via phone (QR)…* | Starts a temporary local Wi-Fi pairing server with a one-time link and displays a QR code on the e-reader. Scan it from your phone (same Wi-Fi) to configure **Koofr**, **Nextcloud**, **WebDAV**, **Dropbox**, or **FTP** from a mobile page without typing URLs or app passwords on the e-ink keyboard; saves directly into KOReader's native `cloudstorage.lua` and selects it in Tomedown |
 | *Re-upload all files…* | Confirms and re-uploads all local notes, index, covers, and drawings to the configured cloud destination |
 
 ## My notes

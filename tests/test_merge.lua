@@ -1020,6 +1020,68 @@ do
             and T.contains(ed_to_dots, "Commento Obsidian sotto editorial.")
             and not T.contains(ed_to_dots, "**Note:** Nota KO"),
         "switching from editorial_dots to dots preserves Obsidian comment and drops old editorial Note line")
+
+    -- List-item highlights: preserve Obsidian comments both within list-item mode
+    -- and when toggling between classic and list-item format
+    local li_ann = {
+        { text = "Citazione list-item.", chapter = "Cap I", page = "12", date = "03/09/2026", color = "yellow", context = "ctx", note = "Nota KO", id_seed = "s1" },
+        { text = "Citazione speciale.", chapter = "Cap I", page = "14", date = "03/09/2026", special = true, color = "red", id_seed = "s2" },
+    }
+    local li_md = renderBook(li_ann, {
+        notes_title = "Le mie note",
+        list_item_highlights = true,
+        highlight_color = true,
+        color_aliases = { yellow = "#key", red = "#crit" },
+        highlight_context = true,
+        block_ids = true,
+        special_marker = "bold",
+    })
+    local classic_md = renderBook(li_ann, {
+        notes_title = "Le mie note",
+        list_item_highlights = false,
+        highlight_color = true,
+        color_aliases = { yellow = "#key", red = "#crit" },
+        highlight_context = true,
+        block_ids = true,
+        special_marker = "bold",
+    })
+    local li_with_comment = li_md:gsub("(>   %- %*%*Note:%*%* Nota KO\n)", "%1\nCommento personale sotto list-item.\n", 1)
+    local li_ann_plus = {
+        li_ann[1],
+        li_ann[2],
+        { text = "Terza citazione nuova.", chapter = "Cap I", page = "20", date = "04/09/2026", id_seed = "s3" },
+    }
+    local li_md_plus = renderBook(li_ann_plus, {
+        notes_title = "Le mie note",
+        list_item_highlights = true,
+        highlight_color = true,
+        color_aliases = { yellow = "#key", red = "#crit" },
+        highlight_context = true,
+        block_ids = true,
+        special_marker = "bold",
+    })
+    local li_merged, li_info = merge.apply(li_with_comment, li_md_plus,
+        merge.fingerprints(merge.split(li_md)),
+        { mode = "preserve", notes_title = "Le mie note" })
+    T.check(li_info.reason == "merged" and li_info.backup == false
+            and T.contains(li_merged, "Commento personale sotto list-item.")
+            and T.contains(li_merged, "Terza citazione nuova."),
+        "list_item_highlights preserves user comments under nested Context/Note on re-export")
+
+    local li_to_classic, ltc_info = merge.apply(li_with_comment, classic_md,
+        merge.fingerprints(merge.split(li_md)),
+        { mode = "preserve", notes_title = "Le mie note" })
+    T.check(ltc_info.reason == "merged" and ltc_info.backup == false
+            and T.contains(li_to_classic, "Commento personale sotto list-item."),
+        "switching from list_item_highlights to classic preserves user comments via canonicalQuoteKey")
+
+    local classic_with_comment = classic_md:gsub("(%*%*Citazione speciale%.%*%* %^hl%-[%w%-]+\n\n%- %*%*p%. 14%*%*[^\n]+\n)", "%1\nCommento su speciale.\n", 1)
+    local classic_to_li, ctl_info = merge.apply(classic_with_comment, li_md,
+        merge.fingerprints(merge.split(classic_md)),
+        { mode = "preserve", notes_title = "Le mie note" })
+    T.check(ctl_info.reason == "merged" and ctl_info.backup == false
+            and T.contains(classic_to_li, "Commento su speciale."),
+        "switching from classic to list_item_highlights preserves user comments on styled quotes")
 end
 
 T.finish("test_merge")

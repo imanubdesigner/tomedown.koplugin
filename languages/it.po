@@ -1390,3 +1390,32 @@ msgstr "Editoriale + Linea (---)"
 
 msgid "Note:"
 msgstr "Nota:"
+
+msgid "List-item highlights"
+msgstr "Evidenziazioni come lista"
+
+msgid "List-item highlights: %1"
+msgstr "Evidenziazioni come lista: %1"
+
+msgid "Export each highlight as a blockquote list item (> - text) with inline metadata and nested Context/Note sub-items, suitable for Obsidian Dataview queries."
+msgstr "Esporta ogni evidenziazione come voce di lista in citazione (> - testo) con metadati inline e sotto-elementi Contesto/Nota, ideale per query Obsidian Dataview."
+msgid "Setup cloud via phone (QR)…"
+msgstr "Configura cloud da telefono (QR)…"
+
+msgid "LuaSocket is unavailable on this device."
+msgstr "LuaSocket non è disponibile su questo dispositivo."
+
+msgid "Could not detect the Wi-Fi IP address. Please check your Wi-Fi connection."
+msgstr "Impossibile rilevare l'indirizzo IP Wi-Fi. Verifica la connessione Wi-Fi."
+
+msgid "Could not start local pairing server: "
+msgstr "Impossibile avviare il server di abbinamento locale: "
+
+msgid "Scan with your phone (same Wi-Fi) to configure cloud storage:"
+msgstr "Scansiona con il telefono (stessa rete Wi-Fi) per configurare il cloud:"
+
+msgid "Cloud QR pairing timed out."
+msgstr "Sessione di abbinamento QR scaduta."
+
+msgid "Cloud storage configured: %1"
+msgstr "Archiviazione cloud configurata: %1"

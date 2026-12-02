@@ -80,11 +80,23 @@ jobs:
           fi
 
           # --prune removes on Codeberg the branches and tags that no longer
-          # exist on GitHub; --force follows rewritten history.
-          git push --prune --force \
-            "https://imanubdesigner:${CODEBERG_TOKEN}@codeberg.org/${CB_REPO}.git" \
-            'refs/heads/*:refs/heads/*' \
-            'refs/tags/*:refs/tags/*'
+          # exist on GitHub; --force follows rewritten history. Retry up to 3
+          # times to absorb the race when the release job pushes a brand-new
+          # tag to Codeberg at the exact same moment.
+          for attempt in 1 2 3; do
+            if git push --prune --force \
+              "https://imanubdesigner:${CODEBERG_TOKEN}@codeberg.org/${CB_REPO}.git" \
+              'refs/heads/*:refs/heads/*' \
+              'refs/tags/*:refs/tags/*'; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 3
+            git fetch --quiet --prune origin \
+              '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          done
 
   release:
     if: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '') }}
@@ -155,9 +167,17 @@ jobs:
           git clone --bare \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             repo.git
-          git -C repo.git push --force \
-            "https://imanubdesigner:${CODEBERG_TOKEN}@codeberg.org/${CB_REPO}.git" \
-            "refs/tags/${TAG}:refs/tags/${TAG}"
+          for attempt in 1 2 3; do
+            if git -C repo.git push --force \
+              "https://imanubdesigner:${CODEBERG_TOKEN}@codeberg.org/${CB_REPO}.git" \
+              "refs/tags/${TAG}:refs/tags/${TAG}"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 3
+          done
 
           # the release as GitHub has it now
           gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" \

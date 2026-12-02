@@ -13,6 +13,7 @@ local SOURCES = {
     "tomedown_menu.lua",
     "tomedown_export.lua",
     "tomedown_upload.lua",
+    "tomedown_qr_pairing.lua",
     "tomedown_render.lua",
     "tomedown_handwritten.lua",
     "tomedown_update.lua",

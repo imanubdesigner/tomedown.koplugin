@@ -1466,6 +1466,16 @@ local function getBlockIds(file)
     return getSetting("block_ids", false) == true
 end
 
+local function getListItemHighlights(file)
+    if file then
+        local override = getBookStyleOverride(file, "list_item_highlights")
+        if override ~= nil then
+            return override == true
+        end
+    end
+    return getSetting("list_item_highlights", false) == true
+end
+
 local function getEveryHighlightSpecial(file)
     if file then
         local override = getBookStyleOverride(file, "callout")
@@ -1995,6 +2005,7 @@ return {
     setHighlightSeparator = setHighlightSeparator,
     getSpecialMarker = getSpecialMarker,
     getBlockIds = getBlockIds,
+    getListItemHighlights = getListItemHighlights,
     getEveryHighlightSpecial = getEveryHighlightSpecial,
     getExportFormat = getExportFormat,
     setExportFormat = setExportFormat,

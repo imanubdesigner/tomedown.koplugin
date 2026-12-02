@@ -194,6 +194,7 @@ In **Settings → Notes & highlights**:
 - **Highlight context**: on reflowable books (EPUB, FB2, MOBI…), extracts the words right before and after your highlight and adds a `- **Context:** *…*` line below the quote.
 - **Highlight color & Color aliases**: appends the highlight's colour (`· Yellow`) or a custom semantic alias configured in **Color aliases** (e.g. `Yellow → Key idea`, `Blue → Question`) to the metadata line.
 - **Highlight separator**: separates consecutive highlights with **None** *(default)*, **Line (`---`)**, **Dots (`· · ·`)**, **Editorial + Dots (`· · ·`)**, or **Editorial + Line (`---`)**.
+- **List-item highlights**: off by default; exports each highlight as a blockquote list item (`> - …`) with colour tags outside italics and nested `Context:` / `Note:` sub-items so plain Obsidian Dataview queries can filter highlights by tag.
 - **Link IDs on highlights**: appends a stable `^hl-xxxxxxxx` block ID at the end of each quote so Obsidian can link to or embed a single highlight.
 
 <figure class="doc-specimen">
