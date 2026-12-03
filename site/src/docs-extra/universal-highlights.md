@@ -197,6 +197,8 @@ In **Settings → Notes & highlights**:
 - **List-item highlights**: off by default; exports each highlight as a blockquote list item (`> - …`) with colour tags outside italics and nested `Context:` / `Note:` sub-items so plain Obsidian Dataview queries can filter highlights by tag.
 - **Link IDs on highlights**: appends a stable `^hl-xxxxxxxx` block ID at the end of each quote so Obsidian can link to or embed a single highlight.
 
+> **Tip:** Want your semantic labels to appear **inside KOReader's highlight menu** while reading as well? You can rename the displayed labels (keeping internal keys like `"yellow"`, `"blue"`, etc. untouched) with a KOReader user patch on `ReaderHighlight.highlight_colors` (see [ImSoRight's patch](https://github.com/ImSoRight/KOReader.patches/blob/main/2-customize-highlight-colors.lua) and [Discussion #61](https://github.com/imanubdesigner/tomedown.koplugin/discussions/61)). Tomedown automatically inherits custom KOReader color names as a fallback (with **Color aliases** taking precedence if set). *(Android note: if KOReader's patch manager crashes on the F-Droid build, use the official GitHub APK.)*
+
 <figure class="doc-specimen">
   <div class="doc-specimen-mat">
     <div class="doc-specimen-head">
