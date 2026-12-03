@@ -133,11 +133,13 @@ msgid "Not now"
 msgstr "Ahora no"
 
 msgid ""
-"Exports each book's highlights into its own Markdown file,\n"
-"with frontmatter and an index, and uploads them to your cloud."
+"Tomedown extracts your KOReader highlights and notes into clean, portable "
+"Markdown, with dedicated output for Obsidian, CommonMark, and HTML-ready "
+"platforms."
 msgstr ""
-"Exporta los subrayados de cada libro a su propio archivo Markdown,\n"
-"con frontmatter y un índice, y los sube a tu nube."
+"Tomedown extrae tus subrayados y notas de KOReader en Markdown limpio y "
+"portable, con salida dedicada para Obsidian, CommonMark y plataformas "
+"compatibles con HTML."
 
 msgid "highlights"
 msgstr "subrayados"
@@ -939,6 +941,9 @@ msgstr "clave: valor (uno por línea) para este libro"
 
 msgid "Handwritten note"
 msgstr "Nota manuscrita"
+
+msgid "Area highlight"
+msgstr "Resaltado de área"
 
 msgid "Drawings folder name"
 msgstr "Nombre de la carpeta de dibujos"

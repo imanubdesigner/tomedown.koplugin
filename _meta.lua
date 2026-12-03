@@ -2,9 +2,8 @@ local _ = require("tomedown_i18n")
 
 return {
     fullname = "Tomedown",
-    description = _([[Exports each book's highlights into its own Markdown file,
-with frontmatter and an index, and uploads them to your cloud.]]),
+    description = _([[Tomedown extracts your KOReader highlights and notes into clean, portable Markdown, with dedicated output for Obsidian, CommonMark, and HTML-ready platforms.]]),
     -- the update check compares this with the GitHub release tags; bump it
     -- to the tag (without the "v") whenever a release is published
-    version = "3.2.0",
+    version = "3.2.1",
 }

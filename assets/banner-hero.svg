@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1582.4 988">
+  <defs>
+    <style>
+      .cls-1{fill:#faf6ee}
+      .cls-2{fill:#f4ecd8}
+      .cls-3{fill:#000000;stroke:#e3d8bf}
+      .cls-4{fill:none;stroke:#f0b00a;stroke-width:2.2}
+      .cls-5{fill:#000000;stroke:#f0b00a;stroke-width:2.2}
+      .cls-6{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:18px;font-weight:600;fill:#2c2823}
+      .cls-7{fill:#f0b00a}
+      .cls-8{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:15px;fill:#2c2823}
+      .cls-9{fill:#000000;stroke:#8a8070;stroke-width:1.6;stroke-linecap:round}
+      .cls-10{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:15px;fill:#8a8070}
+      .cls-11{fill:none;stroke:#8a8070;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+      .cls-12{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14.5px;fill:#2c2823}
+      .cls-13{fill:#f3e2ae}
+      .cls-14{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14.5px;font-weight:600;fill:#2c2823}
+      .cls-15{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14px;fill:#8a8070}
+      .cls-16{font-family:&apos;Instrument Serif&apos;, serif;font-size:54px;fill:#2c2823}
+      .cls-17{fill:#e3d8bf}
+      .cls-18{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:20px;fill:#2c2823}
+      .cls-19{letter-spacing:8px;font-kerning:none}
+      .cls-20{font-family:&apos;JetBrains Mono&apos;, monospace;font-size:14px;fill:#a39679}
+      .cls-21{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:15px;font-weight:bold;fill:#2c2823}
+      .cls-22{fill:#8a8070;font-weight:normal}
+      .cls-23{fill:#fcf0cb}
+      .cls-24{fill:#b88000}
+      .cls-25{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:18px;font-weight:bold;fill:#8a6200}
+      .cls-26{fill:url(#linear-gradient-1)}
+      .cls-27{fill:none;stroke:#e3d8bf}
+      .cls-28{fill:#1e1e1e}
+      .cls-29{fill:none;stroke:#3a3a3a;stroke-width:2.1}
+      .cls-30{fill:#ffffff;stroke:#1e1e1e;stroke-width:2.5}
+      .cls-31{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:13px;fill:#26231f}
+      .cls-32{font-family:&apos;Instrument Serif&apos;, serif;font-size:12.5px;font-style:italic;fill:#26231f;text-anchor:middle}
+      .cls-33{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:13px;fill:#26231f;text-anchor:end}
+      .cls-34{font-family:&apos;Instrument Serif&apos;, serif;font-size:16.5px;fill:#26231f}
+      .cls-35{fill:#999999;opacity:0.8}
+      .cls-36{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:12px;fill:#26231f}
+      .cls-37{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:12px;fill:#26231f;text-anchor:middle}
+      .cls-38{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:12px;fill:#26231f;text-anchor:end}
+      .cls-39{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:27px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
+      .cls-40{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:16px;fill:#8a847a;text-anchor:middle}
+      .cls-41{fill:#ffffff;stroke:#1e1e1e;stroke-width:2}
+      .cls-42{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:29px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
+      .cls-43{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14px;fill:#8a847a;text-anchor:middle}
+      .cls-44{fill:#8a847a}
+      .cls-45{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14px;fill:#8a847a}
+      .cls-46{fill:#000000;stroke:#d9d5cc;stroke-width:1.5}
+      .cls-47{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:16px;font-weight:bold;fill:#1e1e1e}
+      .cls-48{font-weight:normal}
+      .cls-49{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:17px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
+      .cls-50{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:17px;fill:#8a857b;letter-spacing:9px;text-anchor:middle}
+    </style>
+    <clipPath id="clip-path-1">
+      <path d="M20 72.2 L1020 72.2 C1031.046 72.2 1040 81.154 1040 92.2 L1040 852.2 C1040 863.246 1031.046 872.2 1020 872.2 L20 872.2 C8.954 872.2 0 863.246 0 852.2 L0 92.2 C0 81.154 8.954 72.2 20 72.2 Z"/>
+    </clipPath>
+    <linearGradient id="linear-gradient-1" x1="300" y1="722.2" x2="300" y2="872.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#faf6ee" stop-opacity="0"/>
+      <stop offset="1" stop-color="#faf6ee"/>
+    </linearGradient>
+    <clipPath id="clip-path-2">
+      <path d="M937.6 0 L1582.4 0 L1582.4 988 L937.6 988 Z"/>
+    </clipPath>
+    <filter id="filter-1" filterUnits="userSpaceOnUse" x="932.318" y="23.518" width="656.364" height="826.114" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="17.147"/><feOffset dx="0" dy="15.242" result="shadow"/><feFlood flood-color="#2c2823" flood-opacity="0.22"/><feComposite in2="shadow" operator="in" result="paint"/><feMerge><feMergeNode in="paint"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="clip-path-3">
+      <path d="M1034 113.2 L1486 113.2 C1492.627 113.2 1498 118.573 1498 125.2 L1498 763.2 C1498 769.827 1492.627 775.2 1486 775.2 L1034 775.2 C1027.373 775.2 1022 769.827 1022 763.2 L1022 125.2 C1022 118.573 1027.373 113.2 1034 113.2 Z"/>
+    </clipPath>
+  </defs>
+  <title>Tomedown: from a KOReader e-reader to a Markdown note</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g clip-path="url(#clip-path-1)">
+      <rect x="0" y="72.2" width="1040" height="800" class="cls-1"/>
+      <rect x="0" y="72.2" width="300" height="800" class="cls-2"/>
+      <rect x="0" y="72.2" width="1040" height="60" class="cls-2"/>
+      <line x1="0" y1="132.2" x2="1040" y2="132.2" class="cls-3"/>
+      <line x1="300" y1="132.2" x2="300" y2="872.2" class="cls-3"/>
+      <path d="M27 96.2 L36 96.2 C37.657 96.2 39 97.543 39 99.2 L39 113.2 C39 114.857 37.657 116.2 36 116.2 L27 116.2 C25.343 116.2 24 114.857 24 113.2 L24 99.2 C24 97.543 25.343 96.2 27 96.2 Z" class="cls-4"/>
+      <line x1="29" y1="96.2" x2="29" y2="116.2" class="cls-5"/>
+      <text transform="matrix(1 0 0 1 50 113.2)" x="0" y="0" xml:space="preserve" class="cls-6"><tspan x="0" y="0">TomeShelf</tspan></text>
+      <path d="M312 132.2 L312 100.2 C312 94.677 316.477 90.2 322 90.2 L602 90.2 C607.523 90.2 612 94.677 612 100.2 L612 132.2 Z" class="cls-1"/>
+      <rect x="312" y="129.2" width="300" height="3" class="cls-7"/>
+      <text transform="matrix(1 0 0 1 332 117.2)" x="0" y="0" xml:space="preserve" class="cls-8"><tspan x="0" y="0" textLength="237" lengthAdjust="spacingAndGlyphs">Edgar Wallace - The Three Just Men</tspan></text>
+      <path d="M588 109.2 L597 118.2 M597 109.2 L588 118.2" class="cls-9"/>
+      <text transform="matrix(1 0 0 1 648 117.2)" x="0" y="0" xml:space="preserve" class="cls-10"><tspan x="0" y="0">00 - Index</tspan></text>
+      <polyline points="26,178.2 31,183.2 26,188.2" class="cls-11"/>
+      <text transform="matrix(1 0 0 1 44 188.2)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">covers</tspan></text>
+      <polyline points="26,222.2 31,227.2 26,232.2" class="cls-11"/>
+      <text transform="matrix(1 0 0 1 44 232.2)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">drawings</tspan></text>
+      <text transform="matrix(1 0 0 1 28 276.2)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">00 - Index</tspan></text>
+      <text transform="matrix(1 0 0 1 28 320.2)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">00 - Reading Digest</tspan></text>
+      <text transform="matrix(1 0 0 1 28 364.2)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0" textLength="231" lengthAdjust="spacingAndGlyphs">Arthur Machen - The Three Impostors</tspan></text>
+      <text transform="matrix(1 0 0 1 28 408.2)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0" textLength="211" lengthAdjust="spacingAndGlyphs">Charles Brockden Brown - Wieland</tspan></text>
+      <path d="M20 429.2 L280 429.2 C284.418 429.2 288 432.782 288 437.2 L288 455.2 C288 459.618 284.418 463.2 280 463.2 L20 463.2 C15.582 463.2 12 459.618 12 455.2 L12 437.2 C12 432.782 15.582 429.2 20 429.2 Z" class="cls-13"/>
+      <path d="M14 429.2 L14 429.2 C15.105 429.2 16 430.095 16 431.2 L16 461.2 C16 462.305 15.105 463.2 14 463.2 L14 463.2 C12.895 463.2 12 462.305 12 461.2 L12 431.2 C12 430.095 12.895 429.2 14 429.2 Z" class="cls-7"/>
+      <text transform="matrix(1 0 0 1 28 452.2)" x="0" y="0" xml:space="preserve" class="cls-14"><tspan x="0" y="0" textLength="224" lengthAdjust="spacingAndGlyphs">Edgar Wallace - The Three Just Men</tspan></text>
+      <text transform="matrix(1 0 0 1 28 496.2)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0" textLength="251" lengthAdjust="spacingAndGlyphs">Jerome K. Jerome - Three Men in a Boat</tspan></text>
+      <text transform="matrix(1 0 0 1 28 540.2)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0" textLength="238" lengthAdjust="spacingAndGlyphs">Mary De Morgan - Princess Fiorimonde</tspan></text>
+      <text transform="matrix(1 0 0 1 352 166.2)" x="0" y="0" xml:space="preserve" class="cls-15"><tspan x="0" y="0" textLength="322" lengthAdjust="spacingAndGlyphs">TomeShelf / Edgar Wallace - The Three Just Men</tspan></text>
+      <text transform="matrix(1 0 0 1 352 254.2)" x="0" y="0" xml:space="preserve" class="cls-16"><tspan x="0" y="0" textLength="522" lengthAdjust="spacingAndGlyphs">I: The Firm of Oberzohn</tspan></text>
+      <path d="M353.5 288.2 L353.5 288.2 C354.328 288.2 355 288.872 355 289.7 L355 374.7 C355 375.528 354.328 376.2 353.5 376.2 L353.5 376.2 C352.672 376.2 352 375.528 352 374.7 L352 289.7 C352 288.872 352.672 288.2 353.5 288.2 Z" class="cls-17"/>
+      <text transform="matrix(1 0 0 1 372 308.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="520" lengthAdjust="spacingAndGlyphs">A good friend sent one of the issues containing this</tspan></text>
+      <text transform="matrix(1 0 0 1 372 338.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="470" lengthAdjust="spacingAndGlyphs">advertisement to Heavytree Farm and circled the</tspan></text>
+      <text transform="matrix(1 0 0 1 372 368.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="317.802" lengthAdjust="spacingAndGlyphs">announcement with a blue pencil</tspan><tspan x="317.802" y="0" textLength="13.755" lengthAdjust="spacingAndGlyphs" class="cls-19">.</tspan><tspan x="331.557" y="0" textLength="105.843" lengthAdjust="spacingAndGlyphs" class="cls-20">^hl-b23b247e</tspan></text>
+      <circle cx="357" cy="411.2" r="3.2" class="cls-7"/>
+      <text transform="matrix(1 0 0 1 372 416.2)" x="0" y="0" xml:space="preserve" class="cls-21"><tspan x="0" y="0">p. 3</tspan><tspan x="24.765" y="0" class="cls-22"> · 23 Nov 2026 | 22:17</tspan></text>
+      <path d="M364 450.2 L948 450.2 C954.627 450.2 960 455.573 960 462.2 L960 570.2 C960 576.827 954.627 582.2 948 582.2 L364 582.2 C357.373 582.2 352 576.827 352 570.2 L352 462.2 C352 455.573 357.373 450.2 364 450.2 Z" class="cls-23"/>
+      <path d="M355 450.2 L355 450.2 C356.657 450.2 358 451.543 358 453.2 L358 579.2 C358 580.857 356.657 582.2 355 582.2 L355 582.2 C353.343 582.2 352 580.857 352 579.2 L352 453.2 C352 451.543 353.343 450.2 355 450.2 Z" class="cls-7"/>
+      <polygon points="385,474.2 387.6,480.6 394.5,481.1 389.3,485.6 390.9,492.3 385,488.7 379.1,492.3 380.7,485.6 375.5,481.1 382.4,480.6" class="cls-24"/>
+      <text transform="matrix(1 0 0 1 404 491.2)" x="0" y="0" xml:space="preserve" class="cls-25"><tspan x="0" y="0">Highlight</tspan></text>
+      <text transform="matrix(1 0 0 1 380 526.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="560" lengthAdjust="spacingAndGlyphs">His English was not altogether perfect; the delivery was</tspan></text>
+      <text transform="matrix(1 0 0 1 380 556.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="420" lengthAdjust="spacingAndGlyphs">queerly deliberate and he lisped slightly.</tspan></text>
+      <circle cx="357" cy="611.2" r="3.2" class="cls-7"/>
+      <text transform="matrix(1 0 0 1 372 616.2)" x="0" y="0" xml:space="preserve" class="cls-21"><tspan x="0" y="0">p. 5</tspan><tspan x="24.81" y="0" class="cls-22"> · 23 Nov 2026 | 22:17</tspan></text>
+      <path d="M353.5 650.2 L353.5 650.2 C354.328 650.2 355 650.872 355 651.7 L355 736.7 C355 737.528 354.328 738.2 353.5 738.2 L353.5 738.2 C352.672 738.2 352 737.528 352 736.7 L352 651.7 C352 650.872 352.672 650.2 353.5 650.2 Z" class="cls-17"/>
+      <text transform="matrix(1 0 0 1 372 670.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="550" lengthAdjust="spacingAndGlyphs">The black mamba, most deadly of all the African snakes,</tspan></text>
+      <text transform="matrix(1 0 0 1 372 700.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="520" lengthAdjust="spacingAndGlyphs">had escaped from the Zoo one cold and foggy night in</tspan></text>
+      <text transform="matrix(1 0 0 1 372 730.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="59.658" lengthAdjust="spacingAndGlyphs">March</tspan><tspan x="59.658" y="0" textLength="13.526" lengthAdjust="spacingAndGlyphs" class="cls-19">.</tspan><tspan x="73.184" y="0" textLength="104.076" lengthAdjust="spacingAndGlyphs" class="cls-20">^hl-2bdbd06c</tspan></text>
+      <circle cx="357" cy="773.2" r="3.2" class="cls-7"/>
+      <text transform="matrix(1 0 0 1 372 778.2)" x="0" y="0" xml:space="preserve" class="cls-21"><tspan x="0" y="0">p. 4</tspan><tspan x="25.365" y="0" class="cls-22"> · 25 Nov 2026 | 12:40</tspan></text>
+      <path d="M353.5 812.2 L353.5 812.2 C354.328 812.2 355 812.872 355 813.7 L355 838.7 C355 839.528 354.328 840.2 353.5 840.2 L353.5 840.2 C352.672 840.2 352 839.528 352 838.7 L352 813.7 C352 812.872 352.672 812.2 353.5 812.2 Z" class="cls-17"/>
+      <text transform="matrix(1 0 0 1 372 832.2)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0" textLength="560" lengthAdjust="spacingAndGlyphs">On the third day Mirabelle Leicester stepped down from a</tspan></text>
+      <rect x="300" y="722.2" width="740" height="150" class="cls-26"/>
+    </g>
+    <path d="M20 72.7 L1020 72.7 C1030.77 72.7 1039.5 81.43 1039.5 92.2 L1039.5 852.2 C1039.5 862.97 1030.77 871.7 1020 871.7 L20 871.7 C9.23 871.7 0.5 862.97 0.5 852.2 L0.5 92.2 C0.5 81.43 9.23 72.7 20 72.7 Z" class="cls-27"/>
+    <g>
+      <g>
+        <g clip-path="url(#clip-path-2)">
+          <path d="M1046 91.2 L1474 91.2 C1499.405 91.2 1520 111.795 1520 137.2 L1520 805.2 C1520 830.605 1499.405 851.2 1474 851.2 L1046 851.2 C1020.595 851.2 1000 830.605 1000 805.2 L1000 137.2 C1000 111.795 1020.595 91.2 1046 91.2 Z" class="cls-28"/>
+          <g filter="url(#filter-1)">
+            <path d="M1030.924 92.2 L1490.076 92.2 C1506.603 92.2 1520 105.597 1520 122.124 L1520 751.026 C1520 767.553 1506.603 780.95 1490.076 780.95 L1030.924 780.95 C1014.397 780.95 1001 767.553 1001 751.026 L1001 122.124 C1001 105.597 1014.397 92.2 1030.924 92.2 Z" class="cls-28"/>
+          </g>
+        </g>
+        <path d="M1032.413 92.2 L1488.587 92.2 C1505.936 92.2 1520 106.264 1520 123.613 L1520 807.3 C1520 831.545 1500.345 851.2 1476.1 851.2 L1044.9 851.2 C1020.655 851.2 1001 831.545 1001 807.3 L1001 123.613 C1001 106.264 1015.064 92.2 1032.413 92.2 Z" class="cls-29"/>
+      </g>
+      <path d="M1034 113.2 L1486 113.2 C1492.627 113.2 1498 118.573 1498 125.2 L1498 763.2 C1498 769.827 1492.627 775.2 1486 775.2 L1034 775.2 C1027.373 775.2 1022 769.827 1022 763.2 L1022 125.2 C1022 118.573 1027.373 113.2 1034 113.2 Z" class="cls-30"/>
+      <g clip-path="url(#clip-path-3)">
+        <text transform="matrix(1 0 0 1 1042 139.2)" x="0" y="0" xml:space="preserve" class="cls-31"><tspan x="0" y="0">12:52 PM</tspan></text>
+        <text transform="matrix(1 0 0 1 1260 139.2)" x="0" y="0" xml:space="preserve" class="cls-32"><tspan x="0" y="0" textLength="231" lengthAdjust="spacingAndGlyphs">The Three Just Men: I: The Firm of Oberzohn</tspan></text>
+        <text transform="matrix(1 0 0 1 1478 139.2)" x="0" y="0" xml:space="preserve" class="cls-33"><tspan x="0" y="0">70%</tspan></text>
+        <text transform="matrix(1 0 0 1 1042 179.2)" x="0" y="0" xml:space="preserve" class="cls-34"><tspan x="0" y="0" textLength="416" lengthAdjust="spacingAndGlyphs">their lives to punishing those whom the law let slip</tspan></text>
+        <text transform="matrix(1 0 0 1 1042 205.2)" x="0" y="0" xml:space="preserve" class="cls-34"><tspan x="0" y="0" textLength="432" lengthAdjust="spacingAndGlyphs">through its greasy old fingers. And they were pardoned</tspan></text>
+        <text transform="matrix(1 0 0 1 1042 231.2)" x="0" y="0" xml:space="preserve" class="cls-34"><tspan x="0" y="0" textLength="436" lengthAdjust="spacingAndGlyphs">for the intelligence work they did in the war—one worked</tspan></text>
+        <text transform="matrix(1 0 0 1 1042 257.2)" x="0" y="0" xml:space="preserve" class="cls-34"><tspan x="0" y="0" textLength="408" lengthAdjust="spacingAndGlyphs">for three months in the German War Office—and there</tspan></text>
+        <path d="M1040 642.2 L1460 642.2 C1461.105 642.2 1462 643.095 1462 644.2 L1462 664.2 C1462 665.305 1461.105 666.2 1460 666.2 L1040 666.2 C1038.895 666.2 1038 665.305 1038 664.2 L1038 644.2 C1038 643.095 1038.895 642.2 1040 642.2 Z" class="cls-35"/>
+        <text transform="matrix(1 0 0 1 1042 659.2)" x="0" y="0" xml:space="preserve" class="cls-34"><tspan x="0" y="0" textLength="416" lengthAdjust="spacingAndGlyphs">His English was not altogether perfect; the delivery</tspan></text>
+        <path d="M1040 668.2 L1412 668.2 C1413.105 668.2 1414 669.095 1414 670.2 L1414 690.2 C1414 691.305 1413.105 692.2 1412 692.2 L1040 692.2 C1038.895 692.2 1038 691.305 1038 690.2 L1038 670.2 C1038 669.095 1038.895 668.2 1040 668.2 Z" class="cls-35"/>
+        <text transform="matrix(1 0 0 1 1042 685.2)" x="0" y="0" xml:space="preserve" class="cls-34"><tspan x="0" y="0" textLength="368" lengthAdjust="spacingAndGlyphs">was queerly deliberate and he lisped slightly.</tspan></text>
+        <text transform="matrix(1 0 0 1 1042 711.2)" x="0" y="0" xml:space="preserve" class="cls-34"><tspan x="0" y="0" textLength="436" lengthAdjust="spacingAndGlyphs">“Anyway, they are not in London now, darling,” she said,</tspan></text>
+        <text transform="matrix(1 0 0 1 1042 737.2)" x="0" y="0" xml:space="preserve" class="cls-34"><tspan x="0" y="0" textLength="400" lengthAdjust="spacingAndGlyphs">“and you will be able to sleep soundly at nights.”</tspan></text>
+        <text transform="matrix(1 0 0 1 1042 765.2)" x="0" y="0" xml:space="preserve" class="cls-36"><tspan x="0" y="0">7 min / 2%</tspan></text>
+        <text transform="matrix(1 0 0 1 1260 765.2)" x="0" y="0" xml:space="preserve" class="cls-37"><tspan x="0" y="0">3 / 10</tspan></text>
+        <text transform="matrix(1 0 0 1 1478 765.2)" x="0" y="0" xml:space="preserve" class="cls-38"><tspan x="0" y="0">5 / 305</tspan></text>
+      </g>
+      <path d="M1058 271.2 L1462 271.2 C1469.732 271.2 1476 277.468 1476 285.2 L1476 613.2 C1476 620.932 1469.732 627.2 1462 627.2 L1058 627.2 C1050.268 627.2 1044 620.932 1044 613.2 L1044 285.2 C1044 277.468 1050.268 271.2 1058 271.2 Z" class="cls-30"/>
+      <text transform="matrix(1 0 0 1 1260 315.2)" x="0" y="0" xml:space="preserve" class="cls-39"><tspan x="0" y="0" textLength="253" lengthAdjust="spacingAndGlyphs">The Three Just Men</tspan></text>
+      <text transform="matrix(1 0 0 1 1260 341.2)" x="0" y="0" xml:space="preserve" class="cls-40"><tspan x="0" y="0">Edgar Wallace</tspan></text>
+      <path d="M1073 361.2 L1175 361.2 C1179.971 361.2 1184 365.229 1184 370.2 L1184 408.2 C1184 413.171 1179.971 417.2 1175 417.2 L1073 417.2 C1068.029 417.2 1064 413.171 1064 408.2 L1064 370.2 C1064 365.229 1068.029 361.2 1073 361.2 Z" class="cls-41"/>
+      <text transform="matrix(1 0 0 1 1124 400.2)" x="0" y="0" xml:space="preserve" class="cls-42"><tspan x="0" y="0">4</tspan></text>
+      <text transform="matrix(1 0 0 1 1124 439.2)" x="0" y="0" xml:space="preserve" class="cls-43"><tspan x="0" y="0">Highlights</tspan></text>
+      <path d="M1209 361.2 L1311 361.2 C1315.971 361.2 1320 365.229 1320 370.2 L1320 408.2 C1320 413.171 1315.971 417.2 1311 417.2 L1209 417.2 C1204.029 417.2 1200 413.171 1200 408.2 L1200 370.2 C1200 365.229 1204.029 361.2 1209 361.2 Z" class="cls-41"/>
+      <text transform="matrix(1 0 0 1 1260 400.2)" x="0" y="0" xml:space="preserve" class="cls-42"><tspan x="0" y="0">1</tspan></text>
+      <polygon points="1236,428.2 1237.6,432 1241.7,432.3 1238.6,435 1239.5,439.1 1236,436.9 1232.5,439.1 1233.4,435 1230.3,432.3 1234.4,432" class="cls-44"/>
+      <text transform="matrix(1 0 0 1 1248 439.2)" x="0" y="0" xml:space="preserve" class="cls-45"><tspan x="0" y="0">Special</tspan></text>
+      <path d="M1345 361.2 L1447 361.2 C1451.971 361.2 1456 365.229 1456 370.2 L1456 408.2 C1456 413.171 1451.971 417.2 1447 417.2 L1345 417.2 C1340.029 417.2 1336 413.171 1336 408.2 L1336 370.2 C1336 365.229 1340.029 361.2 1345 361.2 Z" class="cls-41"/>
+      <text transform="matrix(1 0 0 1 1396 400.2)" x="0" y="0" xml:space="preserve" class="cls-42"><tspan x="0" y="0">1</tspan></text>
+      <text transform="matrix(1 0 0 1 1396 439.2)" x="0" y="0" xml:space="preserve" class="cls-43"><tspan x="0" y="0">Notes</tspan></text>
+      <line x1="1064" y1="455.2" x2="1456" y2="455.2" class="cls-46"/>
+      <text transform="matrix(1 0 0 1 1064 483.2)" x="0" y="0" xml:space="preserve" class="cls-47"><tspan x="0" y="0">Format:</tspan><tspan x="60.112" y="0" class="cls-48"> Markdown (.md) · Obsidian</tspan></text>
+      <text transform="matrix(1 0 0 1 1064 509.2)" x="0" y="0" xml:space="preserve" class="cls-47"><tspan x="0" y="0">Status:</tspan><tspan x="54.304" y="0" class="cls-48"> Not exported yet</tspan></text>
+      <text transform="matrix(1 0 0 1 1064 535.2)" x="0" y="0" xml:space="preserve" class="cls-47"><tspan x="0" y="0">Tags:</tspan><tspan x="40.304" y="0" class="cls-48"> #English</tspan></text>
+      <line x1="1064" y1="551.2" x2="1456" y2="551.2" class="cls-46"/>
+      <path d="M1073 565.2 L1273 565.2 C1277.971 565.2 1282 569.229 1282 574.2 L1282 600.2 C1282 605.171 1277.971 609.2 1273 609.2 L1073 609.2 C1068.029 609.2 1064 605.171 1064 600.2 L1064 574.2 C1064 569.229 1068.029 565.2 1073 565.2 Z" class="cls-30"/>
+      <text transform="matrix(1 0 0 1 1173 593.2)" x="0" y="0" xml:space="preserve" class="cls-49"><tspan x="0" y="0">Export this book</tspan></text>
+      <path d="M1303 565.2 L1447 565.2 C1451.971 565.2 1456 569.229 1456 574.2 L1456 600.2 C1456 605.171 1451.971 609.2 1447 609.2 L1303 609.2 C1298.029 609.2 1294 605.171 1294 600.2 L1294 574.2 C1294 569.229 1298.029 565.2 1303 565.2 Z" class="cls-30"/>
+      <text transform="matrix(1 0 0 1 1375 593.2)" x="0" y="0" xml:space="preserve" class="cls-49"><tspan x="0" y="0">Close</tspan></text>
+      <text transform="matrix(1 0 0 1 1255.5 820.2)" x="4.5" y="0" xml:space="preserve" class="cls-50"><tspan x="4.5" y="0">TOMEREADER</tspan></text>
+    </g>
+  </g>
+</svg>
