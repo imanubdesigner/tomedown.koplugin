@@ -28,7 +28,7 @@
   <a href="https://imanubdesigner.github.io/tomedown.koplugin/docs/settings/">Configuration</a>
 </p>
 
-<img src="site/src/assets/img/banner-hero.webp" alt="Tomedown turns highlights made on a KOReader e-reader into a clean Markdown note in Obsidian" width="860">
+<img src="assets/banner-hero.svg" alt="Tomedown turns highlights made on a KOReader e-reader into a clean Markdown note in Obsidian" width="860">
 
 </div>
 
