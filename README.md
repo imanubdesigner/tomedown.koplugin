@@ -8,8 +8,9 @@
   </picture>
 </h1>
 
-**Bridge the gap between reading and writing.**
-Tomedown extracts your KOReader highlights and notes into clean, portable Markdown, with dedicated output for Obsidian, CommonMark, and HTML-ready platforms.
+<p align="center"><strong>Bridge the gap between reading and writing.</strong></p>
+
+<p align="center">Tomedown extracts your KOReader highlights and notes into clean, portable Markdown, with dedicated output for Obsidian, CommonMark, and HTML-ready platforms.</p>
 
 <p>
   <a href="https://github.com/imanubdesigner/tomedown.koplugin/releases/latest"><img src="https://img.shields.io/github/v/release/imanubdesigner/tomedown.koplugin?style=for-the-badge&label=release&color=f0b00a&labelColor=2c2823&logo=github&logoColor=faf6ee" alt="Latest release"></a>
