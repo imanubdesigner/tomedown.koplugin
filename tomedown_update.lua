@@ -786,7 +786,7 @@ function Update.httpDownload(url, path)
         end
     end
     if not downloaded then
-        local ret = os.execute(string.format("curl -sfL -m 20 --connect-timeout 10 -o '%s' '%s'", path, url))
+        local ret = os.execute(string.format("curl -sfL --connect-timeout 10 --speed-limit 1000 --speed-time 20 -m 300 -o '%s' '%s'", path, url))
         downloaded = ret == 0 or ret == true
         if not downloaded then
             pcall(os.remove, path)
