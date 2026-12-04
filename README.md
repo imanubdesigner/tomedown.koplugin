@@ -72,7 +72,7 @@ For full layout details, frontmatter keys, and link IDs, see **[Formats & Output
 
 Obsidian Sync only syncs files that pass through an official Obsidian client, so your e-reader cannot upload to it directly.
 Tomedown uploads your notes to a cloud folder (WebDAV, Dropbox, or FTP), and a two-way bridge on your computer keeps that folder identical to your vault so edits merge safely.
-See the step-by-step setup in **[Using Tomedown with Obsidian Sync](docs/OBSIDIAN_SYNC.md)**.
+See the step-by-step setup in **[Using Tomedown with Obsidian Sync](https://imanubdesigner.github.io/tomedown.koplugin/docs/obsidian-sync/)**.
 
 ## Installation
 
