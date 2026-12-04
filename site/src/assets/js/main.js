@@ -594,7 +594,7 @@
   }
 
   // 6. Native <dialog> Lightbox Inspector for documentation screenshots (opens calm at 100%, gentle drag-to-pan when zoomed)
-  var docShotFrames = document.querySelectorAll(".docs .prose .doc-shot-frame, .docs .prose .doc-specimen-viewport");
+  var docShotFrames = document.querySelectorAll('.docs .prose .doc-shot-frame, .docs .prose .doc-specimen-viewport, .docs .prose img[src*="obsidian-sync-"]');
   if (docShotFrames.length) {
     var dialog = document.createElement("dialog");
     dialog.className = "guide-lightbox";
@@ -726,7 +726,7 @@
     });
 
     docShotFrames.forEach(function (w) {
-      var img = w.querySelector("img");
+      var img = w.tagName === "IMG" ? w : w.querySelector("img");
       if (!w.hasAttribute("tabindex")) {
         w.setAttribute("tabindex", "0");
         w.setAttribute("role", "button");
@@ -734,7 +734,7 @@
         w.setAttribute("aria-label", label);
       }
       var trigger = function () {
-        var targetImg = w.querySelector("img");
+        var targetImg = w.tagName === "IMG" ? w : w.querySelector("img");
         if (!targetImg) return;
         openLightbox(targetImg.currentSrc || targetImg.src, targetImg.alt, w);
       };

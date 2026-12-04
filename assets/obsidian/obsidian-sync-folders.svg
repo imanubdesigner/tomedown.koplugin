@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" width="1000" height="520" role="img" aria-labelledby="t d" font-family='"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif'>
+  <title id="t">Which folders to connect</title>
+  <desc id="d">For paths 1 and 3 the cloud folder Tomedown is connected to the folder Tomedown inside the vault. For path 2 the cloud folder is MyVault/Tomedown. Set the same value as Remote folder in Tomedown.</desc>
+  <defs>
+    <filter id="card-shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1e1e1e" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrow-end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#524d45"/>
+    </marker>
+    <marker id="arrow-start" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M9,1.5 L1.5,5 L9,8.5 z" fill="#524d45"/>
+    </marker>
+  </defs>
+
+  <!-- Warm paper canvas -->
+  <rect x="1" y="1" width="998" height="518" rx="16" fill="#faf6ee" stroke="#d4cab4" stroke-width="1.5"/>
+
+  <!-- SECTION 1: Paths 1 and 3 -->
+  <text x="40" y="46" font-size="17" font-weight="700" fill="#1e1e1e" text-anchor="start">Paths 1 and 3: cloud app or rclone</text>
+
+  <g filter="url(#card-shadow)">
+    <rect x="40" y="62" width="380" height="110" rx="12" fill="#ffffff" stroke="#d4cab4" stroke-width="1.5"/>
+    <rect x="580" y="62" width="380" height="110" rx="12" fill="#ffffff" stroke="#d4cab4" stroke-width="1.5"/>
+  </g>
+  <text x="58" y="85" font-size="12.5" font-weight="600" fill="#6e6759" text-anchor="start">In your cloud (browser view)</text>
+  <text x="598" y="85" font-size="12.5" font-weight="600" fill="#6e6759" text-anchor="start">On your computer, inside the vault</text>
+
+  <!-- Left tree: Tomedown -->
+  <path d="M60 104 h8 l3 3 h13 a2 2 0 0 1 2 2 v13 a2 2 0 0 1-2 2 h-24 a2 2 0 0 1-2-2 v-16 a2 2 0 0 1 2-2 z" fill="#f8c82e" stroke="#bc8a0a" stroke-width="1.5"/>
+  <text x="96" y="119" font-size="16" font-weight="700" fill="#1e1e1e" text-anchor="start">Tomedown</text>
+
+  <!-- Right tree: MyVault / Tomedown -->
+  <path d="M600 100 h8 l3 3 h13 a2 2 0 0 1 2 2 v13 a2 2 0 0 1-2 2 h-24 a2 2 0 0 1-2-2 v-16 a2 2 0 0 1 2-2 z" fill="#f4ecd8" stroke="#6e6759" stroke-width="1.5"/>
+  <text x="636" y="115" font-size="16" font-weight="400" fill="#524d45" text-anchor="start">MyVault</text>
+  <path d="M610 124 v22 h12" fill="none" stroke="#d4cab4" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M626 135 h8 l3 3 h13 a2 2 0 0 1 2 2 v13 a2 2 0 0 1-2 2 h-24 a2 2 0 0 1-2-2 v-16 a2 2 0 0 1 2-2 z" fill="#f8c82e" stroke="#bc8a0a" stroke-width="1.5"/>
+  <text x="662" y="150" font-size="16" font-weight="700" fill="#1e1e1e" text-anchor="start">Tomedown</text>
+
+  <!-- Sync arrow -->
+  <line x1="432" y1="117" x2="568" y2="117" stroke="#524d45" stroke-width="2.25" stroke-linecap="round" marker-start="url(#arrow-start)" marker-end="url(#arrow-end)"/>
+  <text x="500" y="142" font-size="12.5" font-weight="600" fill="#6e6759" text-anchor="middle">kept identical</text>
+
+  <!-- Remote folder pill 1 -->
+  <rect x="140" y="186" width="720" height="42" rx="10" fill="#fff7df" stroke="#f0b00a" stroke-width="1.75"/>
+  <text x="518" y="212" font-size="15" font-weight="400" fill="#2c2823" text-anchor="end">In Tomedown, set the remote folder to:</text>
+  <text x="530" y="212" font-size="15.5" font-weight="700" fill="#7a3e00" text-anchor="start" font-family='"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace'>Tomedown</text>
+
+  <!-- Divider -->
+  <line x1="40" y1="254" x2="960" y2="254" stroke="#e6decb" stroke-width="1.5"/>
+
+  <!-- SECTION 2: Path 2 -->
+  <text x="40" y="290" font-size="17" font-weight="700" fill="#1e1e1e" text-anchor="start">Path 2: Remotely Save</text>
+
+  <g filter="url(#card-shadow)">
+    <rect x="40" y="306" width="380" height="110" rx="12" fill="#ffffff" stroke="#d4cab4" stroke-width="1.5"/>
+    <rect x="580" y="306" width="380" height="110" rx="12" fill="#ffffff" stroke="#d4cab4" stroke-width="1.5"/>
+  </g>
+  <text x="58" y="329" font-size="12.5" font-weight="600" fill="#6e6759" text-anchor="start">In your cloud (browser view)</text>
+  <text x="598" y="329" font-size="12.5" font-weight="600" fill="#6e6759" text-anchor="start">On your computer, inside the vault</text>
+
+  <!-- Left tree: MyVault / Tomedown -->
+  <path d="M60 344 h8 l3 3 h13 a2 2 0 0 1 2 2 v13 a2 2 0 0 1-2 2 h-24 a2 2 0 0 1-2-2 v-16 a2 2 0 0 1 2-2 z" fill="#f4ecd8" stroke="#6e6759" stroke-width="1.5"/>
+  <text x="96" y="359" font-size="16" font-weight="400" fill="#524d45" text-anchor="start">MyVault</text>
+  <path d="M70 368 v22 h12" fill="none" stroke="#d4cab4" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M86 379 h8 l3 3 h13 a2 2 0 0 1 2 2 v13 a2 2 0 0 1-2 2 h-24 a2 2 0 0 1-2-2 v-16 a2 2 0 0 1 2-2 z" fill="#f8c82e" stroke="#bc8a0a" stroke-width="1.5"/>
+  <text x="122" y="394" font-size="16" font-weight="700" fill="#1e1e1e" text-anchor="start">Tomedown</text>
+
+  <!-- Right tree: MyVault / Tomedown -->
+  <path d="M600 344 h8 l3 3 h13 a2 2 0 0 1 2 2 v13 a2 2 0 0 1-2 2 h-24 a2 2 0 0 1-2-2 v-16 a2 2 0 0 1 2-2 z" fill="#f4ecd8" stroke="#6e6759" stroke-width="1.5"/>
+  <text x="636" y="359" font-size="16" font-weight="400" fill="#524d45" text-anchor="start">MyVault</text>
+  <path d="M610 368 v22 h12" fill="none" stroke="#d4cab4" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M626 379 h8 l3 3 h13 a2 2 0 0 1 2 2 v13 a2 2 0 0 1-2 2 h-24 a2 2 0 0 1-2-2 v-16 a2 2 0 0 1 2-2 z" fill="#f8c82e" stroke="#bc8a0a" stroke-width="1.5"/>
+  <text x="662" y="394" font-size="16" font-weight="700" fill="#1e1e1e" text-anchor="start">Tomedown</text>
+
+  <!-- Sync arrow -->
+  <line x1="432" y1="361" x2="568" y2="361" stroke="#524d45" stroke-width="2.25" stroke-linecap="round" marker-start="url(#arrow-start)" marker-end="url(#arrow-end)"/>
+  <text x="500" y="386" font-size="12.5" font-weight="600" fill="#6e6759" text-anchor="middle">kept identical</text>
+
+  <!-- Remote folder pill 2 -->
+  <rect x="140" y="430" width="720" height="42" rx="10" fill="#fff7df" stroke="#f0b00a" stroke-width="1.75"/>
+  <text x="518" y="456" font-size="15" font-weight="400" fill="#2c2823" text-anchor="end">In Tomedown, set the remote folder to:</text>
+  <text x="530" y="456" font-size="15.5" font-weight="700" fill="#7a3e00" text-anchor="start" font-family='"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace'>MyVault/Tomedown</text>
+</svg>
