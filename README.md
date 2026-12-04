@@ -64,6 +64,7 @@ For full layout details, frontmatter keys, and link IDs, see **[Formats & Output
   - [Highlight Styles & Frontmatter](https://imanubdesigner.github.io/tomedown.koplugin/docs/universal-highlights/)
 - **Library & Sync Workflow** — Write locally first (`koreader/clipboard/tomedown/`) with optional cloud upload via WebDAV, Dropbox, or FTP, an automatic library index (`00 - Index.md`), and a chronological reading journal (`00 - Reading Digest.md`).
   - [Reading Digest](https://imanubdesigner.github.io/tomedown.koplugin/docs/reading-digest/) · [Sync Direction](https://imanubdesigner.github.io/tomedown.koplugin/docs/sync-direction/) · [Cloud & Obsidian Tutorial](https://imanubdesigner.github.io/tomedown.koplugin/docs/tutorial/)
+  - Cloud QR pairing uses plain HTTP over your local Wi-Fi network, so use it only on a network you trust.
 
 ## Installation
 
