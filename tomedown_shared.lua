@@ -713,8 +713,8 @@ local function replaceFile(path, content)
         return false
     end
     local written = f:write(content)
-    f:close()
-    if not written then
+    local closed = f:close()
+    if not written or not closed then
         os.remove(tmp)
         return false
     end
@@ -724,11 +724,9 @@ local function replaceFile(path, content)
     logger.warn("tomedown: rename refused for", path, "- writing it in place")
     local direct = io.open(path, "wb")
     local ok = direct and direct:write(content)
-    if direct then
-        direct:close()
-    end
+    local direct_closed = direct and direct:close()
     os.remove(tmp)
-    return ok ~= nil and ok ~= false
+    return ok ~= nil and ok ~= false and direct_closed ~= nil and direct_closed ~= false
 end
 
 -- The two copies that can sit beside an exported file, each with ONE
