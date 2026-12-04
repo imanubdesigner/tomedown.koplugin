@@ -1703,8 +1703,12 @@ mark { background: var(--hl); color: var(--hl-ink); padding: 0 0.15em; }
 .docs .prose img[src*="current_book_menu"],
 .docs .prose img[src*="current_book_style_format"],
 .docs .prose img[src*="current_book_notes_card"],
+.docs .prose img[src*="obsidian-sync-"],
 .docs .prose .doc-device-frame-wide img {
   max-width: 760px;
+}
+.docs .prose img[src*="obsidian-sync-"] {
+  cursor: zoom-in;
 }
 dialog.guide-lightbox {
   position: fixed;

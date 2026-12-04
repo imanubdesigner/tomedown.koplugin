@@ -112,5 +112,6 @@ Because block IDs are tied to quote hashes, they persist across future re-export
 To sync notes automatically between your e-reader and Obsidian on computer or mobile:
 
 - Follow the step-by-step [Setup tutorial (Koofr & Remotely Save)](TUTORIAL.md) to connect via WebDAV.
+- Using official **Obsidian Sync**? Follow the [Obsidian Sync bridge guide](docs/OBSIDIAN_SYNC.md) (cloud folder + two-way bridge).
 - Read [Sync direction guide](SYNC-DIRECTION.md) to understand how bidirectional sync keeps your notes safe.
 - [README](README.md): installation, the menu, settings and file format.
