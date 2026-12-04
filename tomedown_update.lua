@@ -249,7 +249,7 @@ function Update.httpGetJSON(url)
         end)
     end
     local ok_popen, handle = pcall(io.popen, string.format(
-        "curl -s -L -H '%s' -H '%s' '%s'",
+        "curl -s -L -m 20 --connect-timeout 10 -H '%s' -H '%s' '%s'",
         "KOReader-Tomedown/" .. Update.getInstalledVersion(),
         "Accept: application/vnd.github.v3+json",
         url))
@@ -786,7 +786,7 @@ function Update.httpDownload(url, path)
         end
     end
     if not downloaded then
-        local ret = os.execute(string.format("curl -sfL -o '%s' '%s'", path, url))
+        local ret = os.execute(string.format("curl -sfL -m 20 --connect-timeout 10 -o '%s' '%s'", path, url))
         downloaded = ret == 0 or ret == true
         if not downloaded then
             pcall(os.remove, path)

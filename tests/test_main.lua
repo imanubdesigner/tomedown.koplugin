@@ -5587,6 +5587,14 @@ do
             "29: restoreSettingsFromFile restores all saved settings")
         os.remove(backup_file)
 
+        local bytecode_file = backup_file .. ".luac"
+        local bf = io.open(bytecode_file, "wb")
+        bf:write(string.char(27) .. "LJ\x01\x00test")
+        bf:close()
+        T.check(shared.restoreSettingsFromFile(bytecode_file) == false,
+            "29b: restoreSettingsFromFile rejects bytecode")
+        os.remove(bytecode_file)
+
         -- 30: Index menu options enabled_func respects with_index toggle
         shared.setSetting("with_index", true)
         for i = 2, #plugin:genSettingsMenu()[2].sub_item_table do

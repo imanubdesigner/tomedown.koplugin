@@ -713,8 +713,8 @@ local function replaceFile(path, content)
         return false
     end
     local written = f:write(content)
-    f:close()
-    if not written then
+    local closed = f:close()
+    if not written or not closed then
         os.remove(tmp)
         return false
     end
@@ -724,11 +724,9 @@ local function replaceFile(path, content)
     logger.warn("tomedown: rename refused for", path, "- writing it in place")
     local direct = io.open(path, "wb")
     local ok = direct and direct:write(content)
-    if direct then
-        direct:close()
-    end
+    local direct_closed = direct and direct:close()
     os.remove(tmp)
-    return ok ~= nil and ok ~= false
+    return ok ~= nil and ok ~= false and direct_closed ~= nil and direct_closed ~= false
 end
 
 -- The two copies that can sit beside an exported file, each with ONE
@@ -1897,12 +1895,36 @@ local function exportSettingsToFile(path)
     return replaceFile(path, body)
 end
 
+local function sanitizeSettingsTable(tbl, depth, seen)
+    if depth > 8 or seen[tbl] then
+        return false
+    end
+    seen[tbl] = true
+    for k, v in pairs(tbl) do
+        local kt = type(k)
+        if kt == "function" or kt == "userdata" or kt == "thread" or kt == "table" then
+            tbl[k] = nil
+        else
+            local vt = type(v)
+            if vt == "function" or vt == "userdata" or vt == "thread" then
+                tbl[k] = nil
+            elseif vt == "table" then
+                if not sanitizeSettingsTable(v, depth + 1, seen) then
+                    return false
+                end
+            end
+        end
+    end
+    seen[tbl] = nil
+    return true
+end
+
 local function restoreSettingsFromFile(path)
     if type(path) ~= "string" or path == "" then
         return false
     end
     local raw = readIfExists(path)
-    if not raw or raw:find("\0", 1, true) then
+    if not raw or raw == "" or raw:byte(1) == 27 or raw:find("\0", 1, true) then
         return false
     end
     local chunk
@@ -1919,6 +1941,9 @@ local function restoreSettingsFromFile(path)
     end
     local ok, data = pcall(chunk)
     if not ok or type(data) ~= "table" then
+        return false
+    end
+    if not sanitizeSettingsTable(data, 1, {}) then
         return false
     end
     G_reader_settings:saveSetting(SETTINGS_KEY, data)
