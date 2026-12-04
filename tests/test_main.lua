@@ -5587,13 +5587,73 @@ do
             "29: restoreSettingsFromFile restores all saved settings")
         os.remove(backup_file)
 
-        local bytecode_file = backup_file .. ".luac"
-        local bf = io.open(bytecode_file, "wb")
-        bf:write(string.char(27) .. "LJ\x01\x00test")
-        bf:close()
-        T.check(shared.restoreSettingsFromFile(bytecode_file) == false,
-            "29b: restoreSettingsFromFile rejects bytecode")
-        os.remove(bytecode_file)
+        do
+            local orig_save = G_reader_settings.saveSetting
+            local save_calls = 0
+            G_reader_settings.saveSetting = function(self, k, v)
+                save_calls = save_calls + 1
+                return orig_save(self, k, v)
+            end
+
+            local bytecode_file = backup_file .. ".luac"
+            local bf = io.open(bytecode_file, "wb")
+            bf:write(string.char(27) .. "LJ\x01\x00test")
+            bf:close()
+            save_calls = 0
+            T.check(shared.restoreSettingsFromFile(bytecode_file) == false
+                    and save_calls == 0,
+                "29b: restoreSettingsFromFile rejects bytecode without saving")
+            os.remove(bytecode_file)
+
+            local prev_settings = G_reader_settings:readSetting("tomedown")
+            local func_file = backup_file .. ".func.lua"
+            local ff = io.open(func_file, "wb")
+            ff:write("return { overview_style = 'callout', nested = { ok = 1, fn_val = function() end, [function() end] = 'bad' } }")
+            ff:close()
+            save_calls = 0
+            local ok_func = shared.restoreSettingsFromFile(func_file)
+            local restored_func = G_reader_settings:readSetting("tomedown")
+            local has_fn_key = false
+            if type(restored_func) == "table" and type(restored_func.nested) == "table" then
+                for k, v in pairs(restored_func.nested) do
+                    if type(k) == "function" or type(v) == "function" then
+                        has_fn_key = true
+                    end
+                end
+            end
+            T.check(ok_func == true and save_calls == 1
+                    and type(restored_func) == "table"
+                    and restored_func.overview_style == "callout"
+                    and type(restored_func.nested) == "table"
+                    and restored_func.nested.ok == 1
+                    and restored_func.nested.fn_val == nil
+                    and not has_fn_key,
+                "29c: restoreSettingsFromFile strips functions as values and keys")
+            os.remove(func_file)
+
+            local cycle_file = backup_file .. ".cycle.lua"
+            local cf = io.open(cycle_file, "wb")
+            cf:write("local t = { a = 1 }; t.self = t; return t")
+            cf:close()
+            save_calls = 0
+            T.check(shared.restoreSettingsFromFile(cycle_file) == false
+                    and save_calls == 0,
+                "29d: restoreSettingsFromFile rejects cyclic tables without saving")
+            os.remove(cycle_file)
+
+            local deep_file = backup_file .. ".deep.lua"
+            local df = io.open(deep_file, "wb")
+            df:write("return { a = { b = { c = { d = { e = { f = { g = { h = { i = 1 } } } } } } } } }")
+            df:close()
+            save_calls = 0
+            T.check(shared.restoreSettingsFromFile(deep_file) == false
+                    and save_calls == 0,
+                "29e: restoreSettingsFromFile rejects nesting deeper than 8 levels without saving")
+            os.remove(deep_file)
+
+            G_reader_settings.saveSetting = orig_save
+            G_reader_settings:saveSetting("tomedown", prev_settings)
+        end
 
         -- 30: Index menu options enabled_func respects with_index toggle
         shared.setSetting("with_index", true)
