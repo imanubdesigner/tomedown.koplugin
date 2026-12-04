@@ -7,51 +7,51 @@
       .cls-3{fill:#000000;stroke:#e3d8bf}
       .cls-4{fill:none;stroke:#f0b00a;stroke-width:2.2}
       .cls-5{fill:#000000;stroke:#f0b00a;stroke-width:2.2}
-      .cls-6{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:18px;font-weight:600;fill:#2c2823}
+      .cls-6{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:20px;font-weight:600;fill:#2c2823}
       .cls-7{fill:#f0b00a}
-      .cls-8{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:15px;fill:#2c2823}
+      .cls-8{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:16.5px;fill:#2c2823}
       .cls-9{fill:#000000;stroke:#8a8070;stroke-width:1.6;stroke-linecap:round}
-      .cls-10{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:15px;fill:#8a8070}
+      .cls-10{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:16.5px;fill:#8a8070}
       .cls-11{fill:none;stroke:#8a8070;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-      .cls-12{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14.5px;fill:#2c2823}
+      .cls-12{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:16px;fill:#2c2823}
       .cls-13{fill:#f3e2ae}
-      .cls-14{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14.5px;font-weight:600;fill:#2c2823}
-      .cls-15{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14px;fill:#8a8070}
-      .cls-16{font-family:&apos;Instrument Serif&apos;, serif;font-size:54px;fill:#2c2823}
+      .cls-14{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:16px;font-weight:600;fill:#2c2823}
+      .cls-15{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:16px;fill:#8a8070}
+      .cls-16{font-family:&apos;Instrument Serif&apos;, Georgia, serif;font-size:54px;fill:#2c2823}
       .cls-17{fill:#e3d8bf}
-      .cls-18{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:20px;fill:#2c2823}
+      .cls-18{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:21px;fill:#2c2823}
       .cls-19{letter-spacing:8px;font-kerning:none}
-      .cls-20{font-family:&apos;JetBrains Mono&apos;, monospace;font-size:14px;fill:#a39679}
-      .cls-21{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:15px;font-weight:bold;fill:#2c2823}
+      .cls-20{font-family:&apos;JetBrains Mono&apos;, ui-monospace, Menlo, Consolas, monospace;font-size:15px;fill:#a39679}
+      .cls-21{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:15px;font-weight:bold;fill:#2c2823}
       .cls-22{fill:#8a8070;font-weight:normal}
       .cls-23{fill:#fcf0cb}
       .cls-24{fill:#b88000}
-      .cls-25{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:18px;font-weight:bold;fill:#8a6200}
+      .cls-25{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:19.5px;font-weight:bold;fill:#8a6200}
       .cls-26{fill:url(#linear-gradient-1)}
       .cls-27{fill:none;stroke:#e3d8bf}
       .cls-28{fill:#1e1e1e}
       .cls-29{fill:none;stroke:#3a3a3a;stroke-width:2.1}
       .cls-30{fill:#ffffff;stroke:#1e1e1e;stroke-width:2.5}
-      .cls-31{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:13px;fill:#26231f}
-      .cls-32{font-family:&apos;Instrument Serif&apos;, serif;font-size:12.5px;font-style:italic;fill:#26231f;text-anchor:middle}
-      .cls-33{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:13px;fill:#26231f;text-anchor:end}
-      .cls-34{font-family:&apos;Instrument Serif&apos;, serif;font-size:16.5px;fill:#26231f}
+      .cls-31{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:14.5px;fill:#26231f}
+      .cls-32{font-family:&apos;Instrument Serif&apos;, Georgia, serif;font-size:13.5px;font-style:italic;fill:#26231f;text-anchor:middle}
+      .cls-33{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:14.5px;fill:#26231f;text-anchor:end}
+      .cls-34{font-family:&apos;Instrument Serif&apos;, Georgia, serif;font-size:16.5px;fill:#26231f}
       .cls-35{fill:#999999;opacity:0.8}
-      .cls-36{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:12px;fill:#26231f}
-      .cls-37{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:12px;fill:#26231f;text-anchor:middle}
-      .cls-38{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:12px;fill:#26231f;text-anchor:end}
-      .cls-39{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:27px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
-      .cls-40{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:16px;fill:#8a847a;text-anchor:middle}
+      .cls-36{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:14px;fill:#26231f}
+      .cls-37{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:14px;fill:#26231f;text-anchor:middle}
+      .cls-38{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:14px;fill:#26231f;text-anchor:end}
+      .cls-39{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:27px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
+      .cls-40{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:16px;fill:#8a847a;text-anchor:middle}
       .cls-41{fill:#ffffff;stroke:#1e1e1e;stroke-width:2}
-      .cls-42{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:29px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
-      .cls-43{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14px;fill:#8a847a;text-anchor:middle}
+      .cls-42{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:29px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
+      .cls-43{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:15.5px;fill:#8a847a;text-anchor:middle}
       .cls-44{fill:#8a847a}
-      .cls-45{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:14px;fill:#8a847a}
+      .cls-45{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:15.5px;fill:#8a847a}
       .cls-46{fill:#000000;stroke:#d9d5cc;stroke-width:1.5}
-      .cls-47{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:16px;font-weight:bold;fill:#1e1e1e}
+      .cls-47{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:16px;font-weight:bold;fill:#1e1e1e}
       .cls-48{font-weight:normal}
-      .cls-49{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:17px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
-      .cls-50{font-family:&apos;Instrument Sans&apos;, sans-serif;font-size:17px;fill:#8a857b;letter-spacing:9px;text-anchor:middle}
+      .cls-49{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:18px;font-weight:bold;fill:#1e1e1e;text-anchor:middle}
+      .cls-50{font-family:&apos;Instrument Sans&apos;, system-ui, -apple-system, sans-serif;font-size:17px;fill:#8a857b;letter-spacing:9px;text-anchor:middle}
     </style>
     <clipPath id="clip-path-1">
       <path d="M20 72.2 L1020 72.2 C1031.046 72.2 1040 81.154 1040 92.2 L1040 852.2 C1040 863.246 1031.046 872.2 1020 872.2 L20 872.2 C8.954 872.2 0 863.246 0 852.2 L0 92.2 C0 81.154 8.954 72.2 20 72.2 Z"/>
