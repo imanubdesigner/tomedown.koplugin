@@ -610,10 +610,6 @@ local SHARED_CSS = [[
   }
 ]]
 
-local FONTS_LINK = '<link rel="preconnect" href="https://fonts.googleapis.com">'
-    .. '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    .. '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&family=Instrument+Serif&family=JetBrains+Mono:wght@400;600&display=swap">'
-
 local function renderBrandLogoHtml(token, opts)
     opts = opts or {}
     if opts.has_dual_logo and token then
@@ -657,7 +653,6 @@ function M.renderFormHtml(token, opts)
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tomedown · Cloud Setup</title>
-]] .. FONTS_LINK .. [[
 <style>]] .. SHARED_CSS .. [[</style>
 </head>
 <body>
@@ -851,7 +846,6 @@ function M.renderSuccessHtml(server_name, folder, opts)
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tomedown · Connected</title>
-]] .. FONTS_LINK .. [[
 <style>]] .. SHARED_CSS .. [[
   .ok-card { text-align: center; padding: 28px 22px; }
   .ok-icon {
