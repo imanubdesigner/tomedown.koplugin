@@ -39,7 +39,7 @@ jobs:
     # a release event needs no git pass: the release job pushes its own tag
     if: ${{ github.event_name != 'release' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # One mirror at a time. A queued run clones the latest state anyway, so
     # a newer one replacing it loses nothing.
     concurrency:
@@ -80,23 +80,45 @@ jobs:
           fi
 
           # --prune removes on Codeberg the branches and tags that no longer
-          # exist on GitHub; --force follows rewritten history. Retry up to 3
-          # times to absorb the race when the release job pushes a brand-new
-          # tag to Codeberg at the exact same moment.
-          for attempt in 1 2 3; do
-            if git push --prune --force \
+          # exist on GitHub; --force follows rewritten history.
+          #
+          # Retry with a growing wait (15, 30, 60, 120 s). That absorbs the
+          # race when the release job pushes a brand-new tag at the same
+          # moment, and Codeberg's own hiccups (502, 503, 504, timeouts),
+          # which last minutes rather than seconds. A push cut short by a
+          # 504 may have landed anyway: pushing again is harmless.
+          delay=15
+          for attempt in 1 2 3 4 5; do
+            if out=$(git push --prune --force \
               "https://imanubdesigner:${CODEBERG_TOKEN}@codeberg.org/${CB_REPO}.git" \
               'refs/heads/*:refs/heads/*' \
-              'refs/tags/*:refs/tags/*'; then
-              break
+              'refs/tags/*:refs/tags/*' 2>&1); then
+              echo "$out"
+              exit 0
             fi
-            if [ "$attempt" -eq 3 ]; then
+            echo "$out"
+
+            # A refused token or a missing permission is a real error that
+            # waiting will not fix: fail at once and loudly.
+            if grep -qiE 'authentication failed|returned error: 40[134]|permission denied|forbidden|repository .* not found' <<<"$out"; then
+              echo "::error::Codeberg refused the credentials, the permission or the repository"
               exit 1
             fi
-            sleep 3
-            git fetch --quiet --prune origin \
-              '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+
+            if [ "$attempt" -lt 5 ]; then
+              echo "Attempt ${attempt} failed, waiting ${delay}s"
+              sleep "$delay"
+              delay=$((delay * 2))
+              git fetch --quiet --prune origin \
+                '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+            fi
           done
+
+          # Codeberg itself is not answering. Nothing is lost: every run
+          # starts from a fresh clone of GitHub, so the next push or the
+          # daily run brings the mirror up to date. Warn, do not fail: a red
+          # run (and its e-mail) for somebody else's outage helps nobody.
+          echo "::warning::Codeberg did not accept the push after 5 attempts; the next push or the daily run will try again"
 
   release:
     if: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '') }}
@@ -116,6 +138,9 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       EVENT_ACTION: ${{ github.event.action }}
       RELEASE_DRAFT: ${{ github.event.release.draft }}
+    # A failed run here is worth a look (the release is what the updater
+    # reads), and it is safe to press "Re-run": the script looks the release
+    # up by tag, updates it and replaces its files, so it is idempotent.
     steps:
       - name: Copy the release to Codeberg
         run: |
@@ -143,7 +168,7 @@ jobs:
           json="Content-Type: application/json"
 
           # the release on Codeberg for this tag, if there is one
-          code=$(curl -sS -o existing.json -w '%{http_code}' \
+          code=$(curl -sS --retry 4 --retry-delay 15 -o existing.json -w '%{http_code}' \
             -H "$auth" "${api}/releases/tags/${TAG}")
           case "$code" in
             200) id=$(jq -r .id existing.json) ;;
@@ -156,7 +181,7 @@ jobs:
           # from Codeberg too (a deleted tag follows through the mirror job)
           if [ "$gone" = "true" ]; then
             if [ -n "$id" ]; then
-              curl -fsS -X DELETE -H "$auth" "${api}/releases/${id}"
+              curl -fsS --retry 4 --retry-delay 15 -X DELETE -H "$auth" "${api}/releases/${id}"
               echo "Deleted the Codeberg release for ${TAG}"
             fi
             exit 0
@@ -167,16 +192,16 @@ jobs:
           git clone --bare \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             repo.git
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             if git -C repo.git push --force \
               "https://imanubdesigner:${CODEBERG_TOKEN}@codeberg.org/${CB_REPO}.git" \
               "refs/tags/${TAG}:refs/tags/${TAG}"; then
               break
             fi
-            if [ "$attempt" -eq 3 ]; then
+            if [ "$attempt" -eq 4 ]; then
               exit 1
             fi
-            sleep 3
+            sleep $((attempt * 10))
           done
 
           # the release as GitHub has it now
@@ -191,7 +216,7 @@ jobs:
               }' release.json > payload.json
 
           if [ -n "$id" ]; then
-            curl -fsS -X PATCH -H "$auth" -H "$json" \
+            curl -fsS --retry 4 --retry-delay 15 -X PATCH -H "$auth" -H "$json" \
               --data-binary @payload.json "${api}/releases/${id}" > /dev/null
             echo "Updated the Codeberg release for ${TAG}"
           else
@@ -212,10 +237,10 @@ jobs:
 
           # replace what Codeberg has with what GitHub has, so an edited
           # release never keeps a stale zip next to the new one
-          curl -fsS -H "$auth" "${api}/releases/${id}/assets" \
+          curl -fsS --retry 4 --retry-delay 15 -H "$auth" "${api}/releases/${id}/assets" \
             | jq -r '.[]? | .id' \
             | while read -r asset_id; do
-                curl -fsS -X DELETE -H "$auth" \
+                curl -fsS --retry 4 --retry-delay 15 -X DELETE -H "$auth" \
                   "${api}/releases/${id}/assets/${asset_id}"
               done
 
