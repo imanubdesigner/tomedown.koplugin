@@ -714,6 +714,11 @@ local function withReason(label, reason)
     return (tostring(label):gsub("%.%s*$", "")) .. " (" .. tostring(reason) .. ")"
 end
 
+local function shellQuote(s)
+    return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+Update._shellQuote = shellQuote
+
 --- GET url and write the body to path, or nil, reason.
 -- LuaSocket first, curl as a fallback (mirrors httpGetJSON). Test seam:
 -- tests replace Update.httpDownload with a fake and never hit the net.
@@ -786,7 +791,7 @@ function Update.httpDownload(url, path)
         end
     end
     if not downloaded then
-        local ret = os.execute(string.format("curl -sfL -m 20 --connect-timeout 10 -o '%s' '%s'", path, url))
+        local ret = os.execute(string.format("curl -sfL --connect-timeout 10 --speed-limit 1000 --speed-time 20 -m 300 -o %s '%s'", shellQuote(path), url))
         downloaded = ret == 0 or ret == true
         if not downloaded then
             pcall(os.remove, path)

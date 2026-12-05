@@ -2023,10 +2023,18 @@ function handwritten.collect(file, ds, raw, document, toc_module)
 end
 
 local function copyBinaryFile(src, dst)
+    local src_size = lfs.attributes(src, "size")
     if type(ffiUtil) == "table" and type(ffiUtil.copyFile) == "function" then
         local ok, res = pcall(ffiUtil.copyFile, src, dst)
         if ok and res == true and lfs.attributes(dst, "mode") == "file" then
-            return true
+            if lfs.attributes(dst, "size") == src_size then
+                return true
+            end
+            os.remove(dst)
+            return false
+        end
+        if lfs.attributes(dst, "mode") == "file" then
+            os.remove(dst)
         end
     end
     local f_in = io.open(src, "rb")
@@ -2043,8 +2051,14 @@ local function copyBinaryFile(src, dst)
         return false
     end
     local written = f_out:write(bytes)
-    f_out:close()
-    return written ~= nil and written ~= false and lfs.attributes(dst, "mode") == "file"
+    local closed = f_out:close()
+    if not written or not closed
+            or lfs.attributes(dst, "mode") ~= "file"
+            or lfs.attributes(dst, "size") ~= src_size then
+        os.remove(dst)
+        return false
+    end
+    return true
 end
 
 --- Copy or serialize all handwritten drawings of `book` into `<dir>/<folder>/`.

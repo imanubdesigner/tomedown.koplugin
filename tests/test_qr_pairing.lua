@@ -165,6 +165,12 @@ do
     local ok_html = qr.renderSuccessHtml("Koofr <1>", "/Tomedown")
     T.check(T.contains(ok_html, "Koofr &lt;1&gt;") and T.contains(ok_html, "/Tomedown"),
         "renderSuccessHtml escapes server name and displays folder")
+    T.check(not T.contains(html, "fonts.googleapis.com")
+            and not T.contains(html, "fonts.gstatic.com"),
+        "renderFormHtml does not load Google Fonts")
+    T.check(not T.contains(ok_html, "fonts.googleapis.com")
+            and not T.contains(ok_html, "fonts.gstatic.com"),
+        "renderSuccessHtml does not load Google Fonts")
 end
 
 T.finish("test_qr_pairing")
