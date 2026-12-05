@@ -100,7 +100,10 @@ If you only use Koofr, a Koofr-specific community plugin called *Koofr Sync* als
    files are uploaded to the new folder.
 4. Because Obsidian Sync already handles the rest of your vault, tell Remotely Save to skip everything
    except the Tomedown folder: in *Paths to ignore* enter `^(?!Tomedown($|/)).*`
-   (the BYOC fork also has *Paths to allow*). Try this on a copy of the vault first.
+   (the BYOC fork also has *Paths to allow*).
+   If `Tomedown` lives inside another folder (e.g. `Reading/Tomedown`), also keep the parent folder reachable so Remotely Save does not skip it before reaching `Tomedown`:
+   `^(?!Reading/?$|Reading/Tomedown($|/)).*` (for deeper nesting like `A/B/Tomedown`, list each ancestor: `^(?!A/?$|A/B/?$|A/B/Tomedown($|/)).*`), and set Tomedown's remote folder to `<VaultName>/Reading/Tomedown`.
+   Try this on a copy of the vault first.
 5. Turn on scheduled auto sync (every few minutes) and sync on save, then press the sync button once.
 
 Good to know:
