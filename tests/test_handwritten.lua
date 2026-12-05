@@ -1022,6 +1022,173 @@ do
         "4g.7: eraser removes erased 'S' stroke while keeping prior rect and subsequent 'Hope' stroke (got " ..
         tostring(erase_hw[1] and erase_hw[1].drawing_strokes and #erase_hw[1].drawing_strokes) .. ")")
 
+    -- 4h. Portable InkAway path resolution and InkAway v4.7.0 Board export
+    do
+        local bd_root = INK_WORK .. "/board_test"
+        local bd_lib = bd_root .. "/lib"
+        local bd_books = bd_root .. "/books"
+        local STORED_OUTSIDE = "/storage/emulated/0/elsewhere/Libro.inkaway"
+        local DIGEST = "249920670e1b5714a684fa1270e921f82d13bcc488179ba27125ba7d8d4c80c1"
+
+        local saved_lib_dir = store["inkaway_library_dir"]
+        local saved_sha2_preload = package.preload["ffi/sha2"]
+        local saved_sha2_loaded = package.loaded["ffi/sha2"]
+        store["inkaway_library_dir"] = bd_lib
+        package.loaded["ffi/sha2"] = nil
+        package.preload["ffi/sha2"] = function()
+            return { sha256 = function(s) return s == STORED_OUTSIDE and DIGEST or ("00"):rep(32) end }
+        end
+
+        local BOARD = [[return {["kind"]="board",["v"]=1,["md5"]="abc123",["title"]="Libro",
+["board"]={["u"]=1,["next"]=20,["strings"]={
+ {["id"]=30,["a"]=1,["b"]=2,["t"]="contraddice"},
+ {["id"]=31,["a"]=2,["b"]=3}},["cam"]={["x"]=0,["y"]=0,["z"]=1}},
+["items"]={
+ {["id"]=1,["k"]="quote",["x"]=0,["y"]=0,["w"]=300,["h"]=200,["t"]="Passo duplicato",
+  ["src"]={["md5"]="abc123",["pos0"]="/body/DocFragment[3]/body/p[2]/text().10",["page"]=12,["chapter"]="Capitolo 3",["hl"]={["dt"]="2026-01-01 10:00:00"}}},
+ {["id"]=2,["k"]="quote",["x"]=400,["y"]=0,["w"]=300,["h"]=200,["t"]="Un passo nuovo\ncon due righe",
+  ["src"]={["md5"]="abc123",["pos0"]="/body/DocFragment[5]/body/p[1]/text().0",["page"]=30,["chapter"]="Capitolo 5"},
+  ["ops"]={{["kind"]="ink",["color"]={0,0,0},["width"]=2.5,["pts"]={10,10,50,50,90,20}},
+           {["kind"]="text",["paras"]={{["spans"]={{["t"]="mia glossa"}}}}}}},
+ {["id"]=3,["k"]="note",["x"]=0,["y"]=300,["w"]=200,["h"]=150,["t"]="idea sciolta"},
+ {["id"]=4,["k"]="title",["x"]=0,["y"]=600,["t"]="Tema: tempo"},
+ {["id"]=5,["k"]="quote",["x"]=800,["y"]=0,["w"]=300,["h"]=200,["t"]="Passo di un altro libro",
+  ["src"]={["md5"]="zzz999",["pos0"]="/body/DocFragment[1]/body/p[1]/text().0",["page"]=1}},
+ {["id"]=6,["k"]="ink",["x"]=100,["y"]=700,["ops"]={{["kind"]="ink",["color"]={0,0,0},["width"]=3,["pts"]={0,0,30,30,60,0}}}},
+ {["id"]=7,["k"]="image",["x"]=0,["y"]=900,["w"]=100,["h"]=100,["path"]="/mnt/us/x.png"},
+}}]]
+
+        local RAW = { { datetime = "2026-01-01 10:00:00", drawer = "lighten", text = "Passo duplicato",
+            pos0 = "/body/DocFragment[3]/body/p[2]/text().10", pos1 = "/body/DocFragment[3]/body/p[2]/text().40" } }
+        local DS = { readSetting = function(_, k) if k == "partial_md5_checksum" then return "abc123" end end }
+
+        local bd_book_n = 0
+        local function collectBoardWith(stored)
+            bd_book_n = bd_book_n + 1
+            local book = bd_books .. "/Libro" .. bd_book_n .. ".epub"
+            writeBytes(book, "x")
+            writeBytes(book .. ".sdr/inkaway.lua",
+                'return {["items"]={},["board"]="' .. stored .. '"}\n')
+            return Handwritten.collect(book, DS, RAW, nil, nil), book
+        end
+        local function byId(entries)
+            local m = {}
+            for __, e in ipairs(entries) do m[e.drawing_id] = e end
+            return m
+        end
+
+        util.makePath(bd_lib .. "/Boards")
+        util.makePath(bd_books)
+
+        writeBytes(bd_lib .. "/Boards/Libro.inkaway", BOARD)
+        local e_tail = byId(collectBoardWith("/mnt/us/koreader/ink away/Boards/Libro.inkaway"))
+        T.check(e_tail["board-q2"] ~= nil, "4h.1: portable board found by its tail under library root")
+
+        writeBytes(bd_lib .. "/Boards/Real.inkaway", BOARD)
+        local e_real = byId(collectBoardWith(bd_lib .. "/Boards/Real.inkaway"))
+        T.check(e_real["board-q2"] ~= nil, "4h.2: existing board path used as-is")
+
+        os.remove(bd_lib .. "/Boards/Libro.inkaway")
+        writeBytes(bd_lib .. "/.attachments/" .. DIGEST:sub(1, 20) .. "/Libro.inkaway", BOARD)
+        local e_att = byId(collectBoardWith(STORED_OUTSIDE))
+        T.check(e_att["board-q2"] ~= nil, "4h.3: portable board found in .attachments/<sha256>/<name>")
+
+        T.check(#collectBoardWith("/nowhere/Missing.inkaway") == 0,
+            "4h.4: missing board yields no entries and no error")
+
+        writeBytes(bd_lib .. "/OnlyHere.inkaway", BOARD)
+        T.check(#collectBoardWith("/x/y/z/Other.inkaway") == 0,
+            "4h.5: bare file name alone is not matched under root")
+
+        writeBytes(bd_lib .. "/Boards/Libro.inkaway", BOARD)
+        local STORED = "/mnt/us/koreader/ink away/Boards/Libro.inkaway"
+        local entries, last_book = collectBoardWith(STORED)
+        local e = byId(entries)
+
+        local q = e["board-q2"]
+        T.check(q and q.quote == "Un passo nuovo\ncon due righe"
+            and q.pageno == 30 and q.chapter == "Capitolo 5"
+            and q.pos0 == "/body/DocFragment[5]/body/p[1]/text().0",
+            "4h.6: new board passage exports quote, page, chapter, and pos0")
+        T.check(q and q.note
+            and q.note:find("mia glossa", 1, true) ~= nil
+            and q.note:find("«Passo duplicato»: contraddice", 1, true) ~= nil
+            and q.note:find("«idea sciolta»", 1, true) ~= nil
+            and q.note:find("\226\128\148", 1, true) == nil,
+            "4h.7: board passage note preserves typed text, ties without em dash")
+
+        local d = e["board-2"]
+        T.check(d and d.drawing_strokes and #d.drawing_strokes == 1 and d.quote == nil and d.pageno == 30,
+            "4h.8: ink drawn on board passage emits its own drawing entry")
+
+        T.check(e["board-q1"] == nil
+            and e["board-1"] and e["board-1"].note:find("«Un passo nuovo con due righe»", 1, true) ~= nil
+            and e["board-1"].quote == nil,
+            "4h.9: duplicate highlight passage is not repeated while keeping its tie")
+
+        local has_other_book = false
+        for __, x in ipairs(entries) do
+            if (x.quote and x.quote:find("altro libro", 1, true))
+                    or (x.note and x.note:find("altro libro", 1, true)) then
+                has_other_book = true
+            end
+        end
+        T.check(not has_other_book, "4h.10: passage from another book (md5 mismatch) is excluded")
+
+        T.check(e["board-3"] and e["board-3"].note:find("idea sciolta", 1, true) ~= nil
+            and e["board-4"] and e["board-4"].note == "Tema: tempo"
+            and e["board-ink"] and #e["board-ink"].drawing_strokes == 1,
+            "4h.11: sticky notes and titles become notes, loose ink becomes one drawing")
+
+        T.check(#entries == 6, "4h.12: board images are skipped and exact entry count is 6")
+
+        local saved_ds_read = DS.readSetting
+        DS.readSetting = function() return nil end
+        local e_nomd5 = byId(collectBoardWith(STORED))
+        DS.readSetting = saved_ds_read
+        T.check(e_nomd5["board-q5"] ~= nil, "4h.13: without book md5 checksum, passages are kept")
+
+        -- End-to-end check through Export:cleanHandwritten
+        local cleaned = byId(Export:cleanHandwritten(last_book, DS, RAW, nil, nil))
+        T.check(cleaned["board-q2"]
+            and cleaned["board-q2"].text == "Un passo nuovo\ncon due righe"
+            and cleaned["board-q2"].handwritten == false,
+            "4h.14: cleanHandwritten exports board quote as text with handwritten=false")
+        T.check(cleaned["board-2"] and cleaned["board-2"].handwritten == true,
+            "4h.15: cleanHandwritten keeps board card ink drawing as handwritten=true")
+
+        -- EPUB board card without src.page resolves pageno from document:getPageFromXPointer or raw highlight
+        local epub_bd_book = bd_books .. "/EpubPage.epub"
+        writeBytes(epub_bd_book, "x")
+        writeBytes(bd_lib .. "/Boards/EpubPage.inkaway", [[return {["kind"]="board",["v"]=1,["md5"]="abc123",["items"]={
+            {["id"]=1,["k"]="quote",["x"]=0,["y"]=0,["w"]=300,["h"]=200,["t"]="From highlight",
+             ["src"]={["md5"]="abc123",["pos0"]="/body/DocFragment[2]/body/p[1]/text().0",["hl"]={["dt"]="2026-01-02 10:00:00"}},
+             ["ops"]={{["kind"]="text",["paras"]={{["spans"]={{["t"]="hl note"}}}}}}},
+            {["id"]=2,["k"]="quote",["x"]=0,["y"]=300,["w"]=300,["h"]=200,["t"]="From open doc",
+             ["src"]={["md5"]="abc123",["pos0"]="/body/DocFragment[4]/body/p[3]/text().5"}},
+        }}]])
+        writeBytes(epub_bd_book .. ".sdr/inkaway.lua",
+            'return {["items"]={},["board"]="' .. bd_lib .. '/Boards/EpubPage.inkaway"}\n')
+        local epub_raw = { { datetime = "2026-01-02 10:00:00", drawer = "lighten", pageno = 14,
+            chapter = "Ch 2", pos0 = "/body/DocFragment[2]/body/p[1]/text().0" } }
+        local fake_doc = {
+            been_rendered = true,
+            getPageFromXPointer = function(_, xp)
+                if xp == "/body/DocFragment[4]/body/p[3]/text().5" then return 27 end
+                return nil
+            end,
+        }
+        local epub_bd_res = byId(Handwritten.collect(epub_bd_book, DS, epub_raw, fake_doc, nil))
+        T.check(epub_bd_res["board-1"] and epub_bd_res["board-1"].pageno == 14 and epub_bd_res["board-1"].chapter == "Ch 2",
+            "4h.16a: board card without src.page inherits pageno and chapter from matching raw highlight")
+        T.check(epub_bd_res["board-q2"] and epub_bd_res["board-q2"].pageno == 27,
+            "4h.16b: board card without src.page resolves pageno via document:getPageFromXPointer")
+
+        store["inkaway_library_dir"] = saved_lib_dir
+        package.preload["ffi/sha2"] = saved_sha2_preload
+        package.loaded["ffi/sha2"] = saved_sha2_loaded
+    end
+
     T.rmrf(INK_WORK)
 end
 
