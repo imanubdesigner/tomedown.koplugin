@@ -5,7 +5,8 @@ Supports freehand notes, margin sketches, and stylus drawings created on
 e-readers (Kindle Scribe, Kobo Libra Colour, Kobo Sage, Kobo Elipsa, Onyx Boox,
 Android) via KOReader stylus plugins such as `ink-away.koplugin` (`inkaway.lua`
 sidecar strokes, shapes, text boxes, and linked `.inkaway` book/highlight
-notebooks), `pencil.koplugin` (raster PNG previews and bookmark entries inside
+notebooks and the book's board, found again on another reader the way Ink
+Away's own sync does), `pencil.koplugin` (raster PNG previews and bookmark entries inside
 the book's `.sdr` sidecar directory), and `stylus-annotations.koplugin` (raw
 vector stroke coordinates).
 
@@ -881,13 +882,8 @@ local function inkAwayAppendOp(strokes, texts, op, ox, oy, cw, ch)
     end
 end
 
-local function resolveInkAwayNotebookPath(path)
-    if type(path) ~= "string" or path == "" then
-        return nil
-    end
-    if lfs.attributes(path, "mode") == "file" then
-        return path
-    end
+-- Ink Away library roots on this reader, in lookup order.
+local function inkAwayLibraryRoots()
     local roots = {}
     if G_reader_settings and type(G_reader_settings.readSetting) == "function" then
         local custom = G_reader_settings:readSetting("inkaway_library_dir")
@@ -904,12 +900,75 @@ local function resolveInkAwayNotebookPath(path)
             roots[#roots + 1] = DataStorage:getSettingsDir() .. "/ink away"
         end
     end
+    return roots
+end
+
+-- Portable path resolution: the same rules as `ink/sync/portable.lua` in Ink
+-- Away. A notebook or board keeps the full path it had on the reader that
+-- made it ("/mnt/us/koreader/ink away/Boards/x.inkaway"); on another reader
+-- the file lives under another root, or was brought along by the cloud sync
+-- into the library's ".attachments/<hash>/<name>" folder. Only a path that does
+-- not exist is looked for again: by its end under the library root (longest
+-- ending first, never the bare name alone), then among the attachments.
+local INKAWAY_ATTACH_DIR = ".attachments"
+
+local function inkAwayAttachRel(path)
+    local ok, sha2 = pcall(require, "ffi/sha2")
+    if not ok or type(sha2) ~= "table" or type(sha2.sha256) ~= "function" then
+        return nil
+    end
+    local ok_h, hex = pcall(sha2.sha256, path)
+    if not ok_h or type(hex) ~= "string" or #hex < 20 then
+        return nil
+    end
+    return INKAWAY_ATTACH_DIR .. "/" .. hex:sub(1, 20) .. "/" .. (path:match("([^/]+)$") or "file")
+end
+
+local function portableResolve(path, root)
+    local parts = {}
+    for part in path:gmatch("[^/]+") do
+        parts[#parts + 1] = part
+    end
+    for i = 2, #parts - 1 do
+        local cand = root .. "/" .. table.concat(parts, "/", i)
+        if lfs.attributes(cand, "mode") == "file" then
+            return cand
+        end
+    end
+    local rel = inkAwayAttachRel(path)
+    if rel then
+        local cand = root .. "/" .. rel
+        if lfs.attributes(cand, "mode") == "file" then
+            return cand
+        end
+    end
+    return nil
+end
+
+--- Find a notebook / board file of Ink Away on this reader.
+-- @tparam string path the path stored in `inkaway.lua`
+-- @tparam[opt] string subdir library subfolder to also try by bare file name
+--   ("Book notes" for notebooks, "Boards" for boards)
+local function resolveInkAwayNotebookPath(path, subdir)
+    if type(path) ~= "string" or path == "" then
+        return nil
+    end
+    if lfs.attributes(path, "mode") == "file" then
+        return path
+    end
+    local roots = inkAwayLibraryRoots()
+    for __, root in ipairs(roots) do
+        local found = portableResolve(path, root)
+        if found then
+            return found
+        end
+    end
     local leaf = path:match("([^/\\]+)$")
     for __, root in ipairs(roots) do
         if leaf then
-            local in_bn = root .. "/Book notes/" .. leaf
-            if lfs.attributes(in_bn, "mode") == "file" then
-                return in_bn
+            local in_sub = root .. "/" .. (subdir or "Book notes") .. "/" .. leaf
+            if lfs.attributes(in_sub, "mode") == "file" then
+                return in_sub
             end
             local in_root = root .. "/" .. leaf
             if lfs.attributes(in_root, "mode") == "file" then
@@ -1190,6 +1249,133 @@ local function openRenderedReflowDoc(file, ds)
     return temp_doc
 end
 
+-- A short, one-line name for a board card, for the "tied to" lines.
+local function inkAwayCardLabel(it)
+    local t = type(it.t) == "string" and it.t or ""
+    t = trim((t:gsub("%s+", " "))) or ""
+    if t == "" then
+        return it.k == "image" and "image" or (it.k == "ink" and "drawing" or "card")
+    end
+    if #t > 60 then
+        local cut = 57
+        while cut > 0 do
+            local b = t:byte(cut + 1)
+            if b and b >= 0x80 and b < 0xC0 then cut = cut - 1 else break end
+        end
+        t = t:sub(1, cut) .. "…"
+    end
+    return t
+end
+
+--- Export an Ink Away board (`Boards/*.inkaway`, `kind = "board"`) as entries.
+-- A passage card becomes a quote entry (its typed words as the note), the ink
+-- written on it a drawing right after it; sticky notes and titles become
+-- note entries; every loose stroke on the board is gathered in one drawing.
+-- A string between two cards is written on both as a "↔ «other card»" line.
+-- A passage that is already one of the book's highlights is not repeated
+-- (only what was added on its card is exported).
+-- ctx = { book_md5, raw, datetime, emit(entry, strokes), uniqueId(base) }
+local function collectInkAwayBoard(bd, ctx)
+    local by_id = {}
+    for __, it in ipairs(bd.items) do
+        if type(it) == "table" and it.id ~= nil then
+            by_id[it.id] = it
+        end
+    end
+
+    local hl_dt, hl_pos = {}, {}
+    for __, r in ipairs(type(ctx.raw) == "table" and ctx.raw or {}) do
+        if type(r) == "table" and not r.deleted and r.drawer then
+            if type(r.datetime) == "string" then hl_dt[r.datetime] = true end
+            if type(r.pos0) == "string" then hl_pos[r.pos0] = true end
+        end
+    end
+
+    local ties = {}
+    local strings = type(bd.board) == "table" and type(bd.board.strings) == "table" and bd.board.strings or {}
+    for __, st in ipairs(strings) do
+        local a, b = type(st) == "table" and by_id[st.a], type(st) == "table" and by_id[st.b]
+        if a and b then
+            local label = type(st.t) == "string" and trim(st.t) or nil
+            local suffix = label and (": " .. label) or ""
+            ties[a.id] = ties[a.id] or {}
+            ties[a.id][#ties[a.id] + 1] = "↔ «" .. inkAwayCardLabel(b) .. "»" .. suffix
+            ties[b.id] = ties[b.id] or {}
+            ties[b.id][#ties[b.id] + 1] = "↔ «" .. inkAwayCardLabel(a) .. "»" .. suffix
+        end
+    end
+
+    local ink_strokes = {}
+
+    local function handleCard(it)
+        local kind = it.k
+        local src = type(it.src) == "table" and it.src or {}
+        if kind == "quote" then
+            local md5 = src.md5 or bd.md5
+            if ctx.book_md5 and md5 and md5 ~= ctx.book_md5 then
+                return -- a passage of another book pinned on this board
+            end
+        end
+        local strokes, texts = {}, {}
+        for __, op in ipairs(type(it.ops) == "table" and it.ops or {}) do
+            inkAwayAppendOp(strokes, texts, op, 0, 0, tonumber(it.w), tonumber(it.h))
+        end
+        local notes = {}
+        if kind ~= "quote" then
+            local typed = trim(it.t)
+            if typed then notes[#notes + 1] = typed end
+        end
+        for __, txt in ipairs(texts) do notes[#notes + 1] = txt end
+        for __, line in ipairs(ties[it.id] or {}) do notes[#notes + 1] = line end
+        local note = #notes > 0 and table.concat(notes, "\n") or nil
+
+        local pos0 = type(src.pos0) == "string" and src.pos0 or nil
+        local pageno = tonumber(src.page)
+            or (type(src.pos0) == "table" and tonumber(src.pos0.page)) or 0
+        local chapter = kind == "quote" and type(src.chapter) == "string" and trim(src.chapter) or nil
+        local function base(id_base)
+            return {
+                pageno = pageno,
+                pos0 = pos0,
+                chapter = chapter,
+                datetime = ctx.datetime,
+                drawing_id = ctx.uniqueId(id_base .. tostring(it.id)),
+            }
+        end
+
+        local quote = kind == "quote" and trim(it.t) or nil
+        local is_dup = type(src.hl) == "table" and type(src.hl.dt) == "string" and hl_dt[src.hl.dt]
+            or (pos0 and hl_pos[pos0]) or false
+        if quote and not is_dup then
+            local e = base("board-q")
+            e.quote, e.note = quote, note
+            ctx.emit(e, nil)
+            if #strokes > 0 then
+                ctx.emit(base("board-"), strokes)
+            end
+        elseif note or #strokes > 0 then
+            local e = base("board-")
+            e.note = note
+            ctx.emit(e, #strokes > 0 and strokes or nil)
+        end
+    end
+
+    for __, it in ipairs(bd.items) do
+        if type(it) == "table" and type(it.k) == "string" then
+            if it.k == "ink" then
+                for ___, op in ipairs(type(it.ops) == "table" and it.ops or {}) do
+                    inkAwayAppendOp(ink_strokes, {}, op, tonumber(it.x) or 0, tonumber(it.y) or 0, nil, nil)
+                end
+            elseif it.k == "quote" or it.k == "note" or it.k == "title" then
+                handleCard(it)
+            end
+        end
+    end
+    if #ink_strokes > 0 then
+        ctx.emit({ drawing_id = ctx.uniqueId("board-ink"), datetime = ctx.datetime }, ink_strokes)
+    end
+end
+
 local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     local data, ink_path = loadInkAwaySidecar(sdr_dir)
     if not data then
@@ -1204,6 +1390,10 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     local nb = nb_path and loadLuaData(readFileBytes(nb_path)) or nil
     local nb_mtime = (nb_path and lfs.attributes(nb_path, "modification")) or 0
 
+    -- The book's board (`data.board`, a file of the library's "Boards" folder)
+    local bd_path = resolveInkAwayNotebookPath(data.board, "Boards")
+    local bd_mtime = (bd_path and lfs.attributes(bd_path, "modification")) or 0
+
     local has_reflow_items = false
     for __, item in ipairs(data.items) do
         local a = type(item) == "table" and item.a or nil
@@ -1214,7 +1404,8 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     end
 
     local cache_key = (document == nil and ink_path)
-        and string.format("%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size), tostring(nb_mtime))
+        and string.format("%s\31%s\31%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size),
+            tostring(nb_mtime), tostring(bd_path), tostring(bd_mtime))
         or nil
     if cache_key and type(inkaway_cache[cache_key]) == "table" then
         for __, cached in ipairs(inkaway_cache[cache_key]) do
@@ -1563,6 +1754,21 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
         end
     end
 
+    -- The book's board: passages, sticky notes, titles and the ink on them
+    if bd_path then
+        local bd = loadLuaData(readFileBytes(bd_path))
+        if type(bd) == "table" and bd.kind == "board" and type(bd.items) == "table" then
+            local bd_dt = (bd_mtime and bd_mtime > 0) and os.date("%Y-%m-%d %H:%M:%S", bd_mtime) or fallback_dt
+            collectInkAwayBoard(bd, {
+                book_md5 = ds and type(ds.readSetting) == "function" and ds:readSetting("partial_md5_checksum") or nil,
+                raw = raw,
+                datetime = bd_dt,
+                emit = emitEntry,
+                uniqueId = uniqueCustomId,
+            })
+        end
+    end
+
     if cache_key and collected_for_cache then
         inkaway_cache[cache_key] = collected_for_cache
     end
@@ -1846,6 +2052,7 @@ function handwritten.collect(file, ds, raw, document, toc_module)
             datetime = datetime,
             datetime_updated = item.datetime_updated,
             note = user_note,
+            quote = trim(item.quote),
             special = item.tomedown_special or nil,
             drawing_source = img_file and img_file.path or nil,
             drawing_strokes = strokes,
