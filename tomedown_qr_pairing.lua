@@ -1043,6 +1043,9 @@ local function saveServerToKOReader(server, remote_folder, enable_upload)
     if enable_upload then
         shared.setSetting("upload", true)
     end
+    if G_reader_settings.flush then
+        G_reader_settings:flush()
+    end
 end
 
 local active_stop_fn = nil
