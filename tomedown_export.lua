@@ -461,8 +461,10 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
         end
         local pageno = tonumber(item.pageno) or 0
         local drawing_id = item.drawing_id or ("note-" .. tostring(idx))
+        -- a board passage is a quote, not a drawing: it reads like a highlight
+        local quote = trim(item.quote)
         out[#out + 1] = {
-            text = _("Handwritten note"),
+            text = quote or _("Handwritten note"),
             note = trim(item.note),
             chapter = trim(item.chapter),
             page = pageLabel(item),
@@ -471,7 +473,7 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             sort_page = pageno,
             sort_time = tostring(datetime or ""),
             special = item.special or nil,
-            handwritten = true,
+            handwritten = quote == nil,
             drawing_source = item.drawing_source,
             drawing_strokes = item.drawing_strokes,
             drawing_width = item.drawing_width,
