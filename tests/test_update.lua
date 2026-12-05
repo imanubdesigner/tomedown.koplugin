@@ -966,6 +966,13 @@ T.check(TextViewer.last ~= nil
     "the mirror answered after GitHub errored: "
         .. tostring(TextViewer.last and TextViewer.last.text))
 
+T.check(Update._shellQuote("abc") == "'abc'",
+    "shellQuote wraps plain string")
+T.check(Update._shellQuote("a'b") == "'a'\\''b'",
+    "shellQuote escapes single quote")
+T.check(Update._shellQuote("") == "''",
+    "shellQuote wraps empty string")
+
 Update._pluginDir = realPluginDir
 T.rmrf(fixture)
 
