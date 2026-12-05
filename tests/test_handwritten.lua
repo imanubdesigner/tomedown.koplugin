@@ -1209,6 +1209,15 @@ do
         T.check(epub_bd_res["board-q2"] and epub_bd_res["board-q2"].pageno == 27,
             "4h.16b: board card without src.page resolves pageno via document:getPageFromXPointer")
 
+        T.check(e["board-3"] and e["board-3"].chapter == "Capitolo 5" and e["board-3"].pageno == 30,
+            "4h.17a: sticky note tied to a single-chapter quote inherits its chapter and page")
+        T.check(cleaned["board-3"] and cleaned["board-3"].text == "📌 idea sciolta"
+            and cleaned["board-3"].handwritten == false,
+            "4h.17b: cleanHandwritten renders text-only sticky note with pin and handwritten=false")
+        T.check(cleaned["board-1"] and cleaned["board-1"].merge_hl_dt == "2026-01-01 10:00:00"
+            and cleaned["board-1"].note:find("«Un passo nuovo con due righe»", 1, true) ~= nil,
+            "4h.17c: duplicate highlight board tie carries merge_hl_dt for inline highlight merge")
+
         store["inkaway_library_dir"] = saved_lib_dir
         package.preload["ffi/sha2"] = saved_sha2_preload
         package.loaded["ffi/sha2"] = saved_sha2_loaded

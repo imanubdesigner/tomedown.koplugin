@@ -478,11 +478,37 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
         end
         local pageno = tonumber(item.pageno) or 0
         local drawing_id = item.drawing_id or ("note-" .. tostring(idx))
-        -- a board passage is a quote, not a drawing: it reads like a highlight
+        -- a board passage is a quote, not a drawing: it reads like a highlight;
+        -- text-only board sticky notes/titles also render as text with a pin
         local quote = trim(item.quote)
+        local item_note = trim(item.note)
+        local is_board_text = item.board and not quote
+            and not item.drawing_source and not item.drawing_strokes
+            and not item.merge_hl_dt and not item.merge_hl_pos
+        local out_text = quote
+        local out_note = item_note
+        if is_board_text then
+            local body_lines, tie_lines = {}, {}
+            if item_note then
+                for line in (item_note .. "\n"):gmatch("(.-)\n") do
+                    if line:match("^↔") then
+                        tie_lines[#tie_lines + 1] = line
+                    elseif trim(line) then
+                        body_lines[#body_lines + 1] = line
+                    end
+                end
+            end
+            if #body_lines > 0 then
+                out_text = "📌 " .. table.concat(body_lines, "\n")
+                out_note = #tie_lines > 0 and table.concat(tie_lines, "\n") or nil
+            else
+                out_text = "📌 " .. (item.board_kind == "title" and "Title" or "Sticky note")
+                out_note = #tie_lines > 0 and table.concat(tie_lines, "\n") or item_note
+            end
+        end
         out[#out + 1] = {
-            text = quote or _("Handwritten note"),
-            note = trim(item.note),
+            text = out_text or _("Handwritten note"),
+            note = out_note,
             chapter = trim(item.chapter),
             page = pageLabel(item),
             date = render.fmtDateTime(datetime),
@@ -490,7 +516,10 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             sort_page = pageno,
             sort_time = tostring(datetime or ""),
             special = item.special or nil,
-            handwritten = quote == nil,
+            handwritten = (quote == nil and not is_board_text),
+            board = item.board,
+            merge_hl_dt = item.merge_hl_dt,
+            merge_hl_pos = item.merge_hl_pos,
             drawing_source = item.drawing_source,
             drawing_strokes = item.drawing_strokes,
             drawing_width = item.drawing_width,
@@ -854,7 +883,24 @@ function M:buildBook(file, live_annotations)
                 or {}
             if #hw > 0 then
                 self:assignHandwrittenChapters(hw, annotations)
+                local remaining_hw = {}
                 for __, h in ipairs(hw) do
+                    local merged = false
+                    if (h.merge_hl_dt or h.merge_hl_pos) and not h.drawing_strokes and not h.drawing_source and h.note then
+                        for ___, a in ipairs(annotations) do
+                            if (h.merge_hl_dt and a.id_seed == h.merge_hl_dt)
+                                    or (h.merge_hl_pos and a.id_pos == h.merge_hl_pos) then
+                                a.note = a.note and (a.note .. "\n" .. h.note) or h.note
+                                merged = true
+                                break
+                            end
+                        end
+                    end
+                    if not merged then
+                        remaining_hw[#remaining_hw + 1] = h
+                    end
+                end
+                for __, h in ipairs(remaining_hw) do
                     annotations[#annotations + 1] = h
                 end
                 sortAnnotationItems(annotations)

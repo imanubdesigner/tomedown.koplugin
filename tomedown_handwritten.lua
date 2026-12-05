@@ -1254,7 +1254,11 @@ local function inkAwayCardLabel(it)
     local t = type(it.t) == "string" and it.t or ""
     t = trim((t:gsub("%s+", " "))) or ""
     if t == "" then
-        return it.k == "image" and "image" or (it.k == "ink" and "drawing" or "card")
+        if it.k == "image" then return "image" end
+        if it.k == "ink" then return "drawing" end
+        if it.k == "note" then return "sticky note" end
+        if it.k == "title" then return "title" end
+        return "card"
     end
     if #t > 60 then
         local cut = 57
@@ -1292,6 +1296,7 @@ local function collectInkAwayBoard(bd, ctx)
     end
 
     local ties = {}
+    local tie_ids = {}
     local strings = type(bd.board) == "table" and type(bd.board.strings) == "table" and bd.board.strings or {}
     for __, st in ipairs(strings) do
         local a, b = type(st) == "table" and by_id[st.a], type(st) == "table" and by_id[st.b]
@@ -1302,6 +1307,36 @@ local function collectInkAwayBoard(bd, ctx)
             ties[a.id][#ties[a.id] + 1] = "↔ «" .. inkAwayCardLabel(b) .. "»" .. suffix
             ties[b.id] = ties[b.id] or {}
             ties[b.id][#ties[b.id] + 1] = "↔ «" .. inkAwayCardLabel(a) .. "»" .. suffix
+            tie_ids[a.id] = tie_ids[a.id] or {}
+            tie_ids[a.id][#tie_ids[a.id] + 1] = b.id
+            tie_ids[b.id] = tie_ids[b.id] or {}
+            tie_ids[b.id][#tie_ids[b.id] + 1] = a.id
+        end
+    end
+
+    local card_loc = {}
+    for __, it in ipairs(bd.items) do
+        if type(it) == "table" and it.id ~= nil and it.k == "quote" then
+            local src = type(it.src) == "table" and it.src or {}
+            local md5 = src.md5 or bd.md5
+            if not (ctx.book_md5 and md5 and md5 ~= ctx.book_md5) then
+                local pos0 = type(src.pos0) == "string" and src.pos0 or nil
+                local matched_hl = (type(src.hl) == "table" and type(src.hl.dt) == "string" and hl_dt[src.hl.dt])
+                    or (pos0 and hl_pos[pos0]) or nil
+                local pageno = tonumber(src.page)
+                    or (type(src.pos0) == "table" and tonumber(src.pos0.page))
+                    or (matched_hl and (tonumber(matched_hl.pageno) or (type(matched_hl.page) == "number" and matched_hl.page)))
+                    or 0
+                if pageno == 0 and pos0 and isDocTocReady(ctx.document) and type(ctx.document.getPageFromXPointer) == "function" then
+                    local ok_p, rp = pcall(ctx.document.getPageFromXPointer, ctx.document, pos0)
+                    if ok_p and tonumber(rp) and tonumber(rp) > 0 then
+                        pageno = tonumber(rp)
+                    end
+                end
+                local chapter = type(src.chapter) == "string" and trim(src.chapter)
+                    or (matched_hl and trim(matched_hl.chapter)) or nil
+                card_loc[it.id] = { pageno = pageno, pos0 = pos0, chapter = chapter }
+            end
         end
     end
 
@@ -1332,19 +1367,32 @@ local function collectInkAwayBoard(bd, ctx)
         local pos0 = type(src.pos0) == "string" and src.pos0 or nil
         local matched_hl = (type(src.hl) == "table" and type(src.hl.dt) == "string" and hl_dt[src.hl.dt])
             or (pos0 and hl_pos[pos0]) or nil
-        local pageno = tonumber(src.page)
-            or (type(src.pos0) == "table" and tonumber(src.pos0.page))
-            or (matched_hl and (tonumber(matched_hl.pageno) or (type(matched_hl.page) == "number" and matched_hl.page)))
-            or 0
-        if pageno == 0 and pos0 and isDocTocReady(ctx.document) and type(ctx.document.getPageFromXPointer) == "function" then
-            local ok_p, rp = pcall(ctx.document.getPageFromXPointer, ctx.document, pos0)
-            if ok_p and tonumber(rp) and tonumber(rp) > 0 then
-                pageno = tonumber(rp)
+        local loc = card_loc[it.id]
+        local pageno = loc and loc.pageno or 0
+        local chapter = loc and loc.chapter or nil
+        if not loc and kind ~= "quote" then
+            local common_chap, mixed, first_loc = nil, false, nil
+            for __, tid in ipairs(tie_ids[it.id] or {}) do
+                local tl = card_loc[tid]
+                if tl and (tl.chapter or (tl.pageno and tl.pageno > 0)) then
+                    if not first_loc then
+                        first_loc = tl
+                    end
+                    if tl.chapter then
+                        if not common_chap then
+                            common_chap = tl.chapter
+                        elseif common_chap ~= tl.chapter then
+                            mixed = true
+                        end
+                    end
+                end
+            end
+            if first_loc and not mixed then
+                pageno = first_loc.pageno or 0
+                pos0 = first_loc.pos0
+                chapter = common_chap
             end
         end
-        local chapter = kind == "quote"
-            and (type(src.chapter) == "string" and trim(src.chapter) or (matched_hl and trim(matched_hl.chapter)))
-            or nil
         local function base(id_base)
             return {
                 pageno = pageno,
@@ -1352,6 +1400,8 @@ local function collectInkAwayBoard(bd, ctx)
                 chapter = chapter,
                 datetime = ctx.datetime,
                 drawing_id = ctx.uniqueId(id_base .. tostring(it.id)),
+                board = true,
+                board_kind = kind,
             }
         end
 
@@ -1365,9 +1415,21 @@ local function collectInkAwayBoard(bd, ctx)
                 ctx.emit(base("board-"), strokes)
             end
         elseif note or #strokes > 0 then
-            local e = base("board-")
-            e.note = note
-            ctx.emit(e, #strokes > 0 and strokes or nil)
+            if is_dup and note then
+                local e = base("board-")
+                e.note = note
+                e.merge_hl_dt = (type(src.hl) == "table" and type(src.hl.dt) == "string" and src.hl.dt)
+                    or (matched_hl and matched_hl.datetime) or nil
+                e.merge_hl_pos = pos0
+                ctx.emit(e, nil)
+                if #strokes > 0 then
+                    ctx.emit(base("board-"), strokes)
+                end
+            else
+                local e = base("board-")
+                e.note = note
+                ctx.emit(e, #strokes > 0 and strokes or nil)
+            end
         end
     end
 
@@ -2065,6 +2127,10 @@ function handwritten.collect(file, ds, raw, document, toc_module)
             datetime_updated = item.datetime_updated,
             note = user_note,
             quote = trim(item.quote),
+            board = item.board,
+            board_kind = item.board_kind,
+            merge_hl_dt = item.merge_hl_dt,
+            merge_hl_pos = item.merge_hl_pos,
             special = item.tomedown_special or nil,
             drawing_source = img_file and img_file.path or nil,
             drawing_strokes = strokes,
