@@ -2033,6 +2033,9 @@ local function copyBinaryFile(src, dst)
             os.remove(dst)
             return false
         end
+        if lfs.attributes(dst, "mode") == "file" then
+            os.remove(dst)
+        end
     end
     local f_in = io.open(src, "rb")
     if not f_in then
