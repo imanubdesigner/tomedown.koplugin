@@ -1285,8 +1285,8 @@ local function collectInkAwayBoard(bd, ctx)
     local hl_dt, hl_pos = {}, {}
     for __, r in ipairs(type(ctx.raw) == "table" and ctx.raw or {}) do
         if type(r) == "table" and not r.deleted and r.drawer then
-            if type(r.datetime) == "string" then hl_dt[r.datetime] = true end
-            if type(r.pos0) == "string" then hl_pos[r.pos0] = true end
+            if type(r.datetime) == "string" then hl_dt[r.datetime] = r end
+            if type(r.pos0) == "string" then hl_pos[r.pos0] = r end
         end
     end
 
@@ -1329,9 +1329,21 @@ local function collectInkAwayBoard(bd, ctx)
         local note = #notes > 0 and table.concat(notes, "\n") or nil
 
         local pos0 = type(src.pos0) == "string" and src.pos0 or nil
+        local matched_hl = (type(src.hl) == "table" and type(src.hl.dt) == "string" and hl_dt[src.hl.dt])
+            or (pos0 and hl_pos[pos0]) or nil
         local pageno = tonumber(src.page)
-            or (type(src.pos0) == "table" and tonumber(src.pos0.page)) or 0
-        local chapter = kind == "quote" and type(src.chapter) == "string" and trim(src.chapter) or nil
+            or (type(src.pos0) == "table" and tonumber(src.pos0.page))
+            or (matched_hl and (tonumber(matched_hl.pageno) or (type(matched_hl.page) == "number" and matched_hl.page)))
+            or 0
+        if pageno == 0 and pos0 and isDocTocReady(ctx.document) and type(ctx.document.getPageFromXPointer) == "function" then
+            local ok_p, rp = pcall(ctx.document.getPageFromXPointer, ctx.document, pos0)
+            if ok_p and tonumber(rp) and tonumber(rp) > 0 then
+                pageno = tonumber(rp)
+            end
+        end
+        local chapter = kind == "quote"
+            and (type(src.chapter) == "string" and trim(src.chapter) or (matched_hl and trim(matched_hl.chapter)))
+            or nil
         local function base(id_base)
             return {
                 pageno = pageno,
@@ -1343,8 +1355,7 @@ local function collectInkAwayBoard(bd, ctx)
         end
 
         local quote = kind == "quote" and trim(it.t) or nil
-        local is_dup = type(src.hl) == "table" and type(src.hl.dt) == "string" and hl_dt[src.hl.dt]
-            or (pos0 and hl_pos[pos0]) or false
+        local is_dup = matched_hl ~= nil
         if quote and not is_dup then
             local e = base("board-q")
             e.quote, e.note = quote, note
@@ -1761,6 +1772,7 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
             collectInkAwayBoard(bd, {
                 book_md5 = ds and type(ds.readSetting) == "function" and ds:readSetting("partial_md5_checksum") or nil,
                 raw = raw,
+                document = document,
                 datetime = bd_dt,
                 emit = emitEntry,
                 uniqueId = uniqueCustomId,

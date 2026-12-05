@@ -1157,6 +1157,33 @@ do
         T.check(cleaned["board-2"] and cleaned["board-2"].handwritten == true,
             "4h.15: cleanHandwritten keeps board card ink drawing as handwritten=true")
 
+        -- EPUB board card without src.page resolves pageno from document:getPageFromXPointer or raw highlight
+        local epub_bd_book = bd_books .. "/EpubPage.epub"
+        writeBytes(epub_bd_book, "x")
+        writeBytes(bd_lib .. "/Boards/EpubPage.inkaway", [[return {["kind"]="board",["v"]=1,["md5"]="abc123",["items"]={
+            {["id"]=1,["k"]="quote",["x"]=0,["y"]=0,["w"]=300,["h"]=200,["t"]="From highlight",
+             ["src"]={["md5"]="abc123",["pos0"]="/body/DocFragment[2]/body/p[1]/text().0",["hl"]={["dt"]="2026-01-02 10:00:00"}},
+             ["ops"]={{["kind"]="text",["paras"]={{["spans"]={{["t"]="hl note"}}}}}}},
+            {["id"]=2,["k"]="quote",["x"]=0,["y"]=300,["w"]=300,["h"]=200,["t"]="From open doc",
+             ["src"]={["md5"]="abc123",["pos0"]="/body/DocFragment[4]/body/p[3]/text().5"}},
+        }}]])
+        writeBytes(epub_bd_book .. ".sdr/inkaway.lua",
+            'return {["items"]={},["board"]="' .. bd_lib .. '/Boards/EpubPage.inkaway"}\n')
+        local epub_raw = { { datetime = "2026-01-02 10:00:00", drawer = "lighten", pageno = 14,
+            chapter = "Ch 2", pos0 = "/body/DocFragment[2]/body/p[1]/text().0" } }
+        local fake_doc = {
+            been_rendered = true,
+            getPageFromXPointer = function(_, xp)
+                if xp == "/body/DocFragment[4]/body/p[3]/text().5" then return 27 end
+                return nil
+            end,
+        }
+        local epub_bd_res = byId(Handwritten.collect(epub_bd_book, DS, epub_raw, fake_doc, nil))
+        T.check(epub_bd_res["board-1"] and epub_bd_res["board-1"].pageno == 14 and epub_bd_res["board-1"].chapter == "Ch 2",
+            "4h.16a: board card without src.page inherits pageno and chapter from matching raw highlight")
+        T.check(epub_bd_res["board-q2"] and epub_bd_res["board-q2"].pageno == 27,
+            "4h.16b: board card without src.page resolves pageno via document:getPageFromXPointer")
+
         store["inkaway_library_dir"] = saved_lib_dir
         package.preload["ffi/sha2"] = saved_sha2_preload
         package.loaded["ffi/sha2"] = saved_sha2_loaded
