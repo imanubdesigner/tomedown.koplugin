@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 746 647" width="746" height="647" fill="none">
+  <rect width="746" height="647" rx="12" fill="#FAF6EE" stroke="#D4CAB4" stroke-width="2"/>
+  <rect x="28" y="34" width="332" height="579" rx="16" fill="#F4ECD8" stroke="#B8AA85" stroke-width="2"/>
+  <rect x="386" y="34" width="332" height="579" rx="16" fill="#F4ECD8" stroke="#B8AA85" stroke-width="2"/>
+  <text x="194" y="290" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="600" fill="#2C2823">Device 1 (Placeholder)</text>
+  <text x="194" y="320" text-anchor="middle" font-family="monospace" font-size="13" fill="#6E6759">Settings &gt; Notes &amp; highlights</text>
+  <text x="552" y="290" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="600" fill="#2C2823">Device 2 (Placeholder)</text>
+  <text x="552" y="320" text-anchor="middle" font-family="monospace" font-size="13" fill="#6E6759">PDF area snapshots (Off/Auto/All)</text>
+  <rect x="173" y="540" width="400" height="36" rx="8" fill="#FAF6EE" stroke="#F0B00A" stroke-width="1.5"/>
+  <text x="373" y="563" text-anchor="middle" font-family="monospace" font-size="13" font-weight="600" fill="#2C2823">docs-30-pdf-area-snapshots.svg</text>
+</svg>

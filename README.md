@@ -61,7 +61,7 @@ For full layout details, frontmatter keys, and link IDs, see **[Formats & Output
 - **Non-Destructive Smart Merge** — Update books with new highlights without overwriting your personal notes or custom YAML frontmatter, thanks to dedicated markers that separate generated blocks from your edits.
   - Opt-in via **Keep my notes** (disabled by default), with rotating `.bak` / `.bak.1`–`.bak.3` safety copies.
   - [Keep My Notes](https://imanubdesigner.github.io/tomedown.koplugin/docs/keep-my-notes/)
-- **Visual & Handwritten Fidelity** — Export book covers, highlight colors (including custom renamed KOReader colors), area highlights (`*Area highlight*` on PDF, DjVu, and CBZ), and freehand stylus notes from `ink-away.koplugin` as self-contained vector `.svg` files in `drawings/`.
+- **Visual & Handwritten Fidelity** — Export book covers, highlight colors (including custom renamed KOReader colors), PDF/DjVu/CBZ area and equation snapshots (`snapshots/*.png` via *PDF area snapshots*: `Off` / `Auto` / `All`), and freehand stylus notes from `ink-away.koplugin` as self-contained vector `.svg` files in `drawings/`.
   - [Highlight Styles & Frontmatter](https://imanubdesigner.github.io/tomedown.koplugin/docs/universal-highlights/)
 - **Library & Sync Workflow** — Write locally first (`koreader/clipboard/tomedown/`) with optional cloud upload via WebDAV, Dropbox, or FTP, an automatic library index (`00 - Index.md`), and a chronological reading journal (`00 - Reading Digest.md`).
   - Works with Obsidian Sync (via a two-way bridge).
@@ -116,6 +116,7 @@ koreader/clipboard/tomedown/
 ├── 00 - Index.md
 ├── 00 - Reading Digest.md
 ├── drawings/
+├── snapshots/
 └── Author - Book Title.md
 ```
 
