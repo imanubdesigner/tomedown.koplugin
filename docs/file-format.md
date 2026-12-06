@@ -590,6 +590,10 @@ For fixed-page documents (PDF, DjVu, CBZ), **PDF area snapshots** exports high-D
   - **Note** — *Note for PDF MATH*
 ```
 
+<figure class="doc-device-figure doc-device-figure-wide">
+  <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and PDF area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
+</figure>
+
 ## Reading Digest (`00 - Reading Digest.md`)
 
 When *Reading digest (00 - Reading Digest.md)* is enabled in *Settings → Export* (or exported on demand via *Tomedown → All books → Export reading digest*), Tomedown compiles a chronological reading journal grouping all highlights across your whole library by day:
