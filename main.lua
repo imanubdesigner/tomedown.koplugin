@@ -197,6 +197,27 @@ function Tomedown:init()
     -- pending uploads from an offline export: catch up right away if the
     -- network is already up (no NetworkConnected event will fire then)
     self:schedulePendingFlush()
+    local ok_disp, Dispatcher = pcall(require, "dispatcher")
+    if ok_disp and Dispatcher and type(Dispatcher.registerAction) == "function" then
+        Dispatcher:registerAction("tomedown_capture_area", {
+            category = "none",
+            event = "TomedownCaptureArea",
+            title = _("Tomedown: Capture area snapshot"),
+            reader = true,
+        })
+    end
+end
+
+function Tomedown:startAreaCapture()
+    if not (self.ui and self.ui.document) then
+        return
+    end
+    require("tomedown_areaselect").start(self)
+end
+
+function Tomedown:onTomedownCaptureArea()
+    self:startAreaCapture()
+    return true
 end
 
 -- auto-export (first row of the Tomedown menu, off by default)
@@ -258,6 +279,7 @@ function Tomedown:onAnnotationsModified(items)
     end
     for __, item in ipairs(items) do
         if type(item) == "table" and not item.deleted and item.drawer
+                and not (item.tomedown_snapshot and (not item.text or item.text == ""))
                 and type(item.pos0) == "string" and type(item.pos1) == "string" then
             local ok_c, prev, nxt = pcall(doc.getSelectedWordContext, doc,
                 item.text or "", 12, item.pos0, item.pos1, false)
@@ -331,6 +353,47 @@ function Tomedown:_specialEditRow(rh, index)
     return button
 end
 
+function Tomedown:_snapshotSave(rh, marked)
+    local doc_settings = rh.ui.doc_settings
+    if doc_settings then
+        doc_settings:saveSetting("annotations", rh.ui.annotation.annotations)
+    end
+    UIManager:show(Notification:new{
+        text = marked and _("Highlight marked as snapshot")
+            or _("Snapshot mark removed"),
+        timeout = 2,
+    })
+end
+
+function Tomedown:_snapshotToggle(rh, index, close_menu)
+    local annotations = rh.ui.annotation and rh.ui.annotation.annotations
+    local item = annotations and annotations[index]
+    if not item then
+        return
+    end
+    item.tomedown_snapshot = not item.tomedown_snapshot or nil
+    local marked = item.tomedown_snapshot
+    if close_menu then
+        close_menu()
+    end
+    self:_snapshotSave(rh, marked)
+end
+
+function Tomedown:_snapshotEditRow(rh, index)
+    local annotations = rh.ui.annotation and rh.ui.annotation.annotations
+    local item = annotations and annotations[index]
+    local marked = item and item.tomedown_snapshot or false
+    local button
+    button = {
+        text = marked and _("Remove Snapshot")
+            or _("Snapshot"),
+        callback = function()
+            self:_snapshotToggle(rh, index, button.on_done)
+        end,
+    }
+    return button
+end
+
 -- installs the edit-menu hook once per session: the guard lives on the
 -- ReaderHighlight class, so re-reading a book never wraps twice
 function Tomedown:_installSpecialEditRow()
@@ -357,10 +420,20 @@ function Tomedown:_installSpecialEditRow()
             -- own unit tests): append our row after the arrows and keep a
             -- handle on the dialog so the tap can dismiss the menu
             local button = plugin:_specialEditRow(rh, index)
-            opts.buttons[#opts.buttons + 1] = { button }
+            local row = { button }
+            local snap_button
+            if rh.ui and rh.ui.paging then
+                snap_button = plugin:_snapshotEditRow(rh, index)
+                row[#row + 1] = snap_button
+            end
+            opts.buttons[#opts.buttons + 1] = row
             local dialog = resolved_new(bd, opts)
-            button.on_done = function()
+            local function close_dialog()
                 UIManager:close(dialog)
+            end
+            button.on_done = close_dialog
+            if snap_button then
+                snap_button.on_done = close_dialog
             end
             return dialog
         end
@@ -410,6 +483,53 @@ function Tomedown:onReaderReady()
             end,
         }
     end)
+    if self.ui and self.ui.paging then
+        local doc = self.ui.document
+        if doc and type(doc.getPageBoxesFromPositions) == "function"
+                and not doc.__tomedown_area_boxes then
+            doc.__tomedown_area_boxes = true
+            local orig_get = doc.getPageBoxesFromPositions
+            doc.getPageBoxesFromPositions = function(d, page, pos0, pos1)
+                if type(pos0) == "table" and pos0.tomedown_area
+                        and type(pos1) == "table"
+                        and pos0.x and pos0.y and pos1.x and pos1.y then
+                    return { {
+                        x = math.min(pos0.x, pos1.x),
+                        y = math.min(pos0.y, pos1.y),
+                        w = math.abs(pos1.x - pos0.x),
+                        h = math.abs(pos1.y - pos0.y),
+                    } }
+                end
+                return orig_get(d, page, pos0, pos1)
+            end
+        end
+        highlight:addToHighlightDialog("03c_snapshot", function(this, index)
+            local annotations = this.ui.annotation and this.ui.annotation.annotations
+            local item = annotations and index and annotations[index]
+            local marked = item and item.tomedown_snapshot or false
+            return {
+                text = marked and _("Remove Snapshot")
+                    or _("Snapshot"),
+                callback = function()
+                    if item then
+                        self:_snapshotToggle(this, index, function()
+                            this:onClose()
+                        end)
+                        return
+                    end
+                    this:showHighlightPrompt(function(new_index)
+                        local anns = this.ui.annotation and this.ui.annotation.annotations
+                        local annot = anns and anns[new_index]
+                        if not annot then
+                            return
+                        end
+                        annot.tomedown_snapshot = true
+                        self:_snapshotSave(this, true)
+                    end)
+                end,
+            }
+        end)
+    end
     self:_installSpecialEditRow()
 end
 

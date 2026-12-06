@@ -13,6 +13,7 @@ local DataStorage = require("datastorage")
 local lfs = require("libs/libkoreader-lfs")
 local util = require("util")
 local Snapshot = require("tomedown_snapshot")
+local AreaSelect = require("tomedown_areaselect")
 local shared = require("tomedown_shared")
 local Export = require("tomedown_export")
 local Upload = require("tomedown_upload")
@@ -142,9 +143,35 @@ local base_ann = {
     text = "Normal text",
     snap_src = { page = 3, pboxes = { { x = 10, y = 20, w = 50, h = 20 } } },
 }
-T.check(not Snapshot.wanted(base_ann, "off"), "wanted: off -> false")
+T.check(not Snapshot.wanted(base_ann, "manual"), "wanted: manual -> false")
+T.check(not Snapshot.wanted(base_ann, "off"), "wanted: off (compat) -> false")
 T.check(not Snapshot.wanted(base_ann, "auto"), "wanted: auto normal text -> false")
 T.check(Snapshot.wanted(base_ann, "all"), "wanted: all normal text -> true")
+
+local manual_paged_ann = {
+    text = "Plain theory text",
+    manual_snapshot = true,
+    snap_src = { page = 3, pboxes = { { x = 10, y = 20, w = 50, h = 20 } } },
+}
+T.check(Snapshot.wanted(manual_paged_ann, "manual"), "wanted: manual_snapshot in manual -> true")
+T.check(Snapshot.wanted(manual_paged_ann, "off"), "wanted: manual_snapshot in off (compat) -> true")
+T.check(Snapshot.wanted(manual_paged_ann, "auto"), "wanted: manual_snapshot in auto -> true")
+
+local epub_snap_ann = {
+    text = "*Area highlight*",
+    area = true,
+    manual_snapshot = true,
+    snap_file = "tomedown_snapshots/snap-deadbeef.png",
+}
+T.check(Snapshot.wanted(epub_snap_ann, "manual"), "wanted: epub manual_snapshot -> true")
+T.check(Snapshot.wanted(epub_snap_ann, "auto"), "wanted: epub manual_snapshot in auto -> true")
+T.check(Snapshot.wanted(epub_snap_ann, "all"), "wanted: epub manual_snapshot in all -> true")
+
+T.check(Snapshot.fileId("tomedown_snapshots/snap-deadbeef.png") == "deadbeef",
+    "fileId: extracts hex id from snap-<hex>.png")
+local custom_fid = Snapshot.fileId("custom/other.png")
+T.check(type(custom_fid) == "string" and #custom_fid == 8,
+    "fileId: hashes non-matching path to 8-char hex")
 
 local area_ann = {
     text = "*Area highlight*",
@@ -273,10 +300,82 @@ local book_sub = {
     },
 }
 
--- Off mode: skips render and skips prune
-local w_off, f_off = Snapshot.ensure(book_sub, VAULT_DIR, "snapshots", { mode = "off", prune = true })
-T.check(#w_off == 0 and not f_off, "ensure off: returns empty")
-T.check(T.fileExists(orphan_same), "ensure off: does not prune")
+-- Manual mode with no manual snapshots: skips render and skips prune (even without prune=true)
+local book_no_manual = {
+    file = "/books/sub.pdf",
+    base = "Folder/SubBook",
+    annotations = {
+        {
+            text = "E = mc2",
+            snap_src = { page = 4, pboxes = { { x = 10, y = 10, w = 80, h = 20 } } },
+        },
+    },
+}
+local w_manual_empty, f_manual_empty = Snapshot.ensure(book_no_manual, VAULT_DIR, "snapshots", { mode = "manual" })
+T.check(#w_manual_empty == 0 and not f_manual_empty, "ensure manual (no manual anns): returns empty")
+T.check(T.fileExists(orphan_same), "ensure manual (no prune): does not prune")
+
+-- Manual mode with manual PDF snapshot (area = true -> padding = 0; normal -> padding = PADDING_PT)
+local captured_pads = {}
+local book_manual_pdf = {
+    file = "/books/sub.pdf",
+    base = "Folder/SubBook",
+    annotations = {
+        {
+            text = "*Area highlight*",
+            area = true,
+            manual_snapshot = true,
+            snap_src = { page = 2, pboxes = { { x = 10, y = 10, w = 80, h = 20 } } },
+        },
+        {
+            text = "Plain theory text",
+            manual_snapshot = true,
+            snap_src = { page = 3, pboxes = { { x = 10, y = 10, w = 80, h = 20 } } },
+        },
+    },
+}
+local w_manual_pdf, f_manual_pdf = Snapshot.ensure(book_manual_pdf, VAULT_DIR, "snapshots", {
+    mode = "manual",
+    document = { file = "/books/sub.pdf", is_locked = false },
+    render_fn = function(_, _, _, abs, pad)
+        captured_pads[#captured_pads + 1] = pad
+        writeBytes(abs, "PNG")
+        return true
+    end,
+})
+T.check(#w_manual_pdf == 2 and not f_manual_pdf, "ensure manual PDF: renders 2 snapshots")
+T.check(captured_pads[1] == 0, "ensure manual PDF: area = true uses padding = 0")
+T.check(captured_pads[2] == Snapshot.PADDING_PT, "ensure manual PDF: text highlight uses PADDING_PT")
+os.remove(w_manual_pdf[1])
+os.remove(w_manual_pdf[2])
+
+-- Manual mode with EPUB snap_file inside .sdr
+local sdr_dir = WORK .. "/epub.sdr"
+writeBytes(sdr_dir .. "/tomedown_snapshots/snap-cafe1234.png", "EPUBPNG")
+local book_epub = {
+    file = "/books/book.epub",
+    base = "Folder/EpubBook",
+    annotations = {
+        {
+            text = "*Area highlight*",
+            area = true,
+            manual_snapshot = true,
+            sort_page = 12,
+            snap_file = "tomedown_snapshots/snap-cafe1234.png",
+        },
+    },
+}
+local w_epub, f_epub = Snapshot.ensure(book_epub, VAULT_DIR, "snapshots", {
+    mode = "manual",
+    sdr_dir = sdr_dir,
+})
+T.check(#w_epub == 1 and not f_epub and T.fileExists(w_epub[1]),
+    "ensure manual EPUB: copies snap_file into vault snapshots folder")
+T.check(book_epub.annotations[1].snapshot_vault_rel == "snapshots/EpubBook-p12-cafe1234.png",
+    "ensure manual EPUB: sets snapshot_vault_rel")
+T.check(book_epub.annotations[1].snapshot == "../snapshots/EpubBook-p12-cafe1234.png",
+    "ensure manual EPUB: prefixes ../ for subdir book")
+os.remove(w_epub[1])
 
 -- Auto mode with subdir, open document, queued_paths protection
 local closed_opened = 0
@@ -336,14 +435,14 @@ store["tomedown"] = {
     snapshot_mode = "off",
     snapshots_folder = "my_snaps",
 }
-T.check(shared.getSnapshotMode() == "off", "shared: default/off snapshot_mode")
+T.check(shared.getSnapshotMode() == "manual", "shared: off/default normalizes to manual")
 T.check(shared.getSnapshotsFolder() == "my_snaps", "shared: custom snapshots_folder")
 T.check(Export:bookSubdir({ display_title = "Snapshots" }, {}) == nil,
     "bookSubdir: reserves 'snapshots'")
 T.check(Export:bookSubdir({ display_title = "my_snaps" }, {}) == nil,
     "bookSubdir: reserves custom snapshots_folder root")
 
--- Hash byte-identity in off mode (Improvement #7)
+-- Hash byte-identity in manual mode without manual snapshots
 local raw_anns = {
     {
         drawer = "lighten",
@@ -353,12 +452,72 @@ local raw_anns = {
         datetime = "2026-12-06 08:00:00",
     },
 }
-local cleaned_off = Export:cleanAnnotations(raw_anns, "off")
-T.check(#cleaned_off == 1 and cleaned_off[1].snap_id == nil,
-    "cleanAnnotations off: snap_id is nil (byte-identical hash to 3.2.3)")
+local cleaned_manual = Export:cleanAnnotations(raw_anns, "manual")
+T.check(#cleaned_manual == 1 and cleaned_manual[1].snap_id == nil,
+    "cleanAnnotations manual: snap_id is nil (byte-identical hash to 3.2.3)")
 local cleaned_auto = Export:cleanAnnotations(raw_anns, "auto")
 T.check(#cleaned_auto == 1 and type(cleaned_auto[1].snap_id) == "string",
     "cleanAnnotations auto: snap_id is computed")
+
+-- EPUB manual area snapshot preserved in cleanAnnotations
+local epub_raw = {
+    {
+        drawer = "lighten",
+        text = "",
+        page = "/body/DocFragment[1]/body/p[3]/text().0",
+        pageno = 15,
+        datetime = "2026-12-06 10:00:00",
+        tomedown_snapshot = true,
+        tomedown_snapshot_file = "tomedown_snapshots/snap-abcd1234.png",
+    },
+}
+local cleaned_epub = Export:cleanAnnotations(epub_raw, "manual")
+T.check(#cleaned_epub == 1 and cleaned_epub[1].area == true
+    and cleaned_epub[1].manual_snapshot == true
+    and cleaned_epub[1].snap_file == "tomedown_snapshots/snap-abcd1234.png"
+    and cleaned_epub[1].snap_id == "abcd1234",
+    "cleanAnnotations epub manual snapshot: preserved with area, manual_snapshot, snap_file, snap_id")
+
+-- ------------------------------------------------------------------ AreaSelect pure geometry helpers
+local bounds = { x = 0, y = 0, w = 600, h = 800 }
+local nr = AreaSelect.normalizeRect(300, 400, 100, 150, bounds, 20)
+T.check(nr.x == 100 and nr.y == 150 and nr.w == 200 and nr.h == 250,
+    "normalizeRect: swaps inverted drag coordinates")
+local nr_min = AreaSelect.normalizeRect(595, 795, 650, 850, bounds, 20)
+T.check(nr_min.x == 580 and nr_min.y == 780 and nr_min.w == 20 and nr_min.h == 20,
+    "normalizeRect: clamps to bounds and enforces min_size")
+
+local box = { x = 100, y = 200, w = 200, h = 100 }
+T.check(AreaSelect.hitTest(box, 100, 200, 20) == "tl", "hitTest: tl")
+T.check(AreaSelect.hitTest(box, 300, 200, 20) == "tr", "hitTest: tr")
+T.check(AreaSelect.hitTest(box, 100, 300, 20) == "bl", "hitTest: bl")
+T.check(AreaSelect.hitTest(box, 300, 300, 20) == "br", "hitTest: br")
+T.check(AreaSelect.hitTest(box, 200, 200, 20) == "t", "hitTest: t")
+T.check(AreaSelect.hitTest(box, 200, 300, 20) == "b", "hitTest: b")
+T.check(AreaSelect.hitTest(box, 100, 250, 20) == "l", "hitTest: l")
+T.check(AreaSelect.hitTest(box, 300, 250, 20) == "r", "hitTest: r")
+T.check(AreaSelect.hitTest(box, 200, 250, 20) == "inside", "hitTest: inside")
+T.check(AreaSelect.hitTest(box, 50, 50, 20) == "outside", "hitTest: outside")
+
+local moved = AreaSelect.applyDrag(box, "inside", 500, 600, bounds, 20)
+T.check(moved.x == 400 and moved.y == 700 and moved.w == 200 and moved.h == 100,
+    "applyDrag inside: moves and clamps to bounds")
+local resized_tl = AreaSelect.applyDrag(box, "tl", 250, 200, bounds, 20)
+T.check(resized_tl.x == 280 and resized_tl.y == 280 and resized_tl.w == 20 and resized_tl.h == 20,
+    "applyDrag tl: enforces min_size without inverting")
+local resized_br = AreaSelect.applyDrag(box, "br", 50, 30, bounds, 20)
+T.check(resized_br.x == 100 and resized_br.y == 200 and resized_br.w == 250 and resized_br.h == 130,
+    "applyDrag br: expands right/bottom")
+
+local pg, prect = AreaSelect.screenRectToPageRect({ x = 100, y = 200, w = 150, h = 80 }, function(pos)
+    return { x = pos.x / 2, y = pos.y / 2, page = 4 }
+end)
+T.check(pg == 4 and prect.x == 50 and prect.y == 100 and prect.w == 75 and prect.h == 40,
+    "screenRectToPageRect: transforms screen rect to page coords")
+local pg_nil, prect_nil = AreaSelect.screenRectToPageRect({ x = 10, y = 10, w = 50, h = 50 }, function()
+    return nil
+end)
+T.check(pg_nil == nil and prect_nil == nil, "screenRectToPageRect: nil when out of page")
 
 -- cleanupUploadedAssets deletes snapshots even when global snapshot_mode == "off" (Improvement #2)
 local per_book_snap = VAULT_DIR .. "/my_snaps/Book-p1-abcdef12.png"

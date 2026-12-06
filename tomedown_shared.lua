@@ -1263,11 +1263,11 @@ end
 
 local function getSnapshotMode(file)
     local override = file and getBookStyleOverride(file, "snapshot_mode")
-    local mode = override or getSetting("snapshot_mode", "off")
+    local mode = override or getSetting("snapshot_mode", "manual")
     if mode == "auto" or mode == "all" then
         return mode
     end
-    return "off"
+    return "manual"
 end
 
 local function setSnapshotMode(mode)

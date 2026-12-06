@@ -1437,14 +1437,53 @@ msgstr "es. snapshots, assets/snapshots"
 msgid "Snapshots folder: %1"
 msgstr "Cartella snapshot: %1"
 
-msgid "PDF area snapshots: %1"
-msgstr "Snapshot aree PDF: %1"
+msgid "Area snapshots: %1"
+msgstr "Snapshot aree: %1"
 
-msgid "Off"
-msgstr "Disattivato"
+msgid "Manual only"
+msgstr "Solo manuale"
 
 msgid "Auto (areas & equations)"
 msgstr "Automatico (aree ed equazioni)"
 
-msgid "All highlights"
-msgstr "Tutte le evidenziazioni"
+msgid "All PDF highlights"
+msgstr "Tutte le evidenziazioni PDF"
+
+msgid "Capture area snapshot"
+msgstr "Cattura snapshot area"
+
+msgid "Tomedown: Capture area snapshot"
+msgstr "Tomedown: Cattura snapshot area"
+
+msgid "Highlight marked as snapshot"
+msgstr "Evidenziazione segnata come snapshot"
+
+msgid "Snapshot mark removed"
+msgstr "Segno snapshot rimosso"
+
+msgid "Remove Snapshot"
+msgstr "Rimuovi Snapshot"
+
+msgid "Snapshot"
+msgstr "Snapshot"
+
+msgid "Capture"
+msgstr "Cattura"
+
+msgid "Capture + Note"
+msgstr "Cattura + Nota"
+
+msgid "Add note to area snapshot"
+msgstr "Aggiungi nota allo snapshot"
+
+msgid "Selection is outside the page area"
+msgstr "Selezione fuori dall'area della pagina"
+
+msgid "Area snapshot saved"
+msgstr "Snapshot area salvato"
+
+msgid "Could not locate sidecar folder for snapshot"
+msgstr "Cartella sidecar non trovata per lo snapshot"
+
+msgid "Failed to capture area snapshot"
+msgstr "Cattura snapshot area non riuscita"

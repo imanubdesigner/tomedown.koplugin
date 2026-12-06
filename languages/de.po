@@ -1438,14 +1438,53 @@ msgstr "z. B. snapshots, assets/snapshots"
 msgid "Snapshots folder: %1"
 msgstr "Snapshot-Ordner: %1"
 
-msgid "PDF area snapshots: %1"
-msgstr "PDF-Bereichs-Snapshots: %1"
+msgid "Area snapshots: %1"
+msgstr "Bereichs-Snapshots: %1"
 
-msgid "Off"
-msgstr "Aus"
+msgid "Manual only"
+msgstr "Nur manuell"
 
 msgid "Auto (areas & equations)"
 msgstr "Automatisch (Bereiche und Gleichungen)"
 
-msgid "All highlights"
-msgstr "Alle Markierungen"
+msgid "All PDF highlights"
+msgstr "Alle PDF-Markierungen"
+
+msgid "Capture area snapshot"
+msgstr "Bereichs-Snapshot aufnehmen"
+
+msgid "Tomedown: Capture area snapshot"
+msgstr "Tomedown: Bereichs-Snapshot aufnehmen"
+
+msgid "Highlight marked as snapshot"
+msgstr "Markierung als Snapshot markiert"
+
+msgid "Snapshot mark removed"
+msgstr "Snapshot-Markierung entfernt"
+
+msgid "Remove Snapshot"
+msgstr "Snapshot entfernen"
+
+msgid "Snapshot"
+msgstr "Snapshot"
+
+msgid "Capture"
+msgstr "Aufnehmen"
+
+msgid "Capture + Note"
+msgstr "Aufnehmen + Notiz"
+
+msgid "Add note to area snapshot"
+msgstr "Notiz zum Bereichs-Snapshot hinzufügen"
+
+msgid "Selection is outside the page area"
+msgstr "Auswahl liegt außerhalb des Seitenbereichs"
+
+msgid "Area snapshot saved"
+msgstr "Bereichs-Snapshot gespeichert"
+
+msgid "Could not locate sidecar folder for snapshot"
+msgstr "Sidecar-Ordner für Snapshot nicht gefunden"
+
+msgid "Failed to capture area snapshot"
+msgstr "Aufnahme des Bereichs-Snapshots fehlgeschlagen"

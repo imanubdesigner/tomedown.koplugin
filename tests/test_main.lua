@@ -972,23 +972,24 @@ T.check(menu_items.tomedown ~= nil, "menu entry registered")
 T.check(type(menu_items.tomedown.sub_item_table_func) == "function",
     "the book menu builds its rows on open")
 local sub = menu_items.tomedown.sub_item_table_func()
-T.check(#sub == 6, "main menu entries: " .. #sub)
+T.check(#sub == 7, "main menu entries: " .. #sub)
 T.check(sub[1].text == "\xEE\x89\xBC  Export this book", "menu item 1")
-T.check(sub[2].text == "\xEE\xA4\xB5  All books" and sub[2].separator == true, "menu item 2: All books submenu")
-local all_books = sub[2].sub_item_table
+T.check(sub[2].text == "\xEF\x84\xA5  Capture area snapshot", "menu item 2: Capture area snapshot")
+T.check(sub[3].text == "\xEE\xA4\xB5  All books" and sub[3].separator == true, "menu item 3: All books submenu")
+local all_books = sub[3].sub_item_table
 T.check(#all_books == 4, "All books submenu entries: " .. #all_books)
 T.check(all_books[1].text == "\xEE\xA4\xB5  Export changed books", "all_books 1")
 T.check(all_books[2].text == "\xEE\xA7\x99  Export all books again…", "all_books 2")
 T.check(all_books[3].text == "\xEE\xB9\x94  Select books…", "all_books 3")
 T.check(all_books[4].text == "\xEF\x87\xAA  Export reading digest", "all_books 4")
-T.check(sub[3].text == "\xEF\x81\x80  Current book",
-    "menu item 3, the per book submenu")
-T.check(sub[3].separator == true, "separator after Current book")
-T.check(sub[4].text == "\xEF\x83\xA4  Last export", "menu item 4")
-T.check(sub[4].separator == true, "separator before Settings")
-T.check(sub[5].text == "\xEF\x80\x93  Settings", "menu item 5 with the cog")
-T.check(sub[5].separator ~= true, "no separator before About")
-T.check(sub[6].text == "\xEE\xA7\xBC  About", "menu item 6")
+T.check(sub[4].text == "\xEF\x81\x80  Current book",
+    "menu item 4, the per book submenu")
+T.check(sub[4].separator == true, "separator after Current book")
+T.check(sub[5].text == "\xEF\x83\xA4  Last export", "menu item 5")
+T.check(sub[5].separator == true, "separator before Settings")
+T.check(sub[6].text == "\xEF\x80\x93  Settings", "menu item 6 with the cog")
+T.check(sub[6].separator ~= true, "no separator before About")
+T.check(sub[7].text == "\xEE\xA7\xBC  About", "menu item 7")
 
 local cover_entry = false
 local function scanCover(items)
@@ -1042,7 +1043,7 @@ T.check(all_books[2].enabled_func() == true, "export all books enabled")
 -- reason on the right, since the switch is disabled but not hidden.
 do
     ui.document = { file = FILE }
-    local current = sub[3].sub_item_table_func()
+    local current = sub[4].sub_item_table_func()
     T.check(#current == 5, "Current book starts with summary, Book info, visibility, keep and format & layout: "
         .. #current)
     T.check(current[4].text == "Keep my notes in this book",
@@ -1310,7 +1311,7 @@ do
     T.check(style_group[10].checked_func() == false, "list-item highlights off by default")
     T.check(style_group[12].text == "Page bookmarks", "page bookmarks entry")
     T.check(style_group[12].checked_func() == false, "page bookmarks off by default")
-    T.check(style_group[14].text_func() == "PDF area snapshots: Off", "pdf area snapshots entry")
+    T.check(style_group[14].text_func() == "Area snapshots: Manual only", "area snapshots entry")
     T.check(style_group[15].text == "Book page", "book page submenu")
     local book_page = style_group[15].sub_item_table
     T.check(book_page[2].text == "Book cover image" and book_page[2].checked_func() == false,
@@ -1714,7 +1715,7 @@ end
 -- the About row opens the Bookshelf-style popup
 local shown_before = #UIManager.shown
 TextWidget.all = {}
-sub[6].callback()
+sub[7].callback()
 T.check(#UIManager.shown == shown_before + 1, "about popup shown")
 local dialog = UIManager.shown[#UIManager.shown]
 T.check(dialog ~= nil and dialog.__widget == "InputContainer",
@@ -3056,7 +3057,7 @@ do
     behaviour[2].callback() -- global preserve off, the tomedown 0.8 way
     T.check(store.tomedown.preserve == false, "15b: the global switch is off")
     sub = menu_items.tomedown.sub_item_table_func()
-    local current_book = sub[3].sub_item_table_func()
+    local current_book = sub[4].sub_item_table_func()
     current_book[4].callback() -- the open book asks for its own zone
     T.check(store.tomedown.preserve_books
             and store.tomedown.preserve_books[FILE] == true,
@@ -3068,7 +3069,7 @@ do
     -- the Current book submenu is built on open: a book that keeps a
     -- zone gets its own heading row, right under the switch that keeps
     -- it, and the copies left by the sections above sit under that
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     T.check(#current_book == 7,
         "15b: the heading and the copies join the submenu: "
             .. #current_book)
@@ -3111,7 +3112,7 @@ do
     -- stays where it is, and comes back when the switch goes off again)
     behaviour[2].callback()
     T.check(store.tomedown.preserve == true, "15b: the global switch is on")
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     T.check(current_book[4].enabled_func() == false,
         "15b: the keep row is off while the global switch covers every book")
     T.check(current_book[4].checked_func() == false,
@@ -3122,7 +3123,7 @@ do
         "15b: the heading leaves with the global switch, the copies stay")
     behaviour[2].callback()
     T.check(store.tomedown.preserve == false, "15b: and off again")
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     T.check(#current_book == 7,
         "15b: the heading is back with the switch off: " .. #current_book)
     plugin:runExport({ FILE }, {})
@@ -3135,7 +3136,7 @@ do
     -- A book that keeps a zone names it itself: the row under the
     -- switch opens the dialog, and the title is stored for that book
     -- alone. The index, when it has a zone, keeps the global heading.
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     current_book[5].callback()
     T.check(InputDialog.last ~= nil
             and InputDialog.last.title == "Notes heading",
@@ -3158,9 +3159,9 @@ do
     -- Settings would leave it behind for good
     ui.document = { file = FILE2 }
     sub = menu_items.tomedown.sub_item_table_func()
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     current_book[4].callback({ item_table = current_book })
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     current_book[5].callback()
     T.check(InputDialog.last ~= nil
             and InputDialog.last.input_text == "My notes...",
@@ -3307,7 +3308,7 @@ do
     os.remove(MD_PATH .. ".bak")
     os.remove(MD_PATH .. ".bak.1")
     ConfirmBox.last = nil
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     current_book[4].callback()
     UIManager:runPending()
     T.check(ConfirmBox.last ~= nil,
@@ -3333,7 +3334,7 @@ do
     -- confirming stores the off, rewrites the file plain there and then,
     -- and keeps what it held as .bak
     ConfirmBox.last = nil
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     current_book[4].callback()
     UIManager:runPending()
     T.check(ConfirmBox.last ~= nil, "15b: the box comes back")
@@ -3521,7 +3522,7 @@ do
     -- the settings rows speak about the global switch only: a book's
     -- own choice lives in the book's own menu, so a preserved book
     -- brings no heading row while the global toggle is off
-    current_book = sub[3].sub_item_table_func()
+    current_book = sub[4].sub_item_table_func()
     current_book[4].callback() -- the book keeps its zone again
     live = plugin:genSettingsMenu()[6].sub_item_table_func()
     T.check(#live == 2,

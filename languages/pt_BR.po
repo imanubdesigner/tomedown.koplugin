@@ -1438,14 +1438,53 @@ msgstr "ex. snapshots, assets/snapshots"
 msgid "Snapshots folder: %1"
 msgstr "Pasta de capturas: %1"
 
-msgid "PDF area snapshots: %1"
-msgstr "Capturas de áreas PDF: %1"
+msgid "Area snapshots: %1"
+msgstr "Capturas de área: %1"
 
-msgid "Off"
-msgstr "Desativado"
+msgid "Manual only"
+msgstr "Apenas manual"
 
 msgid "Auto (areas & equations)"
 msgstr "Automático (áreas e equações)"
 
-msgid "All highlights"
-msgstr "Todos os destaques"
+msgid "All PDF highlights"
+msgstr "Todos os destaques PDF"
+
+msgid "Capture area snapshot"
+msgstr "Capturar área"
+
+msgid "Tomedown: Capture area snapshot"
+msgstr "Tomedown: Capturar área"
+
+msgid "Highlight marked as snapshot"
+msgstr "Destaque marcado como captura"
+
+msgid "Snapshot mark removed"
+msgstr "Marca de captura removida"
+
+msgid "Remove Snapshot"
+msgstr "Remover captura"
+
+msgid "Snapshot"
+msgstr "Captura"
+
+msgid "Capture"
+msgstr "Capturar"
+
+msgid "Capture + Note"
+msgstr "Capturar + Nota"
+
+msgid "Add note to area snapshot"
+msgstr "Adicionar nota à captura de área"
+
+msgid "Selection is outside the page area"
+msgstr "A seleção está fora da área da página"
+
+msgid "Area snapshot saved"
+msgstr "Captura de área salva"
+
+msgid "Could not locate sidecar folder for snapshot"
+msgstr "Pasta sidecar não encontrada para a captura"
+
+msgid "Failed to capture area snapshot"
+msgstr "Falha ao capturar a área"

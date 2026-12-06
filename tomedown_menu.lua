@@ -3257,24 +3257,24 @@ function M:genSettingsMenu()
         {
             text_func = function()
                 local labels = {
-                    off = _("Off"),
+                    manual = _("Manual only"),
                     auto = _("Auto (areas & equations)"),
-                    all = _("All highlights"),
+                    all = _("All PDF highlights"),
                 }
                 local current = shared.getSnapshotMode()
-                return T(_("PDF area snapshots: %1"), labels[current] or labels.off)
+                return T(_("Area snapshots: %1"), labels[current] or labels.manual)
             end,
             sub_item_table = {
                 {
-                    text = _("Off"),
+                    text = _("Manual only"),
                     radio = true,
                     keep_menu_open = true,
                     checked_func = function()
-                        return shared.getSnapshotMode() == "off"
+                        return shared.getSnapshotMode() == "manual"
                     end,
                     callback = function()
-                        if shared.getSnapshotMode() ~= "off" then
-                            shared.setSnapshotMode("off")
+                        if shared.getSnapshotMode() ~= "manual" then
+                            shared.setSnapshotMode("manual")
                             setSetting("digest_dirty", true)
                             self:invalidateExportHashes()
                         end
@@ -3296,7 +3296,7 @@ function M:genSettingsMenu()
                     end,
                 },
                 {
-                    text = _("All highlights"),
+                    text = _("All PDF highlights"),
                     radio = true,
                     keep_menu_open = true,
                     checked_func = function()
@@ -4670,6 +4670,17 @@ function M:genBookMenu()
                 self:runExport({ current }, { force = true })
             end,
         }
+        rows[#rows + 1] = {
+            text = withIcon("\xEF\x84\xA5", _("Capture area snapshot")),
+            callback = function(touchmenu)
+                if touchmenu and touchmenu.closeMenu then
+                    touchmenu:closeMenu()
+                end
+                UIManager:nextTick(function()
+                    self:startAreaCapture()
+                end)
+            end,
+        }
     end
     rows[#rows + 1] = {
         text = withIcon("\xEE\xA4\xB5", _("All books")),
@@ -5983,18 +5994,18 @@ function M:genBookStyleMenu(file, target_table)
         )
 
         nh_rows[#nh_rows + 1] = choiceRow(
-            _("PDF area snapshots: %1"),
+            _("Area snapshots: %1"),
             "snapshot_mode",
             shared.getSnapshotMode,
             {
-                off  = _("Off"),
-                auto = _("Auto (areas & equations)"),
-                all  = _("All highlights"),
+                manual = _("Manual only"),
+                auto   = _("Auto (areas & equations)"),
+                all    = _("All PDF highlights"),
             },
             {
-                { val = "off",  text = _("Off") },
-                { val = "auto", text = _("Auto (areas & equations)") },
-                { val = "all",  text = _("All highlights") },
+                { val = "manual", text = _("Manual only") },
+                { val = "auto",   text = _("Auto (areas & equations)") },
+                { val = "all",    text = _("All PDF highlights") },
             },
             false,
             function()

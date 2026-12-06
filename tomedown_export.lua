@@ -345,11 +345,13 @@ function M:cleanAnnotations(raw, snap_mode)
                 and not item.handwritten then
             local text = trim(item.text)
             local xy = pagedXY(item)
-            -- no text on a paged document: an area highlight (image
-            -- selection) or a text layer that returned nothing. Keep it
-            -- as a marker instead of dropping the entry without a trace.
+            local manual_snap = item.tomedown_snapshot == true or nil
+            local snap_file = (type(item.tomedown_snapshot_file) == "string"
+                and item.tomedown_snapshot_file ~= "") and item.tomedown_snapshot_file or nil
+            -- no text on a paged document (or a manual EPUB area snapshot):
+            -- keep it as a marker instead of dropping the entry without a trace.
             local area = false
-            if not text and xy then
+            if not text and (xy or (manual_snap and snap_file)) then
                 text = "*" .. _("Area highlight") .. "*"
                 area = true
             end
@@ -375,6 +377,8 @@ function M:cleanAnnotations(raw, snap_mode)
                     sort_page = tonumber(item.pageno) or 0,
                     sort_time = tostring(datetime or ""),
                     area = area or nil,
+                    manual_snapshot = manual_snap,
+                    snap_file = snap_file,
                     snap_src = snap_src,
                     special = item.tomedown_special or nil,
                     context = trim(item.tomedown_context or item.context),
@@ -388,8 +392,12 @@ function M:cleanAnnotations(raw, snap_mode)
                         tostring(item.pageno or ""), math.floor(xy[1]), math.floor(xy[2]))),
                     id_text = area and "area" or text,
                 }
-                if snap_mode and snap_mode ~= "off" and Snapshot.wanted(entry, snap_mode) then
-                    entry.snap_id = Snapshot.id(snap_src.page, Snapshot.unionRect(snap_src.pboxes))
+                if Snapshot.wanted(entry, snap_mode or "manual") then
+                    if snap_src then
+                        entry.snap_id = Snapshot.id(snap_src.page, Snapshot.unionRect(snap_src.pboxes))
+                    elseif snap_file then
+                        entry.snap_id = Snapshot.fileId(snap_file)
+                    end
                 end
                 out[#out + 1] = entry
             end
@@ -1140,18 +1148,17 @@ function M:buildDigestBooks()
                     end
                 end
                 local snap_mode = shared.getSnapshotMode(file)
-                if snap_mode ~= "off" then
-                    local snaps = Snapshot.ensure(book, dir, snapshots_folder, {
-                        mode = snap_mode,
-                        document = open and open.document or nil,
-                        prune = true,
-                        queued_paths = queued_paths,
-                    })
-                    for __, p in ipairs(snaps or {}) do
-                        if not seen_drawings[p] then
-                            seen_drawings[p] = true
-                            drawings[#drawings + 1] = p
-                        end
+                local snaps = Snapshot.ensure(book, dir, snapshots_folder, {
+                    mode = snap_mode,
+                    document = open and open.document or nil,
+                    sdr_dir = Handwritten.getSidecarDir(file),
+                    prune = true,
+                    queued_paths = queued_paths,
+                })
+                for __, p in ipairs(snaps or {}) do
+                    if not seen_drawings[p] then
+                        seen_drawings[p] = true
+                        drawings[#drawings + 1] = p
                     end
                 end
                 list[#list + 1] = {
@@ -1440,11 +1447,12 @@ function M:runExport(files, opts)
                         and Handwritten.ensureDrawings(book, dir, current_drawings, { prune = true }) or {}
                     local snap_mode = shared.getSnapshotMode(file)
                     local snap_written, snap_failed = {}, false
-                    if write_md and snap_mode ~= "off" then
+                    if write_md then
                         local open = self:openReader(file)
                         snap_written, snap_failed = Snapshot.ensure(book, dir, current_snapshots, {
                             mode = snap_mode,
                             document = open and open.document or nil,
+                            sdr_dir = Handwritten.getSidecarDir(file),
                             prune = true,
                             queued_paths = queued_paths,
                         })

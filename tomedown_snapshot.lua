@@ -27,7 +27,7 @@ local MAX_WIDTH = 1200
 local MAX_HEIGHT = 1200
 local MIN_ZOOM = 2.0
 local MAX_ZOOM = 4.0
-local PADDING_PT = 6
+local PADDING_PT = 2
 
 snapshot.DEFAULT_FOLDER = DEFAULT_FOLDER
 snapshot.MAX_WIDTH = MAX_WIDTH
@@ -145,21 +145,82 @@ function snapshot.isSuspectMath(text)
     return false
 end
 
---- Whether annotation `a` needs a snapshot under `mode` ("off"|"auto"|"all").
+--- Whether annotation `a` needs a snapshot under `mode` ("manual"|"auto"|"all").
 function snapshot.wanted(a, mode)
-    if mode ~= "auto" and mode ~= "all" then
+    if mode == nil or mode == "off" then
+        mode = "manual"
+    end
+    if mode ~= "manual" and mode ~= "auto" and mode ~= "all" then
         return false
     end
     if type(a) ~= "table" or a.handwritten then
         return false
     end
-    if not (a.snap_src and tonumber(a.snap_src.page) and snapshot.unionRect(a.snap_src.pboxes)) then
+    local has_paged = a.snap_src and tonumber(a.snap_src.page) and snapshot.unionRect(a.snap_src.pboxes) ~= nil
+    local has_file = type(a.snap_file) == "string" and a.snap_file ~= ""
+    if not has_paged and not has_file then
+        return false
+    end
+    if a.manual_snapshot == true then
+        return true
+    end
+    if mode == "manual" then
         return false
     end
     if mode == "all" then
         return true
     end
     return a.area == true or snapshot.isSuspectMath(a.text)
+end
+
+--- Deterministic 8-char hex ID from a pre-captured snapshot filename/path.
+function snapshot.fileId(snap_file)
+    if type(snap_file) ~= "string" or snap_file == "" then
+        return nil
+    end
+    local hex = snap_file:match("snap%-([0-9a-f]+)%.png$")
+    if hex and #hex >= 8 then
+        return hex:sub(1, 8)
+    end
+    return md5(snap_file):sub(1, 8)
+end
+
+--- Copy a file atomically using pure Lua binary I/O.
+function snapshot.copyFileAtomic(src, dst)
+    if type(src) ~= "string" or src == "" or type(dst) ~= "string" or dst == "" then
+        return false
+    end
+    local in_f = io.open(src, "rb")
+    if not in_f then
+        return false
+    end
+    local data = in_f:read("*a")
+    in_f:close()
+    if not data then
+        return false
+    end
+    local target_dir = dst:match("^(.*)/[^/]+$")
+    if target_dir then
+        util.makePath(target_dir)
+    end
+    local tmp = dst .. ".tmp"
+    local out_f = io.open(tmp, "wb")
+    if not out_f then
+        return false
+    end
+    local ok_w = out_f:write(data)
+    local ok_c = out_f:close()
+    if not ok_w or ok_c == false then
+        os.remove(tmp)
+        return false
+    end
+    os.remove(dst)
+    local ok_ren = os.rename(tmp, dst)
+    if not ok_ren then
+        os.remove(tmp)
+        return false
+    end
+    return lfs.attributes(dst, "mode") == "file"
 end
 
 --- Vault-relative POSIX path of a snapshot PNG.
@@ -187,7 +248,7 @@ end
 
 --- Render a rectangular region of `pageno` from `doc` to `abs_target` (PNG).
 -- Allocates and frees its own Blitbuffer; never borrows from DocCache.
-function snapshot.renderRegion(doc, pageno, rect, abs_target)
+function snapshot.renderRegion(doc, pageno, rect, abs_target, padding)
     if not doc or doc.is_locked or not doc._document
             or type(doc._document.openPage) ~= "function" then
         return false
@@ -232,10 +293,11 @@ function snapshot.renderRegion(doc, pageno, rect, abs_target)
             error("invalid page size")
         end
 
-        local rx0 = math.max(0, rect.x - PADDING_PT)
-        local ry0 = math.max(0, rect.y - PADDING_PT)
-        local rx1 = math.min(pw, rect.x + rect.w + PADDING_PT)
-        local ry1 = math.min(ph, rect.y + rect.h + PADDING_PT)
+        local pad = (padding ~= nil) and tonumber(padding) or PADDING_PT
+        local rx0 = math.max(0, rect.x - pad)
+        local ry0 = math.max(0, rect.y)
+        local rx1 = math.min(pw, rect.x + rect.w + pad)
+        local ry1 = math.min(ph, rect.y + rect.h)
         local rw = rx1 - rx0
         local rh = ry1 - ry0
         if rw <= 0 or rh <= 0 then
@@ -305,6 +367,83 @@ function snapshot.renderRegion(doc, pageno, rect, abs_target)
     return lfs.attributes(abs_target, "mode") == "file"
 end
 
+--- Capture a rectangular region `{ x, y, w, h }` in screen pixels to `abs_target` (PNG).
+function snapshot.captureScreenRegion(rect, abs_target, source_bb)
+    if type(rect) ~= "table" or type(abs_target) ~= "string" or abs_target == "" then
+        return false
+    end
+    local x = math.floor(tonumber(rect.x) or 0)
+    local y = math.floor(tonumber(rect.y) or 0)
+    local w = math.floor(tonumber(rect.w) or 0)
+    local h = math.floor(tonumber(rect.h) or 0)
+    if w <= 0 or h <= 0 then
+        return false
+    end
+
+    local screen_bb = source_bb
+    if not screen_bb then
+        local ok_dev, Device = pcall(require, "device")
+        local Screen = ok_dev and Device and Device.screen
+        screen_bb = Screen and Screen.bb
+    end
+    if not screen_bb then
+        return false
+    end
+
+    local sw, sh = screen_bb:getWidth(), screen_bb:getHeight()
+    if x < 0 then
+        w = w + x
+        x = 0
+    end
+    if y < 0 then
+        h = h + y
+        y = 0
+    end
+    if x + w > sw then
+        w = sw - x
+    end
+    if y + h > sh then
+        h = sh - y
+    end
+    if w <= 0 or h <= 0 then
+        return false
+    end
+
+    local Blitbuffer = require("ffi/blitbuffer")
+    local bb
+    local tmp_path = abs_target .. ".tmp"
+    local ok, err = pcall(function()
+        bb = Blitbuffer.new(w, h, screen_bb:getType())
+        if not bb then
+            error("Blitbuffer.new failed")
+        end
+        bb:blitFrom(screen_bb, 0, 0, x, y, w, h)
+        local target_dir = abs_target:match("^(.*)/[^/]+$")
+        if target_dir then
+            util.makePath(target_dir)
+        end
+        local ok_w = bb:writeToFile(tmp_path, "png")
+        if not ok_w or lfs.attributes(tmp_path, "mode") ~= "file" then
+            error("writeToFile failed")
+        end
+        os.remove(abs_target)
+        local ok_ren, ren_err = os.rename(tmp_path, abs_target)
+        if not ok_ren then
+            error("rename failed: " .. tostring(ren_err))
+        end
+    end)
+
+    if bb then
+        pcall(bb.free, bb)
+    end
+    if not ok then
+        os.remove(tmp_path)
+        logger.warn("tomedown: screen region capture failed:", abs_target, err)
+        return false
+    end
+    return lfs.attributes(abs_target, "mode") == "file"
+end
+
 local function defaultOpenDocument(file)
     local ok_dr, DocumentRegistry = pcall(require, "document/documentregistry")
     if not (ok_dr and DocumentRegistry and type(DocumentRegistry.openDocument) == "function") then
@@ -321,15 +460,50 @@ local function defaultOpenDocument(file)
     return doc
 end
 
+local function resolveSidecarDir(file, opts_sdr_dir)
+    if type(opts_sdr_dir) == "string" and opts_sdr_dir ~= "" then
+        return opts_sdr_dir
+    end
+    if type(file) ~= "string" or file == "" then
+        return nil
+    end
+    local ok_hw, hw = pcall(require, "tomedown_handwritten")
+    if ok_hw and hw and type(hw.getSidecarDir) == "function" then
+        return hw.getSidecarDir(file)
+    end
+    local ok_ds, DocSettings = pcall(require, "docsettings")
+    if ok_ds and DocSettings and type(DocSettings.getSidecarDir) == "function" then
+        local ok_s, sdr = pcall(DocSettings.getSidecarDir, DocSettings, file)
+        if ok_s then
+            return sdr
+        end
+    end
+    return nil
+end
+
 --- Ensure PNG snapshots exist for wanted annotations in `book`.
 -- @return written (table of abs paths), had_failure (boolean)
 function snapshot.ensure(book, dir, folder, opts)
     opts = opts or {}
-    local mode = opts.mode or "off"
-    if mode ~= "auto" and mode ~= "all" then
+    local mode = opts.mode
+    if mode == nil or mode == "off" then
+        mode = "manual"
+    end
+    if mode ~= "manual" and mode ~= "auto" and mode ~= "all" then
         return {}, false
     end
     if type(book) ~= "table" or type(book.annotations) ~= "table" then
+        return {}, false
+    end
+
+    local any_wanted = false
+    for __, a in ipairs(book.annotations) do
+        if snapshot.wanted(a, mode) then
+            any_wanted = true
+            break
+        end
+    end
+    if not any_wanted and opts.prune ~= true then
         return {}, false
     end
 
@@ -350,32 +524,61 @@ function snapshot.ensure(book, dir, folder, opts)
 
     for __, a in ipairs(book.annotations) do
         if snapshot.wanted(a, mode) then
-            local rect = snapshot.unionRect(a.snap_src.pboxes)
-            local pageno = a.snap_src.page
-            local sid = a.snap_id or snapshot.id(pageno, rect)
-            if sid then
-                local rel = snapshot.relPath(leaf, pageno, sid, sub)
-                local abs_target = dir .. "/" .. rel
-                local ok_file = lfs.attributes(abs_target, "mode") == "file"
-                if not ok_file then
-                    if not doc and not open_tried and book.file then
-                        open_tried = true
-                        opened_doc = open_fn(book.file)
-                        doc = opened_doc
+            if type(a.snap_file) == "string" and a.snap_file ~= "" then
+                local pageno = math.max(0, math.floor(tonumber(a.sort_page) or tonumber(a.page) or 0))
+                local sid = a.snap_id or snapshot.fileId(a.snap_file)
+                if sid then
+                    local rel = snapshot.relPath(leaf, pageno, sid, sub)
+                    local abs_target = dir .. "/" .. rel
+                    local ok_file = lfs.attributes(abs_target, "mode") == "file"
+                    if not ok_file then
+                        local src_abs = a.snap_file
+                        if src_abs:sub(1, 1) ~= "/" then
+                            local sdr_dir = resolveSidecarDir(book.file, opts.sdr_dir)
+                            src_abs = sdr_dir and (sdr_dir .. "/" .. src_abs) or nil
+                        end
+                        if src_abs and lfs.attributes(src_abs, "mode") == "file" then
+                            ok_file = snapshot.copyFileAtomic(src_abs, abs_target)
+                        end
                     end
-                    if doc and not doc.is_locked then
-                        local ok_r, res = pcall(render_fn, doc, pageno, rect, abs_target)
-                        ok_file = (ok_r == true) and (res == true)
-                            and (lfs.attributes(abs_target, "mode") == "file")
+                    if ok_file then
+                        active_files[abs_target] = true
+                        a.snapshot_vault_rel = rel
+                        a.snapshot = in_subdir and ("../" .. rel) or rel
+                        written[#written + 1] = abs_target
+                    else
+                        had_failure = true
                     end
                 end
-                if ok_file then
-                    active_files[abs_target] = true
-                    a.snapshot_vault_rel = rel
-                    a.snapshot = in_subdir and ("../" .. rel) or rel
-                    written[#written + 1] = abs_target
-                else
-                    had_failure = true
+            else
+                local rect = snapshot.unionRect(a.snap_src.pboxes)
+                local pageno = a.snap_src.page
+                local sid = a.snap_id or snapshot.id(pageno, rect)
+                if sid then
+                    local rel = snapshot.relPath(leaf, pageno, sid, sub)
+                    local abs_target = dir .. "/" .. rel
+                    local ok_file = lfs.attributes(abs_target, "mode") == "file"
+                    if not ok_file then
+                        if not doc and not open_tried and book.file then
+                            open_tried = true
+                            opened_doc = open_fn(book.file)
+                            doc = opened_doc
+                        end
+                        if doc and not doc.is_locked then
+                            local pad = (a.area == true) and 0 or PADDING_PT
+                            local ok_r, res = pcall(render_fn, doc, pageno, rect, abs_target, pad)
+                            ok_file = (ok_r == true) and (res == true)
+                                and (lfs.attributes(abs_target, "mode") == "file")
+                        end
+                    end
+                    if ok_file then
+                        active_files[abs_target] = true
+                        a.snapshot_vault_rel = rel
+                        a.snapshot = in_subdir and ("../" .. rel) or rel
+                        written[#written + 1] = abs_target
+                    else
+                        had_failure = true
+                    end
                 end
             end
         end
