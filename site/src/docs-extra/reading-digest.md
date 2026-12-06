@@ -8,7 +8,7 @@
       <span class="doc-specimen-label">Obsidian · 00 - Reading Digest.md</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/reading-digest-timeline.webp" alt="00 - Reading Digest.md rendered inside Obsidian showing literary date headings and clean quote times" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/reading-digest-timeline.webp" alt="00 - Reading Digest.md rendered inside Obsidian showing literary date headings and clean quote times" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption><code>00 - Reading Digest.md</code> in Obsidian: literary day headings, horizontal book dividers, and clean quote times.</figcaption>

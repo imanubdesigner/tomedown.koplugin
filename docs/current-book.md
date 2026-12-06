@@ -125,7 +125,7 @@ When you select **Standard (GitHub / HTML)** or **CommonMark (no HTML)** for a b
 Under **Current book → Book info**, you can enrich your book note with extended metadata tracked by KOReader:
 
 - **Import book info**: Reads the volume's rating (1–5 stars), personal review text, reading dates (`date_started`, `date_finished`), reading status (`reading`, `complete`, `abandoned`), and KOReader collections into the note's YAML frontmatter.
-- **Tags: %1**: Assign custom tags to this specific book. Assigned tags appear under the title in `00 - Index.md`, in frontmatter, and inside the book note.
+- **Tags: %1**: Assign custom tags to this specific book. Assigned tags appear in `00 - Index.md` (under the title in the default *Tags under the title* layout, or in their own column with the *Tags column* layouts), in frontmatter, and inside the book note.
 - **Delete tags…**: Delete obsolete tags across your library and clean up the suggestion cache.
 
 To automate metadata imports across all your books, see [Settings → Book info → Update book info automatically](settings.md#book-info).

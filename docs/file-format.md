@@ -131,6 +131,7 @@ The sample above reflects an English interface. When running KOReader in Italian
 ### Frontmatter tag normalization & ledger
 
 Every keyword is normalized into a valid Markdown/Obsidian tag:
+- Compound keywords are split on Calibre/EPUB facet delimiters (`--`) and conjunctions (`and`, `&`), e.g. `"Detective and mystery stories"` becomes `Detective` and `Mystery-stories`.
 - Spaces become hyphens (`-`).
 - Punctuation characters (`;`, `'`, `=`, `[`, `]`, etc.) are stripped.
 - Letters, numbers, hyphens, underscores, forward slashes, and Unicode characters (accents, emoji) are preserved.
@@ -512,7 +513,7 @@ cover: "covers/Arthur Machen - The Three Impostors.jpg"
 
 ## The index (`00 - Index.md`)
 
-`00 - Index.md` acts as your personal library catalog in Obsidian:
+`00 - Index.md` acts as your personal library catalog in Obsidian (the `Cover` column only appears when *Book cover image* is enabled, which is off by default):
 
 ```markdown
 | Cover | Book | Author | Series | Status | Last read | Highlights |

@@ -63,7 +63,7 @@ Yes. Tap **Tomedown → All books → Select books…** to open an interactive c
 
 ### What is Export all books again?
 
-**Export all books again…** inside **Tomedown → All books** regenerates every book note from scratch using KOReader's stored reading history. It is the easiest way to restore notes if a file was deleted by mistake on your computer or if a vault sync went wrong.
+**Export all books again…** inside **Tomedown → All books** regenerates the generated block of every book note using KOReader's stored reading history; when **Keep my notes** is enabled, your personal notes zones are preserved. It is the easiest way to restore notes if a file was deleted by mistake on your computer or if a vault sync went wrong.
 
 ## Notes & sync
 

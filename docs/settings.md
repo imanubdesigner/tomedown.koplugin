@@ -9,7 +9,7 @@
 </figure>
 
 Everything here is stored in KOReader's settings and applies to every book across your library.
-Per-book choices, notes headings, tags, visibility, and format overrides live in the open book's menu: see [Current book](current-book.md), [Keep my notes](keep-my-notes.md), and [File format](file-format.md#imported-book-information).
+Per-book choices, notes headings, tags, visibility, and format overrides live in the open book's menu: see [Current book](current-book.md), [Keep my notes](keep-my-notes.md), and [File format](file-format.md#imported-book-information). For a compact table of every setting and default, see [Options reference](options-reference.md) and [Style compatibility](style-compatibility.md).
 
 ## Export
 
@@ -46,7 +46,7 @@ Covers are always exported in full colour, whatever the device: the extraction f
 | *Index layout: %1* | How the table carries tags and dates: **Tags under the title** (default: each book's tags sit under its title after a thin rule), **Tags column** (tags in their own column between Series and Status), or **Tags column, compact** (Status and Last read merged into one) |
 | *Index links: %1* | Format of internal links inside the index: **Obsidian wikilink** (`[[Link\|Title]]`, default) or **Standard Markdown** (`[Title](Link.md)`) |
 | *Index style: %1* | Visual style for status indicators, headings, and metrics in `00 - Index.md`: includes **Follow book style** (tracks *Book style* automatically, on by default) or an independent choice among **Minimal symbols** (`● / ◐`), **Emoji** (`🟢 / 🟡`), **Code badges** (`` `READING` ``), and **Editorial** (`Reading`) |
-| *Tags display: %1* | How tags appear in the index: **Show all** (default), **First 3 (+N)** (shows the first 3 tags with a compact badge for remaining tags), or **Collapsible (<details>)** (folds all tags behind an expandable dropdown) |
+| *Tags display: %1* | How tags appear in the index: **Show all** (default), **First 3 (+N)** (shows the first 3 tags with a compact badge for remaining tags), or **Collapsible (<details>)** (Obsidian Markdown style only; falls back to **First 3 (+N)** in Standard and CommonMark) |
 | *Reading now section* | On by default: repeats books currently being read in a *Reading now* section above the full table, latest opening first |
 | *Completed books* | Off by default: adds a trophy showcase section (`### Completed books`) highlighting finished volumes with stars and reading metrics |
 | *Library dashboard* | Off by default: adds a summary block at the top of the index with total books, completed books, books in progress, and total highlights (plus special highlight counts and a link to the Reading digest when active) |

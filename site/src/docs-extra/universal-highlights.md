@@ -157,7 +157,7 @@ In **Settings → Notes & highlights → Book page**, you can configure the head
 - **Tags in body**: appends `#tag1 #tag2` clickable hashtags directly below the header.
 - **Special highlights showcase**: generates a collapsible `> [!highlight]- ★ Special highlights (N)` section showcasing your starred quotes at the top.
 - **Section styles ▸**: opens the dedicated visual style submenu:
-  - **Harmonize book styles**: master toggle to apply a single unified visual style (**Book style**: *Minimal symbols*, *Emoji*, *Code badges*, or *Editorial*) across your book modules, `00 - Index.md`, and `00 - Reading Digest.md`.
+  - **Harmonize book styles**: master toggle to apply a single unified visual style (**Book style**: *Minimal symbols*, *Emoji*, *Code badges*, or *Editorial*) across your book note header modules. `00 - Index.md` and `00 - Reading Digest.md` have their own **Follow book style** switches (both on by default).
   - When **Harmonize book styles** is off, you can configure **Dashboard style**, **Synopsis style**, **Tags style**, and **Showcase style** individually.
 
 <figure class="doc-device-figure doc-device-figure-wide">
@@ -178,7 +178,7 @@ If your device supports a stylus (e.g. Kindle Scribe, Kobo Sage/Elipsa, Android 
       <span class="doc-specimen-label">KOReader InkAway · Obsidian vector SVG</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/handwritten-note-inkaway.webp" alt="InkAway handwritten margin sketch in KOReader exported as a crisp vector SVG card in Obsidian with block ID and Handwritten note metadata" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/handwritten-note-inkaway.webp" alt="InkAway handwritten margin sketch in KOReader exported as a crisp vector SVG card in Obsidian with block ID and Handwritten note metadata" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
@@ -194,7 +194,7 @@ For equations, diagrams, or any region that does not extract cleanly as text, To
       <span class="doc-specimen-label">Obsidian · PDF equation snapshots</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/snapshots-clean.png" alt="PDF math equations exported as crisp PNG snapshots inside an Obsidian note" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/snapshots-clean.png" alt="PDF math equations exported as crisp PNG snapshots inside an Obsidian note" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Math equations exported as high-DPI PNG snapshots inside Obsidian, paired with page metadata and personal notes.</figcaption>
@@ -245,7 +245,7 @@ In **Settings → Notes & highlights**:
       <span class="doc-specimen-label">Obsidian · Inline personal note</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/note-inline-context.webp" alt="Quote in Obsidian followed by an inline Note bullet with preserved nested sub-bullets and inline code" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/note-inline-context.webp" alt="Quote in Obsidian followed by an inline Note bullet with preserved nested sub-bullets and inline code" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Default <strong>Inline</strong> note format preserving nested bullets, bold text, and inline code right under the citation.</figcaption>
@@ -257,7 +257,7 @@ In **Settings → Notes & highlights**:
       <span class="doc-specimen-label">Obsidian · Personal note callout</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/note-callout.webp" alt="Quote in Obsidian followed by page and date metadata and a [!note] Personal note callout with nested bullets and inline code" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/note-callout.webp" alt="Quote in Obsidian followed by page and date metadata and a [!note] Personal note callout with nested bullets and inline code" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Multi-line personal note rendered with <strong>Callout ([!note])</strong> below the citation.</figcaption>
@@ -269,7 +269,7 @@ In **Settings → Notes & highlights**:
       <span class="doc-specimen-label">Obsidian · Footnotes format</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/footnote_obsidian.webp" alt="Obsidian note showing personal notes cleanly formatted as footnotes at the bottom of the file" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/footnote_obsidian.webp" alt="Obsidian note showing personal notes cleanly formatted as footnotes at the bottom of the file" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Personal notes grouped at the bottom of the document as clickable <code>[^1]</code> footnotes.</figcaption>
@@ -281,7 +281,7 @@ In **Settings → Notes & highlights**:
       <span class="doc-specimen-label">Obsidian · Sentence context</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/hightlights_context.webp" alt="Obsidian note showing sentence context extracted around the highlighted passage" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/hightlights_context.webp" alt="Obsidian note showing sentence context extracted around the highlighted passage" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Surrounding words captured automatically via <code>- **Context:** *…*</code>.</figcaption>
