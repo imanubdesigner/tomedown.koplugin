@@ -1084,4 +1084,45 @@ do
         "switching from classic to list_item_highlights preserves user comments on styled quotes")
 end
 
+-- ------------------------------------------------------------ PDF snapshots merge (Improvement #5)
+do
+    local prose_only = renderBook({
+        { text = "Normal prose sentence.", chapter = "Ch 1", page = "6", date = "06/12/2026", id = "hl-p1" },
+    }, { block_ids = true })
+    local prose_with_comment = prose_only:gsub("(%- %*%*p%. 6%*%*[^\n]+\n)", "%1\nNota prosa.\n", 1)
+
+    local merged_off_auto, info_oa = merge.apply(prose_with_comment, prose_only,
+        merge.fingerprints(merge.split(prose_only)), { mode = "preserve" })
+    T.check(info_oa.reason == "merged" and info_oa.backup == false
+            and T.contains(merged_off_auto, "Nota prosa."),
+        "prose highlight preserves user comment across off <-> auto")
+
+    local snap_1 = renderBook({
+        {
+            text = "E = mc2",
+            snapshot = "snapshots/Book-p6-deadbeef.png",
+            chapter = "Ch 1",
+            page = "6",
+            date = "06/12/2026",
+            id = "hl-eq1",
+        },
+    }, { block_ids = true })
+    local snap_with_comment = snap_1:gsub("(%- %*%*p%. 6%*%*[^\n]+\n)", "%1\nNota equazione.\n", 1)
+    local snap_renamed = renderBook({
+        {
+            text = "E = mc2",
+            snapshot = "assets/snaps/Book-p6-deadbeef.png",
+            chapter = "Ch 1",
+            page = "6",
+            date = "06/12/2026",
+            id = "hl-eq1",
+        },
+    }, { block_ids = true })
+    local merged_snap, info_snap = merge.apply(snap_with_comment, snap_renamed,
+        merge.fingerprints(merge.split(snap_1)), { mode = "preserve" })
+    T.check(info_snap.reason == "merged" and info_snap.backup == false
+            and T.contains(merged_snap, "Nota equazione."),
+        "snapshot highlight preserves user comment across snapshots folder rename and auto <-> all")
+end
+
 T.finish("test_merge")

@@ -1189,7 +1189,7 @@ T.check(files[2].text_func() == "Markdown style: Obsidian", "markdown style entr
 T.check(T.contains(files[3].text_func(), "clipboard/tomedown"), "default local folder")
 T.check(files[4].text == "File names & folders", "file names & folders submenu")
 local fn_folders = files[4].sub_item_table
-T.check(#fn_folders == 4, "file names & folders rows: " .. #fn_folders)
+T.check(#fn_folders == 5, "file names & folders rows: " .. #fn_folders)
 T.check(fn_folders[1].text_func() == "File name template: Author - Title", "filename template entry")
 T.check(fn_folders[2].text_func() == "Folder organization: Single folder", "folder organization entry")
 T.check(fn_folders[3].text_func() == "Covers folder: covers", "covers folder entry")
@@ -1198,6 +1198,7 @@ store.tomedown.covers = true
 T.check(fn_folders[3].enabled_func() == true, "covers folder enabled when covers on")
 store.tomedown.covers = nil
 T.check(fn_folders[4].text_func() == "Drawings folder: drawings", "drawings folder entry")
+T.check(fn_folders[5].text_func() == "Snapshots folder: snapshots", "snapshots folder entry")
 T.check(files[5].text == "Frontmatter fields", "frontmatter fields entry")
 T.check(files[6].text == "Export when I close a book", "auto-export entry")
 T.check(files[6].checked_func() == false, "auto-export off by default")
@@ -1289,10 +1290,10 @@ do
     T.check(index_group[7].checked_func() == true, "Reading now on by default")
 end
 
--- Notes & highlights: 14 static rows
+-- Notes & highlights: 15 static rows
 do
     local style_group = settings[3].sub_item_table
-    T.check(#style_group == 14, "notes & highlights rows: " .. #style_group)
+    T.check(#style_group == 15, "notes & highlights rows: " .. #style_group)
     T.check(type(style_group[1].text_func) == "function", "special marker row present")
     T.check(T.contains(style_group[1].text_func(), "Callout"),
         "special marker default Callout")
@@ -1309,8 +1310,9 @@ do
     T.check(style_group[10].checked_func() == false, "list-item highlights off by default")
     T.check(style_group[12].text == "Page bookmarks", "page bookmarks entry")
     T.check(style_group[12].checked_func() == false, "page bookmarks off by default")
-    T.check(style_group[14].text == "Book page", "book page submenu")
-    local book_page = style_group[14].sub_item_table
+    T.check(style_group[14].text_func() == "PDF area snapshots: Off", "pdf area snapshots entry")
+    T.check(style_group[15].text == "Book page", "book page submenu")
+    local book_page = style_group[15].sub_item_table
     T.check(book_page[2].text == "Book cover image" and book_page[2].checked_func() == false,
         "book cover image sits in Book page and starts off")
 end
@@ -1512,7 +1514,7 @@ T.check(notes[3] == nil,
 
 -- Notes & highlights: note formatting and highlights
 local highlights = settings[3].sub_item_table
-T.check(#highlights == 14, "notes & highlights rows: " .. #highlights)
+T.check(#highlights == 15, "notes & highlights rows: " .. #highlights)
 T.check(highlights[7].text == "Every highlight is special",
     "callout entry")
 T.check(highlights[7].checked_func() == false, "callout off by default")
@@ -2589,11 +2591,11 @@ NetworkMgr.connected = true
 uploadSetup()
 plugin:runExport({ FILE }, {})
 T.check(store.tomedown.exports[FILE].hash ~= nil, "hash stored by the export")
-settings[3].sub_item_table[14].sub_item_table[2].callback()
+settings[3].sub_item_table[15].sub_item_table[2].callback()
 T.check(store.tomedown.covers == true, "covers toggled on")
 T.check(store.tomedown.exports[FILE].hash == nil,
     "the covers toggle invalidates the stored hash")
-settings[3].sub_item_table[14].sub_item_table[2].callback()
+settings[3].sub_item_table[15].sub_item_table[2].callback()
 T.check(store.tomedown.covers == false, "covers toggled off again")
 plugin:runExport({ FILE }, {})
 T.check(store.tomedown.exports[FILE].hash ~= nil, "hash back after the export")
@@ -5272,7 +5274,7 @@ do
         "28: Reset to global style settings disabled when no overrides exist")
 
     local bnh = bstyle[3].sub_item_table_func()
-    T.check(#bnh == 13
+    T.check(#bnh == 14
             and bnh[1].key == "special_marker"
             and bnh[2].key == "highlight_details"
             and bnh[3].key == "highlight_context"
@@ -5284,7 +5286,8 @@ do
             and bnh[9].key == "chapter_headings"
             and bnh[10].key == "include_bookmarks"
             and bnh[11].key == "highlight_color"
-            and bnh[13].key == "include_handwritten",
+            and bnh[13].key == "include_handwritten"
+            and bnh[14].key == "snapshot_mode",
         "28: Current book -> Notes & highlights mirrors all Global visual options")
 
     -- Pin FILE to chapter_headings = "none", highlight_details = "none", include_bookmarks = true,
@@ -5697,8 +5700,8 @@ do
                 and sp_sub[3].enabled_func() == false
                 and sp_sub[4].enabled_func() == false,
             "31: Callout, Alert, ==text== and ==**text**== are disabled in Standard Markdown mode")
-        local card_group = g_style[14].sub_item_table
-        T.check(g_style[14].text == "Book page"
+        local card_group = g_style[15].sub_item_table
+        T.check(g_style[15].text == "Book page"
                 and #card_group == 9
                 and card_group[9].text == "Section styles",
             "31: Book page has 9 fixed rows with Section styles submenu at the bottom")
@@ -6184,7 +6187,7 @@ do
     shared.setBookSynopsis(true)
     shared.setSynopsisMode("collapsed")
     local g_style = plugin:genSettingsMenu()[3].sub_item_table_func()
-    local g_card = g_style[14].sub_item_table
+    local g_card = g_style[15].sub_item_table
     local g_syn_disp = g_card[6]
     T.check(T.contains(g_syn_disp.text_func(), "Expanded")
             and g_syn_disp.sub_item_table[1].enabled_func() == false

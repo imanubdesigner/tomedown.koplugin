@@ -18,6 +18,7 @@ local SETTINGS_KEY = "tomedown"
 local DEFAULT_LOCAL_SUBDIR = "clipboard/tomedown"
 local DEFAULT_COVERS_FOLDER = "covers"
 local DEFAULT_DRAWINGS_FOLDER = "drawings"
+local DEFAULT_SNAPSHOTS_FOLDER = "snapshots"
 local INDEX_FILENAME = "00 - Index.md"
 local DIGEST_FILENAME = "00 - Reading Digest.md"
 local FILENAME_TEMPLATE = "%A - %T"
@@ -672,6 +673,24 @@ local function setDrawingsFolder(folder)
     end
 end
 
+local function sanitizeSnapshotsFolder(name)
+    return sanitizeFolderPath(name, DEFAULT_SNAPSHOTS_FOLDER)
+end
+
+local function getSnapshotsFolder()
+    local folder = getSetting("snapshots_folder", DEFAULT_SNAPSHOTS_FOLDER)
+    return sanitizeSnapshotsFolder(folder)
+end
+
+local function setSnapshotsFolder(folder)
+    local clean = sanitizeSnapshotsFolder(folder)
+    if clean == DEFAULT_SNAPSHOTS_FOLDER then
+        setSetting("snapshots_folder", nil)
+    else
+        setSetting("snapshots_folder", clean)
+    end
+end
+
 local function readIfExists(path)
     local f = io.open(path, "rb")
     if not f then
@@ -1240,6 +1259,23 @@ local function getIncludeHandwritten(file)
         end
     end
     return getSetting("include_handwritten", true) ~= false
+end
+
+local function getSnapshotMode(file)
+    local override = file and getBookStyleOverride(file, "snapshot_mode")
+    local mode = override or getSetting("snapshot_mode", "off")
+    if mode == "auto" or mode == "all" then
+        return mode
+    end
+    return "off"
+end
+
+local function setSnapshotMode(mode)
+    if mode == "auto" or mode == "all" then
+        setSetting("snapshot_mode", mode)
+    else
+        setSetting("snapshot_mode", nil)
+    end
 end
 
 local function getHighlightDetails(file)
@@ -1962,6 +1998,7 @@ return {
     DEFAULT_LOCAL_SUBDIR = DEFAULT_LOCAL_SUBDIR,
     DEFAULT_COVERS_FOLDER = DEFAULT_COVERS_FOLDER,
     DEFAULT_DRAWINGS_FOLDER = DEFAULT_DRAWINGS_FOLDER,
+    DEFAULT_SNAPSHOTS_FOLDER = DEFAULT_SNAPSHOTS_FOLDER,
     sanitizeCoversFolder = sanitizeCoversFolder,
     folderRoot = folderRoot,
     migrateAssetFolder = migrateAssetFolder,
@@ -1971,6 +2008,9 @@ return {
     sanitizeDrawingsFolder = sanitizeDrawingsFolder,
     getDrawingsFolder = getDrawingsFolder,
     setDrawingsFolder = setDrawingsFolder,
+    sanitizeSnapshotsFolder = sanitizeSnapshotsFolder,
+    getSnapshotsFolder = getSnapshotsFolder,
+    setSnapshotsFolder = setSnapshotsFolder,
     FRONTMATTER_HIDEABLE_KEYS = FRONTMATTER_HIDEABLE_KEYS,
     DEFAULT_FRONTMATTER_ORDER = DEFAULT_FRONTMATTER_ORDER,
     getFrontmatterHidden = getFrontmatterHidden,
@@ -1992,6 +2032,8 @@ return {
     getBookCovers = getBookCovers,
     getIncludeBookmarks = getIncludeBookmarks,
     getIncludeHandwritten = getIncludeHandwritten,
+    getSnapshotMode = getSnapshotMode,
+    setSnapshotMode = setSnapshotMode,
     getBookHeading = getBookHeading,
     setBookHeading = setBookHeading,
     getOverviewStyle = getOverviewStyle,

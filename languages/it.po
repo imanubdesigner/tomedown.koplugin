@@ -1424,3 +1424,27 @@ msgstr "Sessione di abbinamento QR scaduta."
 
 msgid "Cloud storage configured: %1"
 msgstr "Archiviazione cloud configurata: %1"
+
+msgid "Highlighted area"
+msgstr "Area evidenziata"
+
+msgid "Snapshots folder name"
+msgstr "Nome cartella snapshot"
+
+msgid "e.g. snapshots, assets/snapshots"
+msgstr "es. snapshots, assets/snapshots"
+
+msgid "Snapshots folder: %1"
+msgstr "Cartella snapshot: %1"
+
+msgid "PDF area snapshots: %1"
+msgstr "Snapshot aree PDF: %1"
+
+msgid "Off"
+msgstr "Disattivato"
+
+msgid "Auto (areas & equations)"
+msgstr "Automatico (aree ed equazioni)"
+
+msgid "All highlights"
+msgstr "Tutte le evidenziazioni"

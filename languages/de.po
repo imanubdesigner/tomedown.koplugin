@@ -1425,3 +1425,27 @@ msgstr "Zeitüberschreitung beim Cloud-QR-Pairing."
 
 msgid "Cloud storage configured: %1"
 msgstr "Cloud-Speicher eingerichtet: %1"
+
+msgid "Highlighted area"
+msgstr "Markierter Bereich"
+
+msgid "Snapshots folder name"
+msgstr "Name des Snapshot-Ordners"
+
+msgid "e.g. snapshots, assets/snapshots"
+msgstr "z. B. snapshots, assets/snapshots"
+
+msgid "Snapshots folder: %1"
+msgstr "Snapshot-Ordner: %1"
+
+msgid "PDF area snapshots: %1"
+msgstr "PDF-Bereichs-Snapshots: %1"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Auto (areas & equations)"
+msgstr "Automatisch (Bereiche und Gleichungen)"
+
+msgid "All highlights"
+msgstr "Alle Markierungen"

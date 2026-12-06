@@ -1075,6 +1075,50 @@ function M:editDrawingsFolder(touchmenu)
     return dialog
 end
 
+function M:editSnapshotsFolder(touchmenu)
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Snapshots folder name"),
+        input = shared.getSnapshotsFolder(),
+        hint = _("e.g. snapshots, assets/snapshots"),
+        buttons = {
+            {
+                {
+                    text = _("Cancel"),
+                    id = "close",
+                    callback = function()
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+            {
+                {
+                    text = _("Save"),
+                    callback = function()
+                        local value = dialog:getInputText() or ""
+                        local old = shared.getSnapshotsFolder()
+                        shared.setSnapshotsFolder(value)
+                        local new_folder = shared.getSnapshotsFolder()
+                        if new_folder ~= old then
+                            local Snapshot = require("tomedown_snapshot")
+                            Snapshot.migrateFolder(self:getLocalDir(), old, new_folder)
+                            shared.remapPendingFolder(self:getLocalDir(), old, new_folder)
+                            self:invalidateExportHashes()
+                            setSetting("digest_dirty", true)
+                        end
+                        UIManager:close(dialog)
+                        if touchmenu and touchmenu.updateItems then
+                            touchmenu:updateItems()
+                        end
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+    return dialog
+end
+
 function M:editFrontmatterOrder(touchmenu, file)
     local current_order = getFrontmatterOrder(file) or DEFAULT_FRONTMATTER_ORDER
     local dialog
@@ -1950,6 +1994,14 @@ function M:genSettingsMenu()
             end,
             callback = function(touchmenu)
                 self:editDrawingsFolder(touchmenu)
+            end,
+        },
+        {
+            text_func = function()
+                return T(_("Snapshots folder: %1"), shared.getSnapshotsFolder())
+            end,
+            callback = function(touchmenu)
+                self:editSnapshotsFolder(touchmenu)
             end,
         },
     }
@@ -3201,6 +3253,64 @@ function M:genSettingsMenu()
                 setSetting("include_handwritten", not cur and true or false)
                 self:invalidateExportHashes()
             end,
+        },
+        {
+            text_func = function()
+                local labels = {
+                    off = _("Off"),
+                    auto = _("Auto (areas & equations)"),
+                    all = _("All highlights"),
+                }
+                local current = shared.getSnapshotMode()
+                return T(_("PDF area snapshots: %1"), labels[current] or labels.off)
+            end,
+            sub_item_table = {
+                {
+                    text = _("Off"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return shared.getSnapshotMode() == "off"
+                    end,
+                    callback = function()
+                        if shared.getSnapshotMode() ~= "off" then
+                            shared.setSnapshotMode("off")
+                            setSetting("digest_dirty", true)
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+                {
+                    text = _("Auto (areas & equations)"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return shared.getSnapshotMode() == "auto"
+                    end,
+                    callback = function()
+                        if shared.getSnapshotMode() ~= "auto" then
+                            shared.setSnapshotMode("auto")
+                            setSetting("digest_dirty", true)
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+                {
+                    text = _("All highlights"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return shared.getSnapshotMode() == "all"
+                    end,
+                    callback = function()
+                        if shared.getSnapshotMode() ~= "all" then
+                            shared.setSnapshotMode("all")
+                            setSetting("digest_dirty", true)
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+            },
         },
         (function()
             local sec_style_table
@@ -5481,7 +5591,7 @@ function M:genBookStyleMenu(file, target_table)
     local nh_keys = {
         "special_marker", "highlight_details", "highlight_context",
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
-        "chapter_headings", "include_bookmarks", "include_handwritten",
+        "chapter_headings", "include_bookmarks", "include_handwritten", "snapshot_mode",
     }
     local book_nh_rows = {}
     local function buildBookNotesHighlightsMenu(target)
@@ -5865,6 +5975,26 @@ function M:genBookStyleMenu(file, target_table)
             {
                 { val = true,  text = _("Enabled") },
                 { val = false, text = _("Disabled") },
+            },
+            false,
+            function()
+                setSetting("digest_dirty", true)
+            end
+        )
+
+        nh_rows[#nh_rows + 1] = choiceRow(
+            _("PDF area snapshots: %1"),
+            "snapshot_mode",
+            shared.getSnapshotMode,
+            {
+                off  = _("Off"),
+                auto = _("Auto (areas & equations)"),
+                all  = _("All highlights"),
+            },
+            {
+                { val = "off",  text = _("Off") },
+                { val = "auto", text = _("Auto (areas & equations)") },
+                { val = "all",  text = _("All highlights") },
             },
             false,
             function()

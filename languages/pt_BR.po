@@ -1425,3 +1425,27 @@ msgstr "Tempo esgotado no pareamento QR na nuvem."
 
 msgid "Cloud storage configured: %1"
 msgstr "Armazenamento em nuvem configurado: %1"
+
+msgid "Highlighted area"
+msgstr "Área destacada"
+
+msgid "Snapshots folder name"
+msgstr "Nome da pasta de capturas"
+
+msgid "e.g. snapshots, assets/snapshots"
+msgstr "ex. snapshots, assets/snapshots"
+
+msgid "Snapshots folder: %1"
+msgstr "Pasta de capturas: %1"
+
+msgid "PDF area snapshots: %1"
+msgstr "Capturas de áreas PDF: %1"
+
+msgid "Off"
+msgstr "Desativado"
+
+msgid "Auto (areas & equations)"
+msgstr "Automático (áreas e equações)"
+
+msgid "All highlights"
+msgstr "Todos os destaques"

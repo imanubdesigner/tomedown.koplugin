@@ -1425,3 +1425,27 @@ msgstr "La session d'appairage QR a expiré."
 
 msgid "Cloud storage configured: %1"
 msgstr "Stockage cloud configuré : %1"
+
+msgid "Highlighted area"
+msgstr "Zone surlignée"
+
+msgid "Snapshots folder name"
+msgstr "Nom du dossier des captures"
+
+msgid "e.g. snapshots, assets/snapshots"
+msgstr "ex. snapshots, assets/snapshots"
+
+msgid "Snapshots folder: %1"
+msgstr "Dossier des captures : %1"
+
+msgid "PDF area snapshots: %1"
+msgstr "Captures de zones PDF : %1"
+
+msgid "Off"
+msgstr "Désactivé"
+
+msgid "Auto (areas & equations)"
+msgstr "Automatique (zones et équations)"
+
+msgid "All highlights"
+msgstr "Tous les surlignages"

@@ -550,6 +550,7 @@ local function canonicalQuoteKey(quote_lines)
     end
     local is_list_item = isListItemQuote(quote_lines)
     local raw_content = {}
+    local img_alt
     for idx, raw in ipairs(quote_lines) do
         if not is_list_item and idx == #quote_lines and isEditorialAttrLine(raw) then
             -- editorial attribution line at end of quote
@@ -559,10 +560,15 @@ local function canonicalQuoteKey(quote_lines)
             end
             local s = raw:gsub("^>%s?", "")
             if s ~= "[!highlight]" and s ~= "[!IMPORTANT]" then
-                if is_list_item and #raw_content == 0 then
+                if is_list_item and #raw_content == 0 and not img_alt then
                     s = s:gsub("^%- ", "")
                 end
-                raw_content[#raw_content + 1] = s
+                local s_no_id = s:gsub("%s+%^hl%-[%w%-]+$", "")
+                if s_no_id:match("^!%[.-%]%(.-%)$") then
+                    img_alt = img_alt or s_no_id:match("^!%[(.-)%]%(.-%)$")
+                else
+                    raw_content[#raw_content + 1] = s
+                end
             end
         end
     end
@@ -581,7 +587,10 @@ local function canonicalQuoteKey(quote_lines)
         norm[#norm + 1] = s:gsub("^%s+", ""):gsub("%s+$", "")
     end
     local key = table.concat(norm, "\n"):gsub("^%s+", ""):gsub("%s+$", "")
-    return key ~= "" and key or nil
+    if key ~= "" then
+        return key
+    end
+    return (img_alt and img_alt ~= "") and img_alt or nil
 end
 
 local function isStructuralLine(line)

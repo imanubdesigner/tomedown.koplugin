@@ -634,6 +634,14 @@ opts = { no_chapter_label = _("No chapter"),
 -- annotations also carry, for block_ids: id_seed (creation time),
 -- id_pos, id_text (fallback seed)
 ]]
+local function formatSnapshotImg(path, page)
+    local alt = _("Highlighted area")
+    if page and tostring(page) ~= "" then
+        alt = alt .. " · p. " .. tostring(page)
+    end
+    return "![" .. alt .. "](" .. render.encodeLinkTarget(path) .. ")"
+end
+
 function render.buildBookMd(book, opts)
     opts = opts or {}
     -- false only behind preserve off: the export overwrites the file
@@ -1371,35 +1379,40 @@ function render.buildBookMd(book, opts)
             elseif as_alert then
                 add("> [!IMPORTANT]")
             end
-            local text = tostring(a.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
-            local quote_lines = {}
-            for line in (text .. "\n"):gmatch("(.-)\n") do
-                quote_lines[#quote_lines + 1] = line
-            end
-            if is_special then
-                if marker == "bold" then
-                    wrapStyled(quote_lines, "**", "**", "**", nil)
-                elseif marker == "highlight" then
-                    wrapStyled(quote_lines, "==", "==", "==", nil)
-                elseif marker == "highlight_bold" then
-                    wrapStyled(quote_lines, "==**", "**==", "**", nil)
-                elseif marker == "star_bold" then
-                    wrapStyled(quote_lines, "**", "**", "**", "⭐ ")
+            local has_snap = a.snapshot and tostring(a.snapshot) ~= ""
+            if has_snap then
+                add((as_list_item and "> - " or "> ") .. formatSnapshotImg(a.snapshot, a.page))
+            else
+                local text = tostring(a.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+                local quote_lines = {}
+                for line in (text .. "\n"):gmatch("(.-)\n") do
+                    quote_lines[#quote_lines + 1] = line
                 end
-            end
-            if as_list_item then
-                for lidx, line in ipairs(quote_lines) do
-                    if lidx == 1 then
-                        add("> - " .. line)
-                    elseif line:match("^%s*$") then
-                        add(">")
-                    else
-                        add(">   " .. line)
+                if is_special then
+                    if marker == "bold" then
+                        wrapStyled(quote_lines, "**", "**", "**", nil)
+                    elseif marker == "highlight" then
+                        wrapStyled(quote_lines, "==", "==", "==", nil)
+                    elseif marker == "highlight_bold" then
+                        wrapStyled(quote_lines, "==**", "**==", "**", nil)
+                    elseif marker == "star_bold" then
+                        wrapStyled(quote_lines, "**", "**", "**", "⭐ ")
                     end
                 end
-            else
-                for __, line in ipairs(quote_lines) do
-                    add("> " .. line)
+                if as_list_item then
+                    for lidx, line in ipairs(quote_lines) do
+                        if lidx == 1 then
+                            add("> - " .. line)
+                        elseif line:match("^%s*$") then
+                            add(">")
+                        else
+                            add(">   " .. line)
+                        end
+                    end
+                else
+                    for __, line in ipairs(quote_lines) do
+                        add("> " .. line)
+                    end
                 end
             end
         end
@@ -2563,6 +2576,8 @@ function render.buildDigestMd(books, opts)
                 color = a.color,
                 highlight_color = b.highlight_color,
                 drawing = a.drawing_vault_rel or a.drawing,
+                snapshot = a.snapshot_vault_rel or a.snapshot,
+                area = a.area,
                 sort_time = raw_dt,
                 sort_page = tonumber(a.sort_page) or 0,
                 day_key = day_iso or "0000-00-00",
@@ -2781,24 +2796,29 @@ function render.buildDigestMd(books, opts)
             elseif as_alert then
                 add("> [!IMPORTANT]")
             end
-            local text = tostring(item.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
-            local quote_lines = {}
-            for line in (text .. "\n"):gmatch("(.-)\n") do
-                quote_lines[#quote_lines + 1] = line
-            end
-            if is_special then
-                if marker == "bold" then
-                    wrapStyled(quote_lines, "**", "**", "**", nil)
-                elseif marker == "highlight" then
-                    wrapStyled(quote_lines, "==", "==", "==", nil)
-                elseif marker == "highlight_bold" then
-                    wrapStyled(quote_lines, "==**", "**==", "**", nil)
-                elseif marker == "star_bold" then
-                    wrapStyled(quote_lines, "**", "**", "**", "⭐ ")
+            local has_snap = item.snapshot and tostring(item.snapshot) ~= ""
+            if has_snap then
+                add("> " .. formatSnapshotImg(item.snapshot, item.page))
+            else
+                local text = tostring(item.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+                local quote_lines = {}
+                for line in (text .. "\n"):gmatch("(.-)\n") do
+                    quote_lines[#quote_lines + 1] = line
                 end
-            end
-            for __, line in ipairs(quote_lines) do
-                add("> " .. line)
+                if is_special then
+                    if marker == "bold" then
+                        wrapStyled(quote_lines, "**", "**", "**", nil)
+                    elseif marker == "highlight" then
+                        wrapStyled(quote_lines, "==", "==", "==", nil)
+                    elseif marker == "highlight_bold" then
+                        wrapStyled(quote_lines, "==**", "**==", "**", nil)
+                    elseif marker == "star_bold" then
+                        wrapStyled(quote_lines, "**", "**", "**", "⭐ ")
+                    end
+                end
+                for __, line in ipairs(quote_lines) do
+                    add("> " .. line)
+                end
             end
         end
         add("")

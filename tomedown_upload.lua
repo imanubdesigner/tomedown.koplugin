@@ -9,6 +9,7 @@ on the plugin class.
 
 local Cover = require("tomedown_cover")
 local Handwritten = require("tomedown_handwritten")
+local Snapshot = require("tomedown_snapshot")
 local Device = require("device")
 local Font = require("ui/font")
 local InfoMessage = require("ui/widget/infomessage")
@@ -36,6 +37,7 @@ local getBookPreserve = shared.getBookPreserve
 local getIndexPreserve = shared.getIndexPreserve
 local getCoversFolder = shared.getCoversFolder
 local getDrawingsFolder = shared.getDrawingsFolder
+local getSnapshotsFolder = shared.getSnapshotsFolder
 local readIfExists = shared.readIfExists
 local ownCopy = shared.ownCopy
 local isZoned = shared.isZoned
@@ -135,16 +137,21 @@ function M:finishDeferredFlush()
     end
 end
 
-function M:cleanupUploadedAssets(ok_paths, dir, include_covers)
-    if type(ok_paths) ~= "table" or #ok_paths == 0 then
-        return
-    end
+function M:queuedUploadPaths()
     local queued_paths = {}
     for __, job in ipairs(upload_state.queue) do
         for ___, p in ipairs(job.paths or {}) do
             queued_paths[p] = true
         end
     end
+    return queued_paths
+end
+
+function M:cleanupUploadedAssets(ok_paths, dir, include_covers)
+    if type(ok_paths) ~= "table" or #ok_paths == 0 then
+        return
+    end
+    local queued_paths = self:queuedUploadPaths()
     local deletable = {}
     for __, p in ipairs(ok_paths) do
         if not queued_paths[p] then
@@ -167,6 +174,11 @@ function M:cleanupUploadedAssets(ok_paths, dir, include_covers)
         if df ~= "drawings" then
             Handwritten.deleteUploaded(deletable, dir, "drawings")
         end
+    end
+    local sf = getSnapshotsFolder()
+    Snapshot.deleteUploaded(deletable, dir, sf)
+    if sf ~= "snapshots" then
+        Snapshot.deleteUploaded(deletable, dir, "snapshots")
     end
 end
 
@@ -1204,8 +1216,10 @@ function M:reuploadAll(touchmenu)
     listDir(dir, isNoteFile)
     local covers_folder = getCoversFolder()
     local drawings_folder = getDrawingsFolder()
+    local snapshots_folder = getSnapshotsFolder()
     local covers_root = shared.folderRoot(covers_folder):lower()
     local drawings_root = shared.folderRoot(drawings_folder):lower()
+    local snapshots_root = shared.folderRoot(snapshots_folder):lower()
     local ok_sub, iter_sub, obj_sub = pcall(lfs.dir, dir)
     if ok_sub and iter_sub then
         for entry in iter_sub, obj_sub do
@@ -1213,6 +1227,7 @@ function M:reuploadAll(touchmenu)
             if entry ~= "." and entry ~= ".."
                     and low ~= "covers" and low ~= covers_root
                     and low ~= "drawings" and low ~= drawings_root
+                    and low ~= "snapshots" and low ~= snapshots_root
                     and lfs.attributes(dir .. "/" .. entry, "mode") == "directory" then
                 listDir(dir .. "/" .. entry, isNoteFile)
             end
@@ -1231,6 +1246,13 @@ function M:reuploadAll(touchmenu)
     listDir(dir .. "/" .. drawings_folder, isDrawingFile)
     if drawings_folder ~= "drawings" then
         listDir(dir .. "/drawings", isDrawingFile)
+    end
+    local function isSnapshotFile(entry)
+        return entry:lower():sub(-4) == ".png"
+    end
+    listDir(dir .. "/" .. snapshots_folder, isSnapshotFile)
+    if snapshots_folder ~= "snapshots" then
+        listDir(dir .. "/snapshots", isSnapshotFile)
     end
     if #paths == 0 then
         UIManager:show(Notification:new{

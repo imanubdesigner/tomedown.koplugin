@@ -1425,3 +1425,27 @@ msgstr "Tiempo agotado para el emparejamiento QR en la nube."
 
 msgid "Cloud storage configured: %1"
 msgstr "Almacenamiento en la nube configurado: %1"
+
+msgid "Highlighted area"
+msgstr "Área resaltada"
+
+msgid "Snapshots folder name"
+msgstr "Nombre de la carpeta de capturas"
+
+msgid "e.g. snapshots, assets/snapshots"
+msgstr "ej. snapshots, assets/snapshots"
+
+msgid "Snapshots folder: %1"
+msgstr "Carpeta de capturas: %1"
+
+msgid "PDF area snapshots: %1"
+msgstr "Capturas de áreas PDF: %1"
+
+msgid "Off"
+msgstr "Desactivado"
+
+msgid "Auto (areas & equations)"
+msgstr "Automático (áreas y ecuaciones)"
+
+msgid "All highlights"
+msgstr "Todos los resaltados"

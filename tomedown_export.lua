@@ -27,6 +27,7 @@ local render = require("tomedown_render")
 local merge = require("tomedown_merge")
 local Cover = require("tomedown_cover")
 local Handwritten = require("tomedown_handwritten")
+local Snapshot = require("tomedown_snapshot")
 local shared = require("tomedown_shared")
 local metadata = require("tomedown_metadata")
 
@@ -333,7 +334,7 @@ end
 
 -- keeps only the highlights (drawer), drops page bookmarks
 -- and deleted entries, then sorts them by page
-function M:cleanAnnotations(raw)
+function M:cleanAnnotations(raw, snap_mode)
     local out = {}
     if type(raw) ~= "table" then
         return out
@@ -359,7 +360,10 @@ function M:cleanAnnotations(raw)
                     and item.page:sub(1, 1) == "/" then
                     pos = item.page
                 end
-                out[#out + 1] = {
+                local pageno = tonumber(item.pageno) or (type(item.page) == "number" and item.page) or nil
+                local pboxes = type(item.pboxes) == "table" and #item.pboxes > 0 and item.pboxes or nil
+                local snap_src = (pageno and pboxes) and { page = pageno, pboxes = pboxes } or nil
+                local entry = {
                     text = text,
                     note = trim(item.note),
                     chapter = trim(item.chapter),
@@ -371,6 +375,7 @@ function M:cleanAnnotations(raw)
                     sort_page = tonumber(item.pageno) or 0,
                     sort_time = tostring(datetime or ""),
                     area = area or nil,
+                    snap_src = snap_src,
                     special = item.tomedown_special or nil,
                     context = trim(item.tomedown_context or item.context),
                     context_prev = trim(item.tomedown_context_prev or item.context_prev),
@@ -383,6 +388,10 @@ function M:cleanAnnotations(raw)
                         tostring(item.pageno or ""), math.floor(xy[1]), math.floor(xy[2]))),
                     id_text = area and "area" or text,
                 }
+                if snap_mode and snap_mode ~= "off" and Snapshot.wanted(entry, snap_mode) then
+                    entry.snap_id = Snapshot.id(snap_src.page, Snapshot.unionRect(snap_src.pboxes))
+                end
+                out[#out + 1] = entry
             end
         end
     end
@@ -610,6 +619,9 @@ local function hashBook(title, author, annotations, meta, bookmarks)
                 entry = entry .. ":" .. tostring(a.drawing_digest)
             end
         end
+        if a.snap_id then
+            entry = entry .. "\31snap:" .. tostring(a.snap_id)
+        end
         parts[#parts + 1] = entry
     end
     for __, b in ipairs(bookmarks or {}) do
@@ -713,9 +725,11 @@ function M:bookSubdir(props, status)
     -- a nested folder ("assets/covers") occupies its first segment
     local covers_root = shared.folderRoot(getCoversFolder()):lower()
     local drawings_root = shared.folderRoot(getDrawingsFolder()):lower()
+    local snapshots_root = shared.folderRoot(shared.getSnapshotsFolder()):lower()
     local low = safe:lower()
     if safe == "" or low == "covers" or low == covers_root
-            or low == "drawings" or low == drawings_root then
+            or low == "drawings" or low == drawings_root
+            or low == "snapshots" or low == snapshots_root then
         return nil
     end
     return safe
@@ -814,7 +828,7 @@ function M:buildBook(file, live_annotations)
                     pcall(open.doc_settings.saveSetting, open.doc_settings, "annotations", raw)
                 end
             end
-            local annotations = self:cleanAnnotations(raw)
+            local annotations = self:cleanAnnotations(raw, shared.getSnapshotMode(file))
             local include_hw = getIncludeHandwritten(file)
             local hw = include_hw
                 and self:cleanHandwritten(file, ds, raw, open and open.document, open and open.toc)
@@ -1104,6 +1118,8 @@ function M:buildDigestBooks()
     local seen_drawings = {}
     local dir = self:getLocalDir()
     local drawings_folder = getDrawingsFolder()
+    local snapshots_folder = shared.getSnapshotsFolder()
+    local queued_paths = self.queuedUploadPaths and self:queuedUploadPaths() or nil
     for __, file in ipairs(self:listBookFiles()) do
         if getBookExclusion(file) == nil then
             local open = self:openReader(file)
@@ -1117,6 +1133,21 @@ function M:buildDigestBooks()
                 if getIncludeHandwritten(file) then
                     local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, { prune = true })
                     for __, p in ipairs(hw or {}) do
+                        if not seen_drawings[p] then
+                            seen_drawings[p] = true
+                            drawings[#drawings + 1] = p
+                        end
+                    end
+                end
+                local snap_mode = shared.getSnapshotMode(file)
+                if snap_mode ~= "off" then
+                    local snaps = Snapshot.ensure(book, dir, snapshots_folder, {
+                        mode = snap_mode,
+                        document = open and open.document or nil,
+                        prune = true,
+                        queued_paths = queued_paths,
+                    })
+                    for __, p in ipairs(snaps or {}) do
                         if not seen_drawings[p] then
                             seen_drawings[p] = true
                             drawings[#drawings + 1] = p
@@ -1251,6 +1282,13 @@ function M:runExport(files, opts)
             shared.remapPendingFolder(dir, "drawings", current_drawings)
         end
     end
+    local current_snapshots = shared.getSnapshotsFolder()
+    if current_snapshots ~= "snapshots" and lfs.attributes(dir .. "/snapshots", "mode") == "directory" then
+        if Snapshot.migrateFolder(dir, "snapshots", current_snapshots) then
+            shared.remapPendingFolder(dir, "snapshots", current_snapshots)
+        end
+    end
+    local queued_paths = self.queuedUploadPaths and self:queuedUploadPaths() or nil
     local with_index = getSetting("with_index", true)
 
     local info
@@ -1400,6 +1438,17 @@ function M:runExport(files, opts)
                     end
                     local hw_written = (write_md and getIncludeHandwritten(file))
                         and Handwritten.ensureDrawings(book, dir, current_drawings, { prune = true }) or {}
+                    local snap_mode = shared.getSnapshotMode(file)
+                    local snap_written, snap_failed = {}, false
+                    if write_md and snap_mode ~= "off" then
+                        local open = self:openReader(file)
+                        snap_written, snap_failed = Snapshot.ensure(book, dir, current_snapshots, {
+                            mode = snap_mode,
+                            document = open and open.document or nil,
+                            prune = true,
+                            queued_paths = queued_paths,
+                        })
+                    end
                     local is_std_book = (getMarkdownStyle(file) ~= "obsidian")
                     local raw_marker = shared.getSpecialMarker(file)
                     local render_opts = {
@@ -1629,8 +1678,11 @@ function M:runExport(files, opts)
                         for __, hw_path in ipairs(hw_written) do
                             written[#written + 1] = hw_path
                         end
+                        for __, snap_path in ipairs(snap_written) do
+                            written[#written + 1] = snap_path
+                        end
                         export_records[file] = {
-                            hash = book.hash,
+                            hash = snap_failed and nil or book.hash,
                             base = book.base,
                             date = os.date("%Y-%m-%d"),
                             cover_cm = (cover_rel and getMarkdownStyle(file) == "commonmark") or nil,
