@@ -94,6 +94,8 @@ class Site:
             "fonts": self.fonts,
             "title": html.escape(title),
             "description": html.escape(description, quote=True),
+            "robots": '<meta name="robots" content="noindex" />' if url in ("/404/", "/404.html") else "",
+            "og_image": SITE_URL + "/assets/img/home-01-hero-overview.webp",
             "content": content,
             "canonical": SITE_URL + url,
             "version": self.version,

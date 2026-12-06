@@ -1,4 +1,4 @@
-<!-- title: Tomedown 3.0 — Your KOReader highlights, one Markdown file per book | description: Local-first KOReader plugin that turns every book into a standalone Markdown folio with native YAML frontmatter, stylus SVG sketches, library catalog, and daily reading digest—for Obsidian or any plain-text editor. -->
+<!-- title: Tomedown: export your KOReader highlights and notes to Markdown | description: Local-first KOReader plugin that exports highlights, notes, stylus SVG sketches, and PDF snapshots to Markdown for Obsidian, CommonMark, and HTML platforms. -->
       <section class="hero">
         <div class="hero-inner">
           <div class="hero-eyebrow-row hero-stagger-1">
@@ -8,12 +8,12 @@
             </a>
             <span class="editorial-kicker">KOREADER TO MARKDOWN · LOCAL-FIRST</span>
           </div>
-          <h1 class="hero-stagger-2">Your <mark class="editorial-highlight">highlights</mark>, one book at a time.</h1>
+          <h1 class="hero-stagger-2">Bridge the gap between <mark class="editorial-highlight">reading</mark> and writing.</h1>
           <p class="lead hero-stagger-3">
-            Turns every volume you read in KOReader into an enduring Markdown folio with native YAML frontmatter, cover art, stylus sketches, library catalog, and daily reading digest.
+            Tomedown extracts your KOReader highlights and notes into clean, portable Markdown, with dedicated output for Obsidian, CommonMark, and HTML-ready platforms.
           </p>
           <p class="muted hero-stagger-4">
-            Direct from your e-reader to Obsidian or any plain-text folder. Zero accounts, zero telemetry, zero lock-in.
+            Direct from your e-reader to your vault or any plain-text folder. Zero accounts, zero telemetry, zero lock-in.
           </p>
           <div class="actions hero-stagger-5">
             <a href="{{base}}/docs/" class="btn btn-primary">
@@ -25,12 +25,6 @@
               <span>Download {{v_version}}</span>
             </a>
           </div>
-          <ul class="hero-colophon hero-stagger-6" aria-label="Tomedown 3.0 pillars">
-            <li>Obsidian &amp; CommonMark</li>
-            <li>4 Unified Visual Styles</li>
-            <li>Stylus Vector SVG</li>
-            <li>Two-Way Vault Merge</li>
-          </ul>
         </div>
       </section>
 
@@ -71,33 +65,59 @@
         </div>
       </section>
 
-      <hr class="section-divider" />
+      <section class="pillars-strip" aria-label="Core capabilities">
+        <div class="container">
+          <div class="pillars-grid" data-reveal>
+            <div class="pillar-item">
+              <span class="pillar-num">01</span>
+              <h3>One file per book</h3>
+              <p>Standalone Markdown folios with native YAML frontmatter, ready for any editor.</p>
+            </div>
+            <div class="pillar-item">
+              <span class="pillar-num">02</span>
+              <h3>Three Markdown dialects</h3>
+              <p>Switch between Obsidian callouts, Standard HTML, or zero-HTML CommonMark.</p>
+            </div>
+            <div class="pillar-item">
+              <span class="pillar-num">03</span>
+              <h3>Non-destructive merge</h3>
+              <p>Your notes and custom YAML stay intact across every re-export with rotating backups.</p>
+            </div>
+            <div class="pillar-item">
+              <span class="pillar-num">04</span>
+              <h3>Visual &amp; handwritten</h3>
+              <p>Book covers, highlight colors, stylus vector SVGs, and PDF area snapshots.</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section id="features" class="section">
         <div class="container">
           <div class="section-head" data-reveal>
-            <span class="editorial-kicker">01 · ARCHITECTURE &amp; 3.0 ENGINE</span>
-            <h2>Crafted for <mark class="editorial-highlight">permanence</mark>, clarity, and control.</h2>
-            <p class="muted">Most tools treat annotations as disposable sync feeds. Tomedown 3.0 gives every volume the structure of an enduring literary edition—tailored to Obsidian or pure plain text.</p>
+            <span class="editorial-kicker">01 · OUTPUT PROFILES</span>
+            <h2>One book, your <mark class="editorial-highlight">Markdown</mark> dialect.</h2>
+            <p class="muted">Switch between Obsidian callouts, Standard GitHub/HTML, or pure CommonMark with zero HTML tags, unified across book notes, library index, and reading digest.</p>
           </div>
 
-          <!-- Interactive 3.0 Live Note Specimen -->
           <div class="specimen-workbench" id="live-specimen" data-mode="obsidian" data-style="minimal" data-reveal>
             <div class="specimen-controls-col">
-              <span class="editorial-kicker">INTERACTIVE 3.0 SPECIMEN</span>
-              <h3>Try the dual-mode export engine</h3>
-              <p>Toggle between rich <strong>Obsidian</strong> syntax and portable <strong>Standard Markdown</strong>, then test the four visual voices that unify book notes, <code>00 - Index.md</code>, and <code>00 - Reading Digest.md</code>.</p>
+              <span class="editorial-kicker">INTERACTIVE SPECIMEN</span>
+              <h3>Try the three-profile export engine</h3>
+              <p>Tomedown honors the lifecycle of an idea without locking you into a single app. Preview how each profile and visual voice formats the same book.</p>
 
               <div class="specimen-control-group">
-                <span class="specimen-control-label" id="spec-mode-label">Markdown dialect</span>
+                <span class="specimen-control-label" id="spec-mode-label">Output profile</span>
                 <div class="spec-mode-switch" role="group" aria-labelledby="spec-mode-label" data-active="obsidian">
                   <div class="spec-mode-base">
                     <button type="button" class="spec-mode-btn" data-set-mode="obsidian" aria-pressed="true">Obsidian</button>
-                    <button type="button" class="spec-mode-btn" data-set-mode="standard" aria-pressed="false">Standard .md</button>
+                    <button type="button" class="spec-mode-btn" data-set-mode="standard" aria-pressed="false">Standard HTML</button>
+                    <button type="button" class="spec-mode-btn" data-set-mode="commonmark" aria-pressed="false">CommonMark</button>
                   </div>
                   <div class="spec-mode-overlay" aria-hidden="true">
                     <span class="spec-mode-pill">Obsidian</span>
-                    <span class="spec-mode-pill">Standard .md</span>
+                    <span class="spec-mode-pill">Standard HTML</span>
+                    <span class="spec-mode-pill">CommonMark</span>
                   </div>
                 </div>
               </div>
@@ -124,8 +144,12 @@
                 </div>
               </div>
 
+              <p class="spec-apps-note">
+                <strong>Recommended for:</strong> <span data-spec-apps>Obsidian vaults, Dataview, Obsidian Bases, and block embeds.</span>
+              </p>
+
               <p class="specimen-footnote">
-                <a href="{{base}}/docs/file-format/">Inspect the full 3.0 file anatomy →</a>
+                <a href="{{base}}/docs/file-format/">Inspect the full file format &rarr;</a>
               </p>
             </div>
 
@@ -142,13 +166,13 @@
                   <div class="spec-yaml">
                     <div><span class="bento-code-dim">---</span></div>
                     <div><span class="bento-code-key">author:</span> <span class="bento-code-val">Arthur Machen</span></div>
-                    <div><span class="bento-code-key">progress:</span> <span class="bento-code-val">82</span> <span class="bento-code-dim">·</span> <span class="bento-code-key">exported:</span> <span class="bento-code-val">2026-11-24</span></div>
+                    <div><span class="bento-code-key">progress:</span> <span class="bento-code-val">82%</span> <span class="bento-code-dim">·</span> <span class="bento-code-key">exported:</span> <span class="bento-code-val">2026-12-06</span></div>
                     <div><span class="bento-code-dim">---</span></div>
                   </div>
 
                   <div class="spec-module">
                     <div class="spec-line-accent" data-spec-dashboard>&gt; [!book] Reading dashboard</div>
-                    <div class="spec-line-sub">&gt; <strong>Reading</strong> · ★★★★★ · <code>████████░░</code> 82% · 9 highlights</div>
+                    <div class="spec-line-sub">&gt; Reading · ★★★★★ · 82% · 9 highlights</div>
                   </div>
 
                   <div class="spec-module">
@@ -158,138 +182,118 @@
 
                   <div class="spec-module">
                     <div class="spec-line-accent" data-spec-special>&gt; [!highlight]- ★ Special highlights (1)</div>
-                    <div class="spec-line-sub" data-spec-special-link>&gt; - “There are mysteries which are better left unexamined…” — <span class="spec-wikilink">[[#^hl-9f4c2a18|Chapter I · p. 15]]</span></div>
+                    <div class="spec-line-sub" data-spec-special-link>&gt; - "There are mysteries which are better left unexamined..." <span class="spec-wikilink">[[#^hl-9f4c2a18|Chapter I · p. 15]]</span></div>
                   </div>
 
                   <div class="spec-chapter">
-                    <div class="spec-h2">## Chapter I — Adventure of the Gold Tiberius</div>
-                    <div class="spec-quote">&gt; “There are mysteries which are better left unexamined…”</div>
-                    <div class="spec-meta" data-spec-meta>— p. 15 · 16 Nov 2026 <span class="spec-blockid">^hl-9f4c2a18</span></div>
-                    <div class="spec-note">  - <strong>Note</strong> — <em>Echoes the framing device in New Arabian Nights.</em></div>
+                    <div class="spec-h2">## Chapter I: Adventure of the Gold Tiberius</div>
+                    <div class="spec-quote">&gt; "There are mysteries which are better left unexamined..."</div>
+                    <div class="spec-meta" data-spec-meta>- p. 15 · 16 Nov 2026 <span class="spec-blockid">^hl-9f4c2a18</span></div>
+                    <div class="spec-note">  - <strong>Note</strong>: <em>Echoes the framing device in New Arabian Nights.</em></div>
                     <div class="spec-drawing" data-spec-drawing>  - <span class="spec-wikilink">![[drawings/The Three Impostors - p015.svg]]</span></div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div class="bento-grid">
-            <article class="bento-card bento-span-7" data-reveal>
-              <div class="feature-eyebrow">
-                <span class="feature-num">01</span>
-                <span class="editorial-icon-seal is-sm" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                </span>
-              </div>
-              <h3>Autonomous book folios</h3>
-              <p>Every book generates its own standalone file with native ISO YAML dates (ready for Obsidian Bases &amp; Dataview), reading dashboard, collapsible synopsis, body tags, and deep-linked Special highlights.</p>
-              <div class="bento-visual bento-tokens" aria-hidden="true">
-                <code class="b-style-hl">exported: 2026-11-24</code>
-                <code>&gt; [!book] Dashboard</code>
-                <code>&gt; [!abstract]- Synopsis</code>
-                <span class="bento-pill bento-pill-hl">^hl-9f4c2a18</span>
-              </div>
-            </article>
+      <section id="architecture" class="section section-alt">
+        <div class="container">
+          <div class="section-head" data-reveal>
+            <span class="editorial-kicker">02 · CORE ARCHITECTURE</span>
+            <h2>Crafted for <mark class="editorial-highlight">permanence</mark>, clarity, and control.</h2>
+            <p class="muted">Three focused pillars replace fragile sync feeds with durable, self-contained plain-text files.</p>
+          </div>
 
-            <article class="bento-card bento-span-5" data-reveal>
-              <div class="feature-eyebrow">
-                <span class="feature-num">02</span>
-                <span class="editorial-icon-seal is-sm" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-                </span>
-              </div>
-              <h3>Visual library catalog</h3>
-              <p><code>00 - Index.md</code> builds an automatic bookshelf with 90×120 covers, <code>Library dashboard</code> metrics, a Completed books trophy showcase, tag cloud, and cross-link to your Digest.</p>
-              <div class="bento-visual bento-index" aria-hidden="true">
-                <div class="bento-callout-mock">
-                  <div class="bento-callout-title">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-                    <span>[!summary] Library dashboard</span>
-                  </div>
-                  <div class="bento-callout-sub">
-                    <span><strong>42</strong> books</span>
-                    <span><strong>12</strong> completed</span>
-                    <span><strong>3</strong> reading</span>
-                  </div>
-                </div>
-                <div class="index-pills">
-                  <span>#fiction</span><span>#classics</span><span>#gothic</span><span>[[00 - Reading Digest]]</span>
+          <div class="arch-rows">
+            <article class="arch-row" data-reveal>
+              <div class="arch-copy">
+                <span class="arch-num">01 / NON-DESTRUCTIVE SMART MERGE</span>
+                <h3>Update highlights without losing your notes</h3>
+                <p>Dedicated markers separate generated blocks from your personal reflections and custom YAML frontmatter. With <em>Keep my notes</em> enabled, re-exporting folds in new quotes while preserving your edits and keeping rotating <code>.bak</code> safety copies.</p>
+                <div class="arch-meta">
+                  <span>Keep my notes (opt-in)</span>
+                  <span>.bak.1 to .bak.3 rotation</span>
+                  <a href="{{base}}/docs/keep-my-notes/">Read merge guide &rarr;</a>
                 </div>
               </div>
+              <div class="arch-visual" aria-hidden="true">
+                <svg viewBox="0 0 440 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="8" y="16" width="176" height="118" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/>
+                  <text x="22" y="39" font-family="JetBrains Mono, monospace" font-size="11" fill="var(--muted)">KOReader .sdr</text>
+                  <rect x="22" y="52" width="144" height="10" rx="3" fill="var(--hl)" fill-opacity="0.45"/>
+                  <rect x="22" y="72" width="122" height="8" rx="3" fill="var(--line)"/>
+                  <rect x="22" y="90" width="136" height="8" rx="3" fill="var(--line)"/>
+                  <rect x="22" y="108" width="94" height="8" rx="3" fill="var(--line)"/>
+                  <path d="M194 75 H238" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M231 69 L239 75 L231 81" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="248" y="16" width="184" height="118" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/>
+                  <text x="262" y="39" font-family="JetBrains Mono, monospace" font-size="11" fill="var(--ink)">Book Note.md</text>
+                  <rect x="262" y="50" width="156" height="26" rx="4" fill="var(--paper-2)" stroke="var(--hl)"/>
+                  <text x="271" y="67" font-family="JetBrains Mono, monospace" font-size="10" fill="var(--ink)">Your notes preserved</text>
+                  <rect x="262" y="85" width="156" height="35" rx="4" fill="var(--paper-2)"/>
+                  <text x="271" y="106" font-family="JetBrains Mono, monospace" font-size="10" fill="var(--muted)">&lt;!-- generated block --&gt;</text>
+                </svg>
+              </div>
             </article>
 
-            <article class="bento-card bento-span-5" data-reveal>
-              <div class="feature-eyebrow">
-                <span class="feature-num">03</span>
-                <span class="editorial-icon-seal is-sm" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                </span>
-              </div>
-              <h3>Chronological Reading Digest</h3>
-              <p><code>00 - Reading Digest.md</code> gathers every highlight across your entire library by calendar day, with direct block links back to the exact chapter and page—plus its own visual style selector.</p>
-              <div class="bento-visual bento-timeline" aria-hidden="true">
-                <div class="tl-item">
-                  <span class="tl-date">24 Nov 2026</span>
-                  <span class="tl-book">[[The Three Impostors#^hl-9f4c2a18|Ch. I · p. 15]]</span>
-                  <span class="bento-pill">09:41</span>
+            <article class="arch-row" data-reveal>
+              <div class="arch-copy">
+                <span class="arch-num">02 / VISUAL &amp; HANDWRITTEN FIDELITY</span>
+                <h3>Covers, stylus SVG sketches, and PDF snapshots</h3>
+                <p>Export book covers, custom renamed KOReader highlight colors, freehand stylus strokes from <code>ink-away.koplugin</code> as crisp vector SVGs, and PDF/DjVu/CBZ area or equation crops directly alongside their page.</p>
+                <div class="arch-meta">
+                  <span>drawings/*.svg</span>
+                  <span>snapshots/*.png</span>
+                  <span>covers/*.jpg</span>
+                  <a href="{{base}}/docs/universal-highlights/">Highlight styles &rarr;</a>
                 </div>
-                <div class="tl-divider"></div>
-                <div class="tl-item">
-                  <span class="tl-date">23 Nov 2026</span>
-                  <span class="tl-book">[[The Great God Pan#^hl-41bc90e2|Ch. IV · p. 64]]</span>
-                  <span class="bento-pill">22:15</span>
+              </div>
+              <div class="arch-visual" aria-hidden="true">
+                <svg viewBox="0 0 440 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="8" y="16" width="128" height="118" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/>
+                  <text x="20" y="38" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--muted)">drawings/*.svg</text>
+                  <path d="M26 98 C42 58, 68 114, 90 66 C100 48, 110 74, 118 62" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/>
+                  <rect x="152" y="16" width="136" height="118" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/>
+                  <text x="164" y="38" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--muted)">snapshots/*.png</text>
+                  <rect x="164" y="54" width="112" height="46" rx="4" fill="var(--hl)" fill-opacity="0.22" stroke="var(--hl)"/>
+                  <text x="182" y="82" font-family="Instrument Serif, Georgia, serif" font-size="20" fill="var(--ink)">E = mc2</text>
+                  <rect x="304" y="16" width="128" height="118" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/>
+                  <text x="316" y="38" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--muted)">Color aliases</text>
+                  <rect x="316" y="56" width="96" height="14" rx="4" fill="#f0b00a" fill-opacity="0.48"/>
+                  <rect x="316" y="78" width="76" height="14" rx="4" fill="#60a5fa" fill-opacity="0.38"/>
+                  <rect x="316" y="100" width="86" height="14" rx="4" fill="#34d399" fill-opacity="0.38"/>
+                </svg>
+              </div>
+            </article>
+
+            <article class="arch-row" data-reveal>
+              <div class="arch-copy">
+                <span class="arch-num">03 / LIBRARY &amp; SYNC WORKFLOW</span>
+                <h3>Local-first vault with index, digest, and Obsidian Sync</h3>
+                <p>Write locally first into <code>koreader/clipboard/tomedown/</code> with an automatic library index and chronological reading digest. Add optional cloud upload via WebDAV, Dropbox, or FTP, plus a two-way bridge for Obsidian Sync.</p>
+                <div class="arch-meta">
+                  <span>00 - Index.md</span>
+                  <span>00 - Reading Digest.md</span>
+                  <a href="{{base}}/docs/obsidian-sync/">Obsidian Sync guide &rarr;</a>
                 </div>
               </div>
-            </article>
-
-            <article class="bento-card bento-span-7" data-reveal>
-              <div class="feature-eyebrow">
-                <span class="feature-num">04</span>
-                <span class="editorial-icon-seal is-sm" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m18 2-3 3-9 9-4 1 1-4 9-9 3-3a2.12 2.12 0 0 1 3 3z"/><path d="M9 15l-5 5"/></svg>
-                </span>
-              </div>
-              <h3>Stylus vector sketches &amp; smart notes</h3>
-              <p>Extracts KOReader handwritten stylus strokes directly from <code>.sdr</code> metadata into crisp <code>drawings/*.svg</code> vector files, captures surrounding sentence context, and formats personal notes cleanly as inline prose, <code>[!note]</code> callouts, or Markdown footnotes.</p>
-              <div class="bento-visual bento-styles" aria-hidden="true">
-                <code class="b-style-hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg> drawings/*.svg</code>
-                <code>**Note** — Inline</code>
-                <code>&gt; [!note] Callout</code>
-                <code>[^hl-1] Footnotes</code>
-                <code class="b-style-hl">± Sentence context</code>
-              </div>
-            </article>
-
-            <article class="bento-card bento-span-6" data-reveal>
-              <div class="feature-eyebrow">
-                <span class="feature-num">05</span>
-                <span class="editorial-icon-seal is-sm" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                </span>
-              </div>
-              <h3>Resilient two-way vault merge</h3>
-              <p>Write permanent reflections directly inside your book files in Obsidian. On re-export, <em>Keep my notes</em> preserves your prose and custom YAML while folding in new e-reader quotes and rotating <code>.bak</code> safety snapshots.</p>
-              <div class="bento-visual bento-merge" aria-hidden="true">
-                <span class="merge-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Vault prose &amp; YAML kept</span>
-                <span class="merge-add"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Obsidian edits merged</span>
-                <span class="merge-bak"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> .bak snapshot</span>
-              </div>
-            </article>
-
-            <article class="bento-card bento-span-6" data-reveal>
-              <div class="feature-eyebrow">
-                <span class="feature-num">06</span>
-                <span class="editorial-icon-seal is-sm" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                </span>
-              </div>
-              <h3>In-reader dashboards &amp; adaptive folders</h3>
-              <p>Browse highlights, Special quotes, and notes on e-ink via <strong>Current book</strong> cards; organize folders by <code>%A</code> author, <code>%S</code> series, or status; and carry your setup across devices with <code>tomedown_settings_backup.lua</code>.</p>
-              <div class="bento-visual bento-tokens" aria-hidden="true">
-                <code>%A / %T</code>
-                <code>%S series</code>
-                <code>Book summary card</code>
-                <span class="bento-pill bento-pill-hl">.md + .txt</span>
+              <div class="arch-visual" aria-hidden="true">
+                <svg viewBox="0 0 440 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="8" y="36" width="118" height="78" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/>
+                  <text x="22" y="68" font-family="JetBrains Mono, monospace" font-size="11.5" fill="var(--ink)">KOReader</text>
+                  <text x="22" y="88" font-family="JetBrains Mono, monospace" font-size="10" fill="var(--muted)">Local .md</text>
+                  <path d="M132 75 H160" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+                  <rect x="164" y="36" width="118" height="78" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/>
+                  <text x="178" y="68" font-family="JetBrains Mono, monospace" font-size="11.5" fill="var(--ink)">Cloud Folder</text>
+                  <text x="178" y="88" font-family="JetBrains Mono, monospace" font-size="10" fill="var(--muted)">WebDAV / FTP</text>
+                  <path d="M288 75 H316" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+                  <rect x="320" y="36" width="112" height="78" rx="8" fill="var(--paper)" stroke="var(--hl)" stroke-width="1.4"/>
+                  <text x="334" y="68" font-family="JetBrains Mono, monospace" font-size="11.5" fill="var(--ink)">Obsidian</text>
+                  <text x="334" y="88" font-family="JetBrains Mono, monospace" font-size="10" fill="var(--muted)">Two-way Sync</text>
+                </svg>
               </div>
             </article>
           </div>
@@ -297,10 +301,10 @@
       </section>
 
       <!-- Visual Previews / How it works -->
-      <section id="how-it-works" class="section section-alt">
+      <section id="how-it-works" class="section">
         <div class="container">
           <div class="section-head" data-reveal>
-            <span class="editorial-kicker">02 · IN PRACTICE</span>
+            <span class="editorial-kicker">03 · IN PRACTICE</span>
             <h2>Designed for <mark class="editorial-highlight">e-ink</mark> and the study desk.</h2>
             <p class="muted">Native KOReader summary cards while you read, paired with an indexed bookshelf and chronological digest in your vault.</p>
           </div>
@@ -361,36 +365,60 @@
       </section>
 
       <!-- Quick Installation Block -->
-      <section id="quick-install" class="section">
+      <section id="quick-install" class="section section-alt">
         <div class="container">
           <div class="section-head" data-reveal>
-            <span class="editorial-kicker">03 · TWO-MINUTE SETUP</span>
+            <span class="editorial-kicker">04 · TWO-MINUTE SETUP</span>
             <h2>Quick <mark class="editorial-highlight">installation</mark>.</h2>
-            <p class="muted">Up and running in two minutes. Offline by default, wireless sync whenever you want it.</p>
+            <p class="muted">Up and running in two minutes on e-readers, desktop, and mobile. Offline by default, wireless sync whenever you want it.</p>
           </div>
 
           <div class="install-grid" data-reveal>
             <div class="install-card">
-              <h3>1. Install via Storefront or USB</h3>
-              <p>Search <strong>Tomedown</strong> directly in KOReader’s wireless <strong>Storefront</strong> / <strong>AppStore</strong>, or unpack the release archive into your device’s <code>koreader/plugins/</code> directory:</p>
-              <pre><code>unzip tomedown.koplugin-v{{version}}.zip -d /path/to/koreader/plugins/</code></pre>
+              <h3>1. Install via Storefront or local folder</h3>
+              <p>Choose your platform to copy the extracted <code>tomedown.koplugin</code> folder into KOReader's <code>plugins/</code> directory, or install wirelessly from Storefront:</p>
+
+              <div class="install-os-tabs" role="tablist" aria-label="Installation platform">
+                <button type="button" class="install-os-btn" data-install-os="storefront" role="tab" aria-selected="true">Storefront</button>
+                <button type="button" class="install-os-btn" data-install-os="windows" role="tab" aria-selected="false">Windows</button>
+                <button type="button" class="install-os-btn" data-install-os="macos" role="tab" aria-selected="false">macOS</button>
+                <button type="button" class="install-os-btn" data-install-os="linux" role="tab" aria-selected="false">Linux / USB</button>
+              </div>
+
+              <div class="install-os-panel" data-install-panel="storefront">
+                <p>Open KOReader's wireless <strong>Storefront</strong> or <strong>AppStore</strong> plugin, search <strong>Tomedown</strong>, and tap Install.</p>
+              </div>
+              <div class="install-os-panel" data-install-panel="windows" hidden>
+                <p>Extract the release ZIP in File Explorer (or PowerShell) and copy <code>tomedown.koplugin</code> into your e-reader's <code>koreader\plugins\</code> folder:</p>
+                <pre><code>Expand-Archive tomedown.koplugin-v{{version}}.zip -DestinationPath E:\koreader\plugins\</code></pre>
+              </div>
+              <div class="install-os-panel" data-install-panel="macos" hidden>
+                <p>Double-click the release ZIP in Finder (or use Terminal) and copy <code>tomedown.koplugin</code> to your mounted device or KOReader.app plugins folder:</p>
+                <pre><code>unzip tomedown.koplugin-v{{version}}.zip -d /Volumes/KOBOeReader/.adds/koreader/plugins/</code></pre>
+              </div>
+              <div class="install-os-panel" data-install-panel="linux" hidden>
+                <p>Unpack the release archive into your device or desktop <code>koreader/plugins/</code> directory:</p>
+                <pre><code>unzip tomedown.koplugin-v{{version}}.zip -d /path/to/koreader/plugins/</code></pre>
+              </div>
+
               <ol class="install-steps">
                 <li>Restart KOReader after copying the <code>tomedown.koplugin/</code> folder.</li>
-                <li>Open <strong>☰ → Tomedown</strong> (or assign any gesture to quick export).</li>
-                <li>Tap <strong>Export this book</strong> or <strong>All books → Export changed books</strong>.</li>
+                <li>Open <strong>☰ &rarr; Tomedown</strong> (or assign any gesture to quick export).</li>
+                <li>Tap <strong>Export this book</strong> or <strong>All books &rarr; Export changed books</strong>.</li>
               </ol>
             </div>
 
             <div class="install-card">
               <h3>2. Open your exported library</h3>
-              <p>Your book folios, cover thumbnails, stylus sketches, and library catalog are written straight to local storage:</p>
+              <p>Your book folios, cover thumbnails, stylus sketches, PDF snapshots, and library catalog are written straight to local storage:</p>
               <pre><code>koreader/clipboard/tomedown/
 ├── covers/
 ├── drawings/
+├── snapshots/
 ├── 00 - Index.md
 ├── 00 - Reading Digest.md
 └── Arthur Machen - The Three Impostors.md</code></pre>
-              <p>Want automatic wireless delivery to your vault? Configure WebDAV, Nextcloud, Koofr, Dropbox, or SFTP in <strong>Settings → Cloud upload → Destination</strong>.</p>
+              <p>Want automatic wireless delivery to your vault? Configure WebDAV, Nextcloud, Koofr, Dropbox, or SFTP in <strong>Settings &rarr; Cloud upload</strong>, or follow the <a href="{{base}}/docs/obsidian-sync/">Obsidian Sync guide</a>.</p>
               <div class="actions">
                 <a href="{{base}}/download/" class="btn btn-primary">Download {{v_version}}</a>
                 <a href="{{base}}/docs/quickstart/" class="btn btn-ghost">Quickstart guide</a>
@@ -400,11 +428,11 @@
         </div>
       </section>
 
-      <section id="faq" class="section section-alt" aria-labelledby="faq-heading">
+      <section id="faq" class="section" aria-labelledby="faq-heading">
         <div class="container">
           <div class="faq-split">
             <div class="faq-intro" data-reveal>
-              <span class="editorial-kicker">04 · FREQUENTLY ASKED QUESTIONS</span>
+              <span class="editorial-kicker">05 · FREQUENTLY ASKED QUESTIONS</span>
               <h2 id="faq-heading"><mark class="editorial-highlight">Clear</mark> answers.</h2>
               <p class="muted">Everything you need to know before installing. Deep dives and edge cases live in the documentation.</p>
               <a href="{{base}}/docs/faq/" class="btn btn-ghost">Browse all FAQs</a>
@@ -412,19 +440,23 @@
             <div class="faq-list" data-reveal>
               <details>
                 <summary>Do I need an account or cloud server?</summary>
-                <p>No. Tomedown runs 100% offline on your e-reader and writes directly to local storage. Wireless cloud upload (WebDAV, Nextcloud, Koofr, Dropbox, FTP/SFTP) in <strong>Settings → Cloud upload</strong> is strictly optional.</p>
+                <p>No. Tomedown runs 100% offline on your e-reader and writes directly to local storage. Wireless cloud upload (WebDAV, Nextcloud, Koofr, Dropbox, FTP/SFTP) in <strong>Settings &rarr; Cloud upload</strong> is strictly optional.</p>
               </details>
               <details>
-                <summary>Does Tomedown 3.0 work outside Obsidian?</summary>
-                <p>Yes. Switch <strong>Settings → Export → Markdown style</strong> from <em>Obsidian</em> to <em>Standard (GitHub / HTML)</em> for GitHub, MarkText, and Typora, or <em>CommonMark (no HTML)</em> (or export <code>.txt</code>) for strict zero-HTML output ready for Zettlr, Pandoc, Logseq, Bear, iA Writer, or Git.</p>
+                <summary>Does Tomedown work outside Obsidian?</summary>
+                <p>Yes. Switch <strong>Settings &rarr; Export &rarr; Markdown style</strong> between <em>Obsidian</em>, <em>Standard (GitHub / HTML)</em> for GitHub, MarkText, and Typora, or <em>CommonMark (no HTML)</em> (or plain <code>.txt</code>) for Zettlr, Pandoc, Logseq, Bear, iA Writer, or Git.</p>
               </details>
               <details>
                 <summary>Which e-readers and formats are supported?</summary>
-                <p>Any device running KOReader (Kindle, Kobo, PocketBook, Boox, Android, Linux) and any format KOReader can annotate (EPUB, PDF, Kepub, DjVu, FB2, CBZ). Written in pure Lua with zero native binary dependencies.</p>
+                <p>Any device running KOReader (Kindle, Kobo, PocketBook, Boox, Android, macOS, Windows, Linux) and any format KOReader can annotate (EPUB, PDF, Kepub, DjVu, FB2, CBZ). Written in pure Lua with zero native binary dependencies.</p>
               </details>
               <details>
-                <summary>How are stylus handwritten notes exported?</summary>
-                <p>Tomedown reads KOReader’s vector stroke data from each book’s <code>.sdr</code> folder and renders clean, resolution-independent <code>drawings/*.svg</code> files embedded right alongside the corresponding page and chapter.</p>
+                <summary>How are stylus drawings and PDF equations exported?</summary>
+                <p>Tomedown renders freehand stylus strokes from <code>.sdr</code> metadata into resolution-independent <code>drawings/*.svg</code> files, and optionally captures PDF/DjVu/CBZ area highlights and math equations into crisp <code>snapshots/*.png</code> images.</p>
+              </details>
+              <details>
+                <summary>How does Tomedown work with Obsidian Sync?</summary>
+                <p>Obsidian Sync only syncs files that pass through an official Obsidian client. Tomedown uploads your notes to a cloud folder (WebDAV, Dropbox, or FTP), and a two-way bridge on your computer keeps that folder identical to your vault. See the <a href="{{base}}/docs/obsidian-sync/">Obsidian Sync guide</a>.</p>
               </details>
               <details>
                 <summary>Will re-exporting erase notes I wrote in my vault?</summary>
@@ -432,7 +464,7 @@
               </details>
               <details>
                 <summary>Is Tomedown free and open source?</summary>
-                <p>Yes—free software under the GNU AGPL-3.0 license, with zero telemetry, zero ads, and portable settings backup (<code>tomedown_settings_backup.lua</code>).</p>
+                <p>Yes, free software under the GNU AGPL-3.0 license, with zero telemetry, zero ads, and portable settings backup (<code>tomedown_settings_backup.lua</code>).</p>
               </details>
             </div>
           </div>
@@ -450,3 +482,64 @@
           </div>
         </div>
       </section>
+
+      <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Tomedown",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "KOReader (Kindle, Kobo, PocketBook, Boox, Android, Linux, macOS, Windows)",
+            "softwareVersion": "{{version}}",
+            "license": "https://github.com/imanubdesigner/tomedown.koplugin/blob/main/LICENSE",
+            "url": "https://imanubdesigner.github.io/tomedown.koplugin/",
+            "downloadUrl": "https://github.com/imanubdesigner/tomedown.koplugin/releases/latest",
+            "description": "Local-first KOReader plugin that exports highlights, notes, stylus SVG sketches, and PDF snapshots to clean Markdown for Obsidian, CommonMark, and HTML platforms.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Do I need an account or cloud server?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Tomedown runs 100% offline on your e-reader and writes directly to local storage. Wireless cloud upload via WebDAV, Nextcloud, Koofr, Dropbox, or FTP/SFTP is strictly optional."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Tomedown work outside Obsidian?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Switch between Obsidian, Standard (GitHub / HTML), and CommonMark (no HTML) or plain .txt output for Zettlr, Pandoc, Logseq, Bear, iA Writer, or Git."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does Tomedown work with Obsidian Sync?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Tomedown uploads your notes to a cloud folder (WebDAV, Dropbox, or FTP), and a two-way bridge on your computer keeps that folder identical to your Obsidian vault."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Will re-exporting erase notes I wrote in my vault?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. With Keep my notes enabled, Tomedown preserves your freeform commentary and custom YAML properties while rotating .bak safety copies."
+                }
+              }
+            ]
+          }
+        ]
+      }
+      </script>
