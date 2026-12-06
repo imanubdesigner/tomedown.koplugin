@@ -254,6 +254,7 @@
     var elSpecLink = workbench.querySelector("[data-spec-special-link]");
     var elMeta = workbench.querySelector("[data-spec-meta]");
     var elDraw = workbench.querySelector("[data-spec-drawing]");
+    var elApps = workbench.querySelector("[data-spec-apps]");
 
     var STYLE_META = {
       minimal:   { label: "Minimal",     syn: "§ ",       star: "★ " },
@@ -262,32 +263,45 @@
       editorial: { label: "Editorial",   syn: "",         star: "" }
     };
 
+    var MODE_META = {
+      obsidian:   { label: "Obsidian",      apps: "Obsidian vaults, Dataview, Obsidian Bases, and block embeds." },
+      standard:   { label: "Standard HTML", apps: "GitHub, Typora, MarkText, and HTML-ready platforms." },
+      commonmark: { label: "CommonMark",    apps: "Zettlr, Pandoc, Logseq, and strict plain-text archives." }
+    };
+
     var curMode = "obsidian";
     var curStyle = "minimal";
     var swapTimer = null;
 
     function applySpecimenContent() {
       var sm = STYLE_META[curStyle] || STYLE_META.minimal;
+      var mm = MODE_META[curMode] || MODE_META.obsidian;
       var isObs = curMode === "obsidian";
+      var isStd = curMode === "standard";
       if (elBadge) {
-        elBadge.textContent = (isObs ? "Obsidian" : "Standard .md") + " · " + sm.label;
+        elBadge.textContent = mm.label + " · " + sm.label;
+      }
+      if (elApps) {
+        elApps.textContent = mm.apps;
       }
       if (elDash) {
-        elDash.textContent = isObs ? "> [!book] Reading dashboard" : "> **Reading dashboard**";
+        elDash.textContent = isObs
+          ? "> [!book] Reading dashboard"
+          : (isStd ? "<details><summary>Reading dashboard</summary>" : "### Reading dashboard");
       }
       if (elSyn) {
         elSyn.textContent = isObs
           ? "> [!abstract]- " + sm.syn + "Book synopsis"
-          : "> **" + sm.syn + "Book synopsis**";
+          : (isStd ? "<details><summary>" + sm.syn + "Book synopsis</summary>" : "### " + sm.syn + "Book synopsis");
       }
       if (elSpec) {
         elSpec.textContent = isObs
           ? "> [!highlight]- " + sm.star + "Special highlights (1)"
-          : "> **" + sm.star + "Special highlights (1)**";
+          : (isStd ? "<details><summary>" + sm.star + "Special highlights (1)</summary>" : "### " + sm.star + "Special highlights (1)");
       }
       if (elSpecLink) {
         elSpecLink.textContent = "";
-        elSpecLink.appendChild(document.createTextNode("> - “There are mysteries which are better left unexamined…” — "));
+        elSpecLink.appendChild(document.createTextNode('> - "There are mysteries which are better left unexamined..." '));
         if (isObs) {
           var wl = document.createElement("span");
           wl.className = "spec-wikilink";
@@ -301,7 +315,7 @@
       }
       if (elMeta) {
         elMeta.textContent = "";
-        elMeta.appendChild(document.createTextNode("— p. 15 · 16 Nov 2026"));
+        elMeta.appendChild(document.createTextNode("- p. 15 · 16 Nov 2026"));
         if (isObs) {
           elMeta.appendChild(document.createTextNode(" "));
           var bid = document.createElement("span");
@@ -317,7 +331,7 @@
         dr.className = "spec-wikilink";
         dr.textContent = isObs
           ? "![[drawings/The Three Impostors - p015.svg]]"
-          : "![Sketch p. 15](drawings/The%20Three%20Impostors%20-%20p015.svg)";
+          : "![Handwritten note](drawings/The%20Three%20Impostors%20-%20p015.svg)";
         elDraw.appendChild(dr);
       }
     }
@@ -1596,4 +1610,21 @@
       }
     });
   })();
+
+  // Quick installation OS tabs (Storefront / Windows / macOS / Linux)
+  var osTabs = Array.prototype.slice.call(document.querySelectorAll("[data-install-os]"));
+  if (osTabs.length) {
+    var osPanels = Array.prototype.slice.call(document.querySelectorAll("[data-install-panel]"));
+    osTabs.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var target = btn.getAttribute("data-install-os");
+        osTabs.forEach(function (b) {
+          b.setAttribute("aria-selected", b === btn ? "true" : "false");
+        });
+        osPanels.forEach(function (p) {
+          p.hidden = p.getAttribute("data-install-panel") !== target;
+        });
+      });
+    });
+  }
 })();

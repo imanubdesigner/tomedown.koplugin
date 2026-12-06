@@ -16,17 +16,26 @@
     <meta name="color-scheme" content="light dark" />
     <title>{{title}}</title>
     <meta name="description" content="{{description}}" />
+    {{robots}}
     <link rel="canonical" href="{{canonical}}" />
     <meta property="og:title" content="{{title}}" />
     <meta property="og:description" content="{{description}}" />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="{{canonical}}" />
+    <meta property="og:site_name" content="Tomedown" />
+    <meta property="og:image" content="{{og_image}}" />
+    <meta property="og:image:alt" content="Tomedown KOReader highlights exported to Markdown in Obsidian" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{{title}}" />
+    <meta name="twitter:description" content="{{description}}" />
+    <meta name="twitter:image" content="{{og_image}}" />
     <link rel="icon" type="image/svg+xml" href="{{base}}/assets/img/favicon.svg?v=mono" />
     <link rel="icon" type="image/png" sizes="32x32" href="{{base}}/assets/img/favicon-32.png?v=mono" />
     <link rel="apple-touch-icon" href="{{base}}/assets/img/favicon-192.png?v=mono" />
     {{fonts}}
     <script>document.documentElement.classList.add("js");try{var t=localStorage.getItem("tomedown-theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;var cs=document.querySelector('meta[name="color-scheme"]');if(cs)cs.content=t;}}catch(e){}</script>
-    <link rel="stylesheet" href="{{base}}/assets/css/main.css?v=42" />
-    <script defer src="{{base}}/assets/js/main.js?v=42"></script>
+    <link rel="stylesheet" href="{{base}}/assets/css/main.css?v=48" />
+    <script defer src="{{base}}/assets/js/main.js?v=48"></script>
   </head>
   <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -126,7 +135,7 @@
       <div class="container">
         <div class="footer-grid">
           <div class="footer-about">
-            <p class="footer-brand"><strong>tomedown</strong></p>
+            <p class="footer-brand"><strong>Tomedown</strong></p>
             <p class="footer-desc">
               Open-source KOReader plugin that turns your e-reader highlights, personal notes, and reading progress into clean, self-contained Markdown files for Obsidian, Logseq, or any plain text editor.
             </p>
