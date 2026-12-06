@@ -590,6 +590,18 @@ For fixed-page documents (PDF, DjVu, CBZ), **PDF area snapshots** exports high-D
   - **Note** — *Note for PDF MATH*
 ```
 
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · PDF equation snapshots</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/snapshots-clean.png" alt="PDF math equations exported as crisp PNG snapshots inside an Obsidian note" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Math equations exported as high-DPI PNG snapshots inside Obsidian, paired with page metadata and personal notes.</figcaption>
+</figure>
+
 <figure class="doc-device-figure doc-device-figure-wide">
   <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and PDF area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
 </figure>
