@@ -6,7 +6,7 @@ identical, and Obsidian Sync then spreads the vault to your other devices.
 
 ![How your notes travel: e-reader, cloud folder, bridge, vault, Obsidian Sync](../assets/obsidian/obsidian-sync-overview.svg)
 
-The bridge must work **in both directions**. Before every export, Tomedown reads the copy of each note from the cloud and merges your Obsidian edits with the new highlights. If the bridge only copied cloud → vault, your notes would never reach the cloud copy and the next export could
+The bridge must work **in both directions**. With **Keep my notes** turned on and cloud upload configured, Tomedown reads the copy of each note from the cloud before every export and merges your Obsidian edits with the new highlights. Keep my notes is **off by default**: with it off, every export overwrites the note and never reads the cloud copy, so edits made in Obsidian are lost whichever bridge you use. If the bridge only copied cloud → vault, your notes would never reach the cloud copy and the next export could
 overwrite them.
 
 ![One-way bridge loses your notes, two-way bridge keeps them](../assets/obsidian/obsidian-sync-two-way.svg)
@@ -29,14 +29,15 @@ same time create conflicts.
 
 ## Before you start (all systems)
 
-1. In Tomedown, set up the cloud destination you want (WebDAV, Nextcloud, Koofr, Dropbox or FTP)
+1. If you want to write in your notes from Obsidian, turn on **Settings → My notes → Keep my notes for all books** in Tomedown (or **Current book → Keep my notes in this book** for single books). Leave **Bring in edits made in Obsidian** on (it is on by default). See [Keep my notes](keep-my-notes.md).
+2. In Tomedown, set up the cloud destination you want (WebDAV, Nextcloud, Koofr, Dropbox or FTP)
    and choose a dedicated remote folder, for example `Tomedown` (Path 2 uses a slightly different
    name, see below). Run one export, and check that the files appear in your cloud.
-2. In Obsidian, create a folder called `Tomedown` inside your vault.
-3. Back up your vault (copy the vault folder somewhere else). Do this once, before the first sync.
+3. In Obsidian, create a folder called `Tomedown` inside your vault.
+4. Back up your vault (copy the vault folder somewhere else). Do this once, before the first sync.
    If you have been copying Tomedown files into the vault by hand, this matters even more: the first
    sync compares both sides.
-4. Find the folder on disk: in Obsidian's file list, right-click `Tomedown` and choose
+5. Find the folder on disk: in Obsidian's file list, right-click `Tomedown` and choose
    *Show in system explorer* (Windows, Linux) or *Reveal in Finder* (macOS). Keep that window open, you will need its path.
 
 ![Which cloud folder is connected to which vault folder](../assets/obsidian/obsidian-sync-folders.svg)

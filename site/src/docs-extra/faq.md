@@ -27,9 +27,13 @@ Yes. Open **Tomedown → Capture area snapshot** (or bind **Tomedown: Capture ar
 
 Yes. In **Settings → Export**, tap **Export settings to file** to save a snapshot of all your settings to `tomedown_settings_backup.lua`. You can restore your configuration at any time using **Restore settings from backup…**.
 
-### Can I delete stale backup copies across my entire library?
+### Can I delete all backup copies across my entire library?
 
-Yes. In **Settings → Export → Backup copies**, tap **Delete all backup copies…** to scan your library and clean all `.bak` copies across every book with a single confirmation. Original exported notes are never touched.
+Yes, but read this first. **Settings → Export → Backup copies → Delete all backup copies…** removes every backup file next to your notes with a single confirmation. That includes the safety snapshots (`.bak.1` to `.bak.3`) **and** the *Saved notes* (`.bak`).
+
+A *Saved notes* copy is created when you turn *Keep my notes* off for a book, and it can be the only place your personal notes still exist. Your current exported notes are not touched.
+
+To clear only the safety snapshots, open each book's **Current book → Backup copies** and delete them one by one.
 
 ### Is it free and open source?
 

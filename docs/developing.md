@@ -67,7 +67,7 @@ tools/release-zip.sh 1.2.0      # a branch, tag or commit
 It refuses a dirty working tree, reads the version from `_meta.lua` at that
 ref and writes `~/Documents/TomedownBrain/tomedown.koplugin-v<version>.zip`
 (set `TOMEDOWN_RELEASE_DIR` to change the folder). The archive may contain
-only `LICENSE`, `_meta.lua`, `assets/logo.png`, `main.lua`, the
+only `LICENSE`, `_meta.lua`, `assets/logo.png`, `assets/appbar.tomedown.svg`, `main.lua`, the
 `tomedown_*.lua` modules and `languages/*.po`: never `docs/`, the tests, the
 menu screenshots or the repository banners. The script compares that list
 with the archive contents, runs `luac5.1 -p` on every Lua file and prints the
@@ -78,7 +78,7 @@ sha256 to record with the release.
 ```
 tomedown.koplugin/
 ├── _meta.lua              plugin name and description
-├── main.lua               plugin class, settings, server getters, reader events
+├── main.lua               plugin class, server getters, reader events
 ├── tomedown_shared.lua    settings accessors and write-zone file helpers
 ├── tomedown_menu.lua      main menu, Settings groups, About, book menu
 ├── tomedown_export.lua    .sdr reading, Markdown export and index
@@ -88,8 +88,14 @@ tomedown.koplugin/
 ├── tomedown_metadata.lua  imported book info, sources and automatic updates
 ├── tomedown_pubdate.lua   publication dates out of the book files
 ├── tomedown_cover.lua     cover extraction and resize
+├── tomedown_areaselect.lua Zotero-style rectangular area selector (PDF/DjVu/CBZ and EPUB)
+├── tomedown_snapshot.lua  high-DPI area and equation PNG snapshot export
+├── tomedown_handwritten.lua stylus drawings export (ink-away SVG, pencil PNG)
+├── tomedown_qr_pairing.lua temporary local HTTP server and QR code for phone cloud setup
 ├── tomedown_update.lua    update check and install
 ├── tomedown_i18n.lua      reads languages/<lang>.po (English fallback)
+├── assets/                logo, top bar icon, banners and doc images
+├── site/                  the website (build.py and sources)
 ├── languages/
 │   ├── it.po              Italian translation (read by tomedown_i18n)
 │   ├── de.po              German translation

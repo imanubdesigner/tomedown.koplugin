@@ -168,7 +168,7 @@ In **Settings → Notes & highlights → Book page**, you can configure the head
 
 If your device supports a stylus (e.g. Kindle Scribe, Kobo Sage/Elipsa, Android e-ink, or via KOReader's `pencil.koplugin`), Tomedown extracts handwritten annotations from your `.sdr` directory when **Settings → Notes & highlights → Handwritten notes** is enabled:
 
-- Point-sequence pen strokes are converted to crisp **SVG** vector files.
+- Point-sequence pen strokes are converted to crisp **SVG** vector files. Raster drawings (for example pencil PNGs) are kept as PNG.
 - Drawings are saved into the `drawings/` folder inside your vault (customizable via **Settings → Export → File names & folders → Drawings folder**).
 - Drawings are embedded with standard Markdown syntax (`![Handwritten note · p. X](drawings/...)`) and receive permanent block IDs (`^hl-xxxxxxxx`).
 
