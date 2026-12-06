@@ -573,14 +573,18 @@ For devices equipped with a stylus (Kindle Scribe, Kobo Sage/Elipsa, Onyx Boox, 
   <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
 </figure>
 
-## PDF, DjVu, and CBZ area snapshots
+## Area snapshots (PDF, DjVu, CBZ, and EPUB)
 
-For fixed-page documents (PDF, DjVu, CBZ), **PDF area snapshots** exports high-DPI full-colour PNG crops of highlighted regions instead of raw or garbled text extractions:
+**Area snapshots** export crisp, full-colour PNG crops of equations, figures, or any selected page region into `snapshots/` instead of raw or garbled text extractions:
 
-- **Three modes** (configured globally under *Settings -> Notes & highlights -> PDF area snapshots*, or per book under *Current book -> Format & layout*):
-  - **Off** (default): keeps standard text extraction and `*Area highlight*` markers with byte-identical output and hashes to v3.2.3.
-  - **Auto (areas & equations)**: exports PNG crops for area selections and suspect math formulas (Unicode math symbols, replacement glyphs, TeX/subscript notation, high operator density, or short `=` equations).
-  - **All highlights**: exports a PNG crop for every paged highlight in the book.
+- **Capture area snapshot** (Zotero-style selector for **PDF, DjVu, CBZ, and EPUB**): open **Tomedown → Capture area snapshot** (or bind **Tomedown: Capture area snapshot** under *Gesture manager → Reader*). Draw a rectangle anywhere, drag inside to move, or drag corners/edges to resize, then tap **Capture** or **Capture + Note**.
+  - On **PDF/DjVu/CBZ**, the region is saved as an annotation and rendered from the page at up to 4× DPI on export.
+  - On **EPUB**, the clean page region is captured into the book's `.sdr` sidecar folder and copied into `snapshots/` on export.
+- **Per-highlight `Snapshot` toggle (PDF/DjVu/CBZ)**: tap **Snapshot** directly in the text selection menu (or in the quick edit popup on an existing highlight) to force any highlight to export as a PNG.
+- **Three modes** (configured globally under *Settings -> Notes & highlights -> Area snapshots*, or per book under *Current book -> Notes & highlights*):
+  - **Manual only** (default): keeps standard text extraction for normal highlights (byte-identical output and hashes to v3.2.3 when no manual snapshots exist) and exports PNGs only for **Capture area snapshot** rectangles and **Snapshot**-marked highlights.
+  - **Auto (areas & equations)**: also exports PNG crops for empty area selections and suspect math formulas (Unicode math symbols, replacement glyphs, TeX/subscript notation, high operator density, or short `=` equations).
+  - **All PDF highlights**: exports a PNG crop for every paged highlight in the book.
 - **Storage & cleanup**: images are saved as `snapshots/<Book>-p<page>-<id>.png` (customizable via *Settings -> Export -> File names & folders -> Snapshots folder* with automatic migration), compatible with *Keep my notes* comment preservation and automatic local buffer cleanup after cloud upload.
 
 ```markdown
@@ -602,8 +606,16 @@ For fixed-page documents (PDF, DjVu, CBZ), **PDF area snapshots** exports high-D
   <figcaption>Math equations exported as high-DPI PNG snapshots inside Obsidian, paired with page metadata and personal notes.</figcaption>
 </figure>
 
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-32-current-book-capture-area-snapshot.svg" alt="Tomedown menu with Capture area snapshot in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+</figure>
+
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-31-capture-snapshot-in-action.svg" alt="Zotero-style Capture area snapshot rectangle selector in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+</figure>
+
 <figure class="doc-device-figure doc-device-figure-wide">
-  <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and PDF area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
+  <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and Area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
 </figure>
 
 ## Reading Digest (`00 - Reading Digest.md`)

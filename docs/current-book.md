@@ -97,7 +97,12 @@ Every row inside **Current book → Format & layout** displays `Global` on the r
    - **Personal notes format**: **Inline**, **Callout ([!note])**, or **Footnotes** (`[^1]`).
    - **Chapter headings**: **Heading 1**, **Heading 2**, **Heading 3**, or **None (continuous list)**.
    - **Page bookmarks & Handwritten notes**: Enable or disable bookmarks and stylus vector SVG extraction (`drawings/*.svg`) for this book.
-   - **PDF area snapshots**: Override snapshot mode (**Off**, **Auto (areas & equations)**, or **All highlights**) for this book alone.
+   - **Area snapshots**: Override snapshot mode (**Manual only**, **Auto (areas & equations)**, or **All PDF highlights**) for this book alone.
+   - **Capture area snapshot** (in the main *Tomedown* menu while reading any PDF or EPUB): opens the Zotero-style rectangle selector (**Capture** / **Capture + Note**) for figures, equations, or arbitrary regions.
+
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-32-current-book-capture-area-snapshot.svg" alt="Tomedown menu with Capture area snapshot in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+</figure>
 4. **Book page ▸**: Full per-book parity with [Settings → Notes & highlights → Book page](settings.md#book-page-section-styles):
    - **Book title in body**, **Book cover**, and **Overview style** (`Inline / Heading`, `Classic blockquote`, `Callout ([!summary])`, or `Table`).
    - **Reading dashboard**, **Book synopsis** (revealing **Synopsis display** only while active—so you can disable the synopsis on an academic essay while keeping it on novels), **Tags in body**, and **Special highlights showcase**.
