@@ -184,6 +184,34 @@ If your device supports a stylus (e.g. Kindle Scribe, Kobo Sage/Elipsa, Android 
   <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
 </figure>
 
+## Area snapshots (equations, figures & regions)
+
+For equations, diagrams, or any region that does not extract cleanly as text, Tomedown exports crisp full-colour PNGs into `snapshots/` (customizable via **Settings → Export → File names & folders → Snapshots folder**):
+
+- **Capture area snapshot (PDF, DjVu, CBZ & EPUB)**: open **Tomedown → Capture area snapshot** (or bind **Tomedown: Capture area snapshot** under *Gesture manager → Reader*) to draw, move, and resize a selection rectangle, then tap **Capture** or **Capture + Note**. On PDF/DjVu/CBZ pages, regions are rendered at up to 4× DPI; on EPUBs, the clean page region is captured into `.sdr` and copied to `snapshots/`.
+- **Per-highlight `Snapshot` toggle (PDF/DjVu/CBZ)**: tap **Snapshot** in the text selection menu or quick edit popup to force any highlight to export as a PNG.
+- **Area snapshots modes**: choose **Manual only** *(default — normal highlights remain clean text)*, **Auto (areas & equations)**, or **All PDF highlights** globally or per book.
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · PDF equation snapshots</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/snapshots-clean.png" alt="PDF math equations exported as crisp PNG snapshots inside an Obsidian note" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Math equations exported as high-DPI PNG snapshots inside Obsidian, paired with page metadata and personal notes.</figcaption>
+</figure>
+
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-31-capture-snapshot-in-action.svg" alt="Zotero-style Capture area snapshot rectangle selector in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+</figure>
+
+<figure class="doc-device-figure doc-device-figure-wide">
+  <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and Area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
+</figure>
+
 ## Personal notes format, details, chapters & context
 
 In **Settings → Notes & highlights**:

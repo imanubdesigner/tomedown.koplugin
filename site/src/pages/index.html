@@ -249,10 +249,11 @@
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m18 2-3 3-9 9-4 1 1-4 9-9 3-3a2.12 2.12 0 0 1 3 3z"/><path d="M9 15l-5 5"/></svg>
                 </span>
               </div>
-              <h3>Stylus vector sketches &amp; smart notes</h3>
-              <p>Extracts KOReader handwritten stylus strokes directly from <code>.sdr</code> metadata into crisp <code>drawings/*.svg</code> vector files, captures surrounding sentence context, and formats personal notes cleanly as inline prose, <code>[!note]</code> callouts, or Markdown footnotes.</p>
+              <h3>Stylus sketches, area snapshots &amp; smart notes</h3>
+              <p>Extracts KOReader handwritten stylus strokes into crisp <code>drawings/*.svg</code> vectors, captures equations and figures with Zotero-style <strong>Capture area snapshot</strong> (or the per-highlight <strong>Snapshot</strong> toggle) into <code>snapshots/*.png</code> across PDF, DjVu, CBZ, and EPUB, and formats personal notes cleanly.</p>
               <div class="bento-visual bento-styles" aria-hidden="true">
                 <code class="b-style-hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg> drawings/*.svg</code>
+                <code class="b-style-hl">snapshots/*.png</code>
                 <code>**Note** — Inline</code>
                 <code>&gt; [!note] Callout</code>
                 <code>[^hl-1] Footnotes</code>
@@ -425,6 +426,10 @@
               <details>
                 <summary>How are stylus handwritten notes exported?</summary>
                 <p>Tomedown reads KOReader’s vector stroke data from each book’s <code>.sdr</code> folder and renders clean, resolution-independent <code>drawings/*.svg</code> files embedded right alongside the corresponding page and chapter.</p>
+              </details>
+              <details>
+                <summary>Can I capture equations, figures, or page areas as images?</summary>
+                <p>Yes. Use <strong>Tomedown → Capture area snapshot</strong> (also bindable under <em>Gesture manager → Reader</em>) to draw, move, and resize a rectangle on PDF, DjVu, CBZ, or EPUB pages and save it as a crisp PNG in <code>snapshots/</code>. On PDFs you can also tap the per-highlight <strong>Snapshot</strong> toggle, or switch <strong>Area snapshots</strong> between <em>Manual only</em> (default), <em>Auto (areas &amp; equations)</em>, and <em>All PDF highlights</em>.</p>
               </details>
               <details>
                 <summary>Will re-exporting erase notes I wrote in my vault?</summary>

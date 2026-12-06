@@ -19,6 +19,10 @@ Anywhere KOReader runs (Kindle, Kobo, Android, PocketBook…). The plugin is pla
 
 Yes. On devices supporting a pen or stylus (Kindle Scribe, Kobo Sage/Elipsa, Android e-ink, or via KOReader's `pencil.koplugin`), Tomedown extracts pen drawings from `.sdr` folders, renders vector point sequences into scalable SVG images, and embeds them directly in your notes inside the `drawings/` folder (configured in **Settings → Export → File names & folders → Drawings folder**).
 
+### Can I capture equations, figures, or page areas as PNG snapshots?
+
+Yes. Open **Tomedown → Capture area snapshot** (or bind **Tomedown: Capture area snapshot** under *Gesture manager → Reader*) to draw, move, and resize a Zotero-style selection rectangle on **PDF, DjVu, CBZ, or EPUB** pages and save it as a PNG in `snapshots/`. On PDFs you can also force any highlight to export as a PNG via the **Snapshot** toggle in the highlight menu, or set **Settings → Notes & highlights → Area snapshots** to **Manual only** *(default)*, **Auto (areas & equations)**, or **All PDF highlights**.
+
 ### Can I backup and restore my Tomedown configuration?
 
 Yes. In **Settings → Export**, tap **Export settings to file** to save a snapshot of all your settings to `tomedown_settings_backup.lua`. You can restore your configuration at any time using **Restore settings from backup…**.
@@ -47,7 +51,7 @@ Tomedown automatically splits Calibre/EPUB subject facets (like `Fiction -- Myst
 
 ### Can I customize highlight styles or frontmatter for just one book?
 
-Yes. Open the book, go to **Tomedown → Current book → Format & layout**, and override export format, Markdown style, personal notes format, highlight details, chapter headings, context, book cover, page bookmarks, handwritten notes, or **Book page** sections (including **Section styles** and **Frontmatter fields**) for that book alone.
+Yes. Open the book, go to **Tomedown → Current book → Notes & highlights**, and override export format, Markdown style, personal notes format, highlight details, chapter headings, context, book cover, page bookmarks, handwritten notes, area snapshots, or **Book page** sections (including **Section styles** and **Frontmatter fields**) for that book alone.
 
 ### Can I export only certain selected books?
 
