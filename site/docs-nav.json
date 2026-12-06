@@ -6,6 +6,7 @@
     ]},
     {"title": "Formats & Output", "items": [
       {"slug": "file-format", "src": "docs/file-format.md", "title": "Formats & Output", "description": "What .md, .txt, 00 - Index.md, covers, and page bookmarks look like."},
+      {"slug": "style-compatibility", "src": "docs/style-compatibility.md", "title": "Style Compatibility", "description": "What works natively or falls back across Obsidian, Standard (GitHub / HTML), and CommonMark."},
       {"slug": "reading-digest", "src": "extra/reading-digest.md", "title": "Reading Digest", "description": "Consolidated chronological journal of all daily highlights."}
     ]},
     {"title": "Customization", "items": [
@@ -14,6 +15,7 @@
     ]},
     {"title": "Using Tomedown", "items": [
       {"slug": "settings", "src": "docs/settings.md", "title": "Menu & Settings", "description": "Every menu entry in Export, Index & library, Notes & highlights, Book info, Cloud upload, My notes, and App & updates."},
+      {"slug": "options-reference", "src": "docs/options-reference.md", "title": "Options Reference", "description": "Single-page reference of every setting, default, choice, and per-book override."},
       {"slug": "current-book", "src": "docs/current-book.md", "title": "Current book", "description": "In-reader controls: Book summary, highlights & notes cards, Format & layout overrides, and Book visibility."},
       {"slug": "keep-my-notes", "src": "docs/keep-my-notes.md", "title": "Keep my notes", "description": "Write in the file; the next export folds highlights in without erasing your notes."}
     ]},

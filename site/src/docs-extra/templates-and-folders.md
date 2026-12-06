@@ -71,9 +71,11 @@ Configure in **Settings → Export → File names & folders → Folder organizat
 - **By series**: groups multi-volume series into dedicated folders.
 - **By reading status**: organizes books by status (`Reading`, `Complete`, `Abandoned`).
 
-### 3. Covers folder & Drawings folder
+### 3. Covers, Drawings & Snapshots folders
 - **Covers folder**: custom folder name for extracted cover images (defaults to `covers`, e.g. `_covers` or `assets`, with automatic migration). Available when *Book cover* is enabled in **Settings → Notes & highlights → Book page**.
 - **Drawings folder**: custom folder name for extracted stylus sketches and vector SVG drawings (defaults to `drawings`). Available when *Handwritten notes* is enabled in **Settings → Notes & highlights**.
+- **Snapshots folder**: custom folder name for area snapshot PNGs (defaults to `snapshots`). Used by **Capture area snapshot** and by highlights marked with **Snapshot**.
+- All three folder names accept nested paths up to 3 levels (for example `assets/covers`), and existing files migrate automatically when you rename a folder.
 
 ## Index & library (`00 - Index.md`)
 
@@ -87,8 +89,10 @@ In **Settings → Index & library**, you can tailor the library index:
 - **Tags display**: choose **Show all** *(default)*, **First 3 (+N)** for a compact badge, or **Collapsible (<details>)** to fold long tag lists behind an expandable dropdown.
 - **Reading now section**: repeats currently active books in a dedicated top section.
 - **Completed books**: generates a `### Completed books` trophy showcase celebrating finished volumes with ratings and stats.
-- **Library dashboard**: renders a top-level reading overview table with total books, completed count, and progress.
-- **Tag cloud**: generates an alphabetical directory of all tags with volume counts at the bottom of the index.
+- **Library dashboard**: adds a summary block at the top of the index with total books, completed books, books in progress, and total highlights (plus special highlight counts and a link to the Reading digest when active).
+- **Tag cloud**: adds a directory of all tags with volume counts above the main books table, most used first.
+
+When several sections are enabled, the index lists them in this order: Library dashboard, Tag cloud, Completed books, Reading now, series, and finally the full books table.
 
 <figure class="doc-device-figure">
   <img src="{{base}}/assets/img/docs-07-index-library-menu.svg" alt="Settings → Index &amp; library menu in KOReader" width="463" height="647" loading="lazy" decoding="async" />
@@ -100,7 +104,7 @@ In **Settings → Index & library**, you can tailor the library index:
 - **Settings export & restore** *(Settings → Export)*:
   - **Export settings to file**: writes a portable backup of all your Tomedown options to `tomedown_settings_backup.lua`.
   - **Restore settings from backup…**: restores your exact configuration from `tomedown_settings_backup.lua` with a confirmation dialog.
-  - **Delete all backup copies…**: inside **Settings → Export → Backup copies**, scans your vault and safely removes stale `.bak` copies while keeping all original notes intact.
+  - **Delete all backup copies…**: inside **Settings → Export → Backup copies**, removes every `.bak` file in your library with one confirmation, including *Saved notes* (`.bak`) that may be the only copy of notes you wrote. Your exported notes are not touched. See [Keep my notes](keep-my-notes.md) before using it.
 
 ## Manage books anywhere (Long-press shortcuts)
 

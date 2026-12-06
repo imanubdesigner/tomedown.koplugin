@@ -27,7 +27,7 @@ Per-book choices, notes headings, tags, visibility, and format overrides live in
 | *Export when I close a book* | Off by default: exports the book when you close it, and again (silently, no network) before the device suspends |
 | *Reading digest (00 - Reading Digest.md)* | Off by default: creates a consolidated chronological digest (`00 - Reading Digest.md`) grouping highlights across all books by day, with literary dates (`16 Nov 2026`) and clean quote times (`09:41`). When enabled, reveals the **Digest style** selector right below it |
 | *Digest style: %1* | Shown while *Reading digest* is enabled: sets the visual style of `00 - Reading Digest.md` via **Follow book style** (tracks *Book style* automatically, on by default) or an independent choice among **Minimal symbols**, **Emoji**, **Code badges**, and **Editorial** |
-| *Backup copies (%1)* | Opens the backups submenu listing existing `.bak` copies across your library with real file dates (`Saved notes · 16 Nov 26`, `Latest snapshot · 14 Nov 26`). Includes **Delete all backup copies…** to clean stale copies with a single confirmation. When no backups exist, the row is disabled with `None` on the right |
+| *Backup copies (%1)* | Opens the backups submenu listing existing `.bak` copies across your library with real file dates (`Saved notes · 16 Nov 26`, `Latest snapshot · 14 Nov 26`). Includes **Delete all backup copies…**, which removes every backup in the library with one confirmation, including *Saved notes* (`.bak`) that may be the only copy of your personal notes (see [Keep my notes](keep-my-notes.md#the-backup-copies)). When no backups exist, the row is disabled with `None` on the right |
 | *Export settings to file* | Exports all Tomedown configuration options deterministically to `tomedown_settings_backup.lua` inside your local export folder |
 | *Restore settings from backup…* | Safely restores your Tomedown configuration from `tomedown_settings_backup.lua` with a confirmation dialog |
 
@@ -49,11 +49,12 @@ Covers are always exported in full colour, whatever the device: the extraction f
 | *Tags display: %1* | How tags appear in the index: **Show all** (default), **First 3 (+N)** (shows the first 3 tags with a compact badge for remaining tags), or **Collapsible (<details>)** (folds all tags behind an expandable dropdown) |
 | *Reading now section* | On by default: repeats books currently being read in a *Reading now* section above the full table, latest opening first |
 | *Completed books* | Off by default: adds a trophy showcase section (`### Completed books`) highlighting finished volumes with stars and reading metrics |
-| *Library dashboard* | Off by default: renders a high-level library summary table with total books, completed count, and overall reading progress |
-| *Tag cloud* | Off by default: generates an alphabetical tag cloud section at the bottom of the index with occurrence counts for each tag |
+| *Library dashboard* | Off by default: adds a summary block at the top of the index with total books, completed books, books in progress, and total highlights (plus special highlight counts and a link to the Reading digest when active) |
+| *Tag cloud* | Off by default: adds a tag cloud section above the main books table, listing every tag with its book count, most used first (ties in alphabetical order) |
 
 Changing any option in **Index & library** marks the index as stale, so the next export rebuilds `00 - Index.md` alone even when every book is unchanged.
 
+<a id="notes-highlights"></a>
 ## Notes & highlights
 
 <figure class="doc-device-figure">
@@ -82,6 +83,7 @@ Changing any option in **Index & library** marks the index as stale, so the next
   <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and Area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
 </figure>
 
+<a id="book-page-section-styles"></a>
 ### Book page & Section styles
 
 Inside **Settings → Notes & highlights → Book page**:
@@ -145,7 +147,7 @@ The import itself is always explicit: *Current book → Book info → Import boo
 |---|---|
 | *Upload to cloud* | Any WebDAV, Dropbox, or FTP server works; off on a fresh install (local-first) |
 | *Destination: %1 ▸* | Unified cloud target submenu showing the current server and path (or `Not set` on the right). Inside: **Choose in cloud storage…** (opens KOReader's cloud browser), **Enter remote path…** (manual folder override, e.g. `/Bookshelf/Kindle`), and **Clear remote path…** (shown when a manual remote path is set) |
-| *Setup cloud via phone (QR)…* | Starts a temporary local Wi-Fi pairing server with a one-time link and displays a QR code on the e-reader. Scan it from your phone (same Wi-Fi) to configure **Koofr**, **Nextcloud**, **WebDAV**, **Dropbox**, or **FTP** from a mobile page without typing URLs or app passwords on the e-ink keyboard; saves directly into KOReader's native `cloudstorage.lua` and selects it in Tomedown |
+| *Setup cloud via phone (QR)…* | Starts a temporary local Wi-Fi pairing server with a one-time link and displays a QR code on the e-reader. Scan it from your phone (same Wi-Fi) to configure **Koofr**, **Nextcloud**, **WebDAV**, **Dropbox**, or **FTP** from a mobile page without typing URLs or app passwords on the e-ink keyboard; saves directly into KOReader's native `cloudstorage.lua` and selects it in Tomedown. **The pairing page runs over plain HTTP, so the credentials you type travel unencrypted on your Wi-Fi: use it only on a network you trust** |
 | *Re-upload all files…* | Confirms and re-uploads all local notes, index, covers, and drawings to the configured cloud destination |
 
 ## My notes
@@ -170,7 +172,7 @@ The import itself is always explicit: *Current book → Book info → Import boo
 
 | Entry | What it does |
 |---|---|
-| *Top bar icon* | On by default: places the dedicated Tomedown icon directly in KOReader's top navigation bar |
+| *Top bar icon* | Off by default: places the dedicated Tomedown icon directly in KOReader's top navigation bar |
 | *Check for updates (vX)* | Doubles as the version display: checks GitHub for newer stable releases, shows their notes, and can install the update right away (**Update and restart**) |
 | *Release channel: %1 ▸* | Opens the release channel submenu (**Stable** or **Beta** radio buttons, plus beta update check and rollback controls below) |
 | *Check for updates in background* | Off by default: runs a quiet check when KOReader starts and when the menu opens (at most once an hour) and notifies you of a new stable release |

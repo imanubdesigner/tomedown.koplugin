@@ -70,7 +70,7 @@ The card browser allows you to review and manage your annotations without leavin
 | **Short tap** | **Jump to passage**: Instantly navigates to the highlighted location in the book (`GotoXPointer` on reflowable EPUBs, `GotoPage` on PDFs) | **Jump to passage**: Navigates directly to the page and sentence where the note was recorded |
 | **Long-press** | **Toggle ★ Special**: Star or unstar the passage in place without leaving the card. The change is persisted immediately to KOReader's `.sdr` file | **Edit note**: Opens KOReader's `InputDialog` showing your existing note. You can edit the text, append thoughts, or clear it completely |
 
-<a id="style--format-overrides"></a>
+<a id="format-layout-overrides"></a>
 ## Format & layout overrides
 
 By default, every book follows your library-wide defaults configured in [Settings → Notes & highlights](settings.md#notes-highlights) and [Settings → Export](settings.md#export). Under **Current book → Format & layout**, you can customize settings for a single volume without affecting the rest of your library:
@@ -119,6 +119,7 @@ When you select **Standard (GitHub / HTML)** or **CommonMark (no HTML)** for a b
 - Obsidian-specific style options (such as *Callout ([!summary])* in Overview style or *Callout ([!note])* in Personal notes format) automatically fall back to universal Markdown for that volume.
 - Choosing **CommonMark (no HTML)** additionally strips all inline HTML (`<details>`, `<img>`, `<br>`) and extracts a compact `260×390 px` cover image sized for pure `![Title](covers/...)` renderers; switching back to **Obsidian** or **Standard** automatically re-extracts the full `800×1200 px` cover on the next export.
 
+<a id="book-info-metadata"></a>
 ## Book info & Metadata
 
 Under **Current book → Book info**, you can enrich your book note with extended metadata tracked by KOReader:
