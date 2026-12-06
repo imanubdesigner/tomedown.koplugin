@@ -98,17 +98,18 @@ Every row inside **Current book → Format & layout** displays `Global` on the r
    - **Chapter headings**: **Heading 1**, **Heading 2**, **Heading 3**, or **None (continuous list)**.
    - **Page bookmarks & Handwritten notes**: Enable or disable bookmarks and stylus vector SVG extraction (`drawings/*.svg`) for this book.
    - **Area snapshots**: Override snapshot mode (**Manual only**, **Auto (areas & equations)**, or **All PDF highlights**) for this book alone.
-   - **Capture area snapshot** (in the main *Tomedown* menu while reading any PDF or EPUB): opens the Zotero-style rectangle selector (**Capture** / **Capture + Note**) for figures, equations, or arbitrary regions.
-
-<figure class="doc-device-figure">
-  <img src="{{base}}/assets/img/docs-32-current-book-capture-area-snapshot.svg" alt="Tomedown menu with Capture area snapshot in KOReader" width="463" height="647" loading="lazy" decoding="async" />
-</figure>
 4. **Book page ▸**: Full per-book parity with [Settings → Notes & highlights → Book page](settings.md#book-page-section-styles):
    - **Book title in body**, **Book cover**, and **Overview style** (`Inline / Heading`, `Classic blockquote`, `Callout ([!summary])`, or `Table`).
    - **Reading dashboard**, **Book synopsis** (revealing **Synopsis display** only while active—so you can disable the synopsis on an academic essay while keeping it on novels), **Tags in body**, and **Special highlights showcase**.
    - **Section styles ▸**: Override **Harmonize book styles** and **Book style** (*Minimal symbols*, *Emoji*, *Code badges*, or *Editorial*), or customize individual module styles for this book.
 5. **YAML frontmatter & Frontmatter fields ▸**: Enable or disable YAML frontmatter, hide individual YAML keys, add book-specific custom fields (e.g. `course: Philosophy`), or set a custom key order.
 6. **Reset to global style settings**: Removes all per-book overrides and restores global defaults with a single tap.
+
+While reading any PDF or EPUB, the main **Tomedown** menu also exposes **Capture area snapshot** right below **Export this book** to open the Zotero-style rectangle selector (**Capture** / **Capture + Note**) for figures, equations, or arbitrary regions:
+
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-32-current-book-capture-area-snapshot.svg" alt="Tomedown menu with Capture area snapshot in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+</figure>
 
 ### Selecting Markdown style for a book
 

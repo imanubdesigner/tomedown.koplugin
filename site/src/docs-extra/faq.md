@@ -51,7 +51,7 @@ Tomedown automatically splits Calibre/EPUB subject facets (like `Fiction -- Myst
 
 ### Can I customize highlight styles or frontmatter for just one book?
 
-Yes. Open the book, go to **Tomedown → Current book → Notes & highlights**, and override export format, Markdown style, personal notes format, highlight details, chapter headings, context, book cover, page bookmarks, handwritten notes, area snapshots, or **Book page** sections (including **Section styles** and **Frontmatter fields**) for that book alone.
+Yes. Open the book, go to **Tomedown → Current book → Format & layout**, and override export format, Markdown style, personal notes format, highlight details, chapter headings, context, book cover, page bookmarks, handwritten notes, area snapshots, or **Book page** sections (including **Section styles** and **Frontmatter fields**) for that book alone.
 
 ### Can I export only certain selected books?
 
