@@ -573,6 +573,23 @@ For devices equipped with a stylus (Kindle Scribe, Kobo Sage/Elipsa, Onyx Boox, 
   <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
 </figure>
 
+## PDF, DjVu, and CBZ area snapshots
+
+For fixed-page documents (PDF, DjVu, CBZ), **PDF area snapshots** exports high-DPI full-colour PNG crops of highlighted regions instead of raw or garbled text extractions:
+
+- **Three modes** (configured globally under *Settings -> Notes & highlights -> PDF area snapshots*, or per book under *Current book -> Format & layout*):
+  - **Off** (default): keeps standard text extraction and `*Area highlight*` markers with byte-identical output and hashes to v3.2.3.
+  - **Auto (areas & equations)**: exports PNG crops for area selections and suspect math formulas (Unicode math symbols, replacement glyphs, TeX/subscript notation, high operator density, or short `=` equations).
+  - **All highlights**: exports a PNG crop for every paged highlight in the book.
+- **Storage & cleanup**: images are saved as `snapshots/<Book>-p<page>-<id>.png` (customizable via *Settings -> Export -> File names & folders -> Snapshots folder* with automatic migration), compatible with *Keep my notes* comment preservation and automatic local buffer cleanup after cloud upload.
+
+```markdown
+> ![Highlighted area · p. 6](snapshots/Author%20-%20Title-p6-b72e822b.png)
+
+- **p. 6** · 6 Dec 2026 | 09:08
+  - **Note** — *Note for PDF MATH*
+```
+
 ## Reading Digest (`00 - Reading Digest.md`)
 
 When *Reading digest (00 - Reading Digest.md)* is enabled in *Settings → Export* (or exported on demand via *Tomedown → All books → Export reading digest*), Tomedown compiles a chronological reading journal grouping all highlights across your whole library by day:
