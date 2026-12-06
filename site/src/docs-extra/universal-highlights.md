@@ -204,13 +204,51 @@ For equations, diagrams, or any region that does not extract cleanly as text, To
   <figcaption>Math equations exported as high-DPI PNG snapshots inside Obsidian, paired with page metadata and personal notes.</figcaption>
 </figure>
 
-<figure class="doc-device-figure">
-  <img src="{{base}}/assets/img/docs-31-capture-snapshot-in-action.svg" alt="Zotero-style Capture area snapshot rectangle selector in KOReader" width="463" height="647" loading="lazy" decoding="async" />
-</figure>
-
-<figure class="doc-device-figure doc-device-figure-wide">
-  <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and Area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
-</figure>
+<div class="spotlight doc-spotlight" role="region" aria-label="Area snapshots workflow and settings in KOReader">
+  <div class="spotlight-tabs" role="tablist" aria-label="Area snapshots views">
+    <button type="button" class="spotlight-tab is-active" role="tab" aria-selected="true" aria-controls="snap-capture-slide" id="tab-snap-capture">
+      <span class="spotlight-tab-num">01</span>
+      <span class="spotlight-tab-text">
+        <strong>Capture area in action</strong>
+        <span class="spotlight-tab-sub">Draw, move &amp; resize on page</span>
+      </span>
+    </button>
+    <button type="button" class="spotlight-tab" role="tab" aria-selected="false" aria-controls="snap-menu-slide" id="tab-snap-menu">
+      <span class="spotlight-tab-num">02</span>
+      <span class="spotlight-tab-text">
+        <strong>Reader menu</strong>
+        <span class="spotlight-tab-sub">Capture area snapshot</span>
+      </span>
+    </button>
+    <button type="button" class="spotlight-tab" role="tab" aria-selected="false" aria-controls="snap-settings-slide" id="tab-snap-settings">
+      <span class="spotlight-tab-num">03</span>
+      <span class="spotlight-tab-text">
+        <strong>Area snapshots modes</strong>
+        <span class="spotlight-tab-sub">Manual only · Auto · All</span>
+      </span>
+    </button>
+  </div>
+  <div class="spotlight-stage">
+    <figure class="spotlight-slide is-active" id="snap-capture-slide" role="tabpanel" aria-labelledby="tab-snap-capture">
+      <div class="doc-device-figure">
+        <img src="{{base}}/assets/img/docs-31-capture-snapshot-in-action.svg" alt="Zotero-style Capture area snapshot rectangle selector in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+      </div>
+      <figcaption class="spotlight-caption">Draw, move, or resize the selection rectangle on any PDF or EPUB page, then tap <strong>Capture</strong> or <strong>Capture + Note</strong>.</figcaption>
+    </figure>
+    <figure class="spotlight-slide" id="snap-menu-slide" role="tabpanel" aria-labelledby="tab-snap-menu">
+      <div class="doc-device-figure">
+        <img src="{{base}}/assets/img/docs-32-current-book-capture-area-snapshot.svg" alt="Tomedown menu with Capture area snapshot in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+      </div>
+      <figcaption class="spotlight-caption">Launch <strong>Capture area snapshot</strong> directly from the Tomedown menu (or bind it to a gesture under <em>Gesture manager → Reader</em>).</figcaption>
+    </figure>
+    <figure class="spotlight-slide" id="snap-settings-slide" role="tabpanel" aria-labelledby="tab-snap-settings">
+      <div class="doc-device-figure doc-device-figure-wide">
+        <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and Area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
+      </div>
+      <figcaption class="spotlight-caption">Configure <strong>Area snapshots</strong> globally or per book between <em>Manual only</em> (default), <em>Auto (areas &amp; equations)</em>, and <em>All PDF highlights</em>.</figcaption>
+    </figure>
+  </div>
+</div>
 
 ## Personal notes format, details, chapters & context
 
