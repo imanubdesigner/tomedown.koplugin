@@ -5202,13 +5202,20 @@ function M:bookHighlights(file, filter)
     end
     for __, item in ipairs(annots) do
         if type(item) == "table" and item.drawer ~= nil and not item.deleted
-                and type(item.text) == "string" and item.text ~= "" then
-            if filter == "special" then
-                if item.tomedown_special then out[#out + 1] = item end
-            elseif filter == "notes" then
-                if type(item.note) == "string" and item.note ~= "" then out[#out + 1] = item end
-            else
-                out[#out + 1] = item
+                and item.drawer ~= "pencil" and item.drawer ~= "stylus"
+                and not item.handwritten then
+            local has_text = type(item.text) == "string" and item.text:match("%S") ~= nil
+            local has_area = item.tomedown_snapshot == true
+                or type(item.pos0) == "table"
+                or (type(item.pboxes) == "table" and type(item.pboxes[1]) == "table")
+            if has_text or has_area then
+                if filter == "special" then
+                    if item.tomedown_special then out[#out + 1] = item end
+                elseif filter == "notes" then
+                    if type(item.note) == "string" and item.note ~= "" then out[#out + 1] = item end
+                else
+                    out[#out + 1] = item
+                end
             end
         end
     end
@@ -5250,14 +5257,94 @@ function M:openBookHighlights(file, filter, page_num)
         return s .. "…"
     end
 
+    local function jumpPos(item, target_page)
+        local boxes
+        if open and open.document and type(open.document.getPageBoxesFromPositions) == "function"
+                and type(item.pos0) == "table" and type(item.pos1) == "table" then
+            local ok_b, res = pcall(open.document.getPageBoxesFromPositions,
+                open.document, target_page, item.pos0, item.pos1)
+            if ok_b and type(res) == "table" and #res > 0 then
+                boxes = res
+            end
+        end
+        if not boxes and type(item.pboxes) == "table" and #item.pboxes > 0 then
+            if type(item.pos0) ~= "table" or not item.pos0.page or item.pos0.page == target_page then
+                boxes = item.pboxes
+            end
+        end
+        local x, y, h
+        if boxes then
+            for __, b in ipairs(boxes) do
+                if type(b) == "table" and tonumber(b.y) then
+                    local by = tonumber(b.y)
+                    if not y or by < y then
+                        y = by
+                        x = tonumber(b.x) or x
+                        h = tonumber(b.h) or h
+                    end
+                end
+            end
+        end
+        if not y and type(item.pos0) == "table" and tonumber(item.pos0.y) then
+            y = tonumber(item.pos0.y)
+            x = tonumber(item.pos0.x)
+        end
+        if not y then
+            return nil
+        end
+        local view = open and open.view
+        local zoom = (view and view.state and tonumber(view.state.zoom)) or nil
+        if not zoom or zoom <= 0 then
+            zoom = 1
+        end
+        local vis_h = view and view.visible_area and tonumber(view.visible_area.h) or nil
+        local vis_w = view and view.visible_area and tonumber(view.visible_area.w) or nil
+        local pad_y = (vis_h and vis_h > 0)
+            and (vis_h * 0.12 / zoom)
+            or math.max((h or 16) * 2.5, 36)
+        local pad_x = (vis_w and vis_w > 0)
+            and (vis_w * 0.04 / zoom)
+            or 20
+        return {
+            x = math.max(0, (x or 0) - pad_x),
+            y = math.max(0, y - pad_y),
+        }, zoom
+    end
+
     local function jumpToItem(item)
         if not open or not item then return end
+        if open.link and type(open.link.addCurrentLocationToStack) == "function" then
+            open.link:addCurrentLocationToStack()
+        end
         if type(item.pos0) == "string" and item.pos0:sub(1, 1) == "/" then
-            open:handleEvent(Event:new("GotoXPointer", item.pos0))
+            open:handleEvent(Event:new("GotoXPointer", item.pos0, item.pos0))
         elseif type(item.page) == "string" and item.page:sub(1, 1) == "/" then
-            open:handleEvent(Event:new("GotoXPointer", item.page))
+            open:handleEvent(Event:new("GotoXPointer", item.page, item.pos0))
         elseif tonumber(item.pageno or item.page) then
-            open:handleEvent(Event:new("GotoPage", tonumber(item.pageno or item.page)))
+            local target_page = tonumber(item.pageno or item.page)
+            -- Reset view to top of target_page first: in KOReader's ReaderPaging:onGotoPage,
+            -- GotoPage(p, pos) skips PageUpdate when p == current_page (which in scroll mode
+            -- is the bottom-most visible page) and pans relatively from the old scroll offset.
+            open:handleEvent(Event:new("GotoPage", target_page))
+            local pos, zoom = jumpPos(item, target_page)
+            if not pos then
+                return
+            end
+            local view = open.view
+            if view then
+                local pa = view.page_area
+                local va = view.visible_area
+                if view.page_scroll then
+                    if pa and tonumber(pa.y) and math.floor(pos.y * zoom + 0.001) <= tonumber(pa.y) then
+                        return
+                    end
+                elseif pa and va and tonumber(va.w) and tonumber(va.h)
+                        and tonumber(pa.w) and tonumber(pa.h)
+                        and va.w >= pa.w and va.h >= pa.h then
+                    return
+                end
+            end
+            open:handleEvent(Event:new("GotoPage", target_page, pos))
         end
     end
 
@@ -5326,6 +5413,8 @@ function M:openBookHighlights(file, filter, page_num)
         end
 
         local has_note = type(item.note) == "string" and item.note ~= ""
+        local has_text = type(item.text) == "string" and item.text:match("%S") ~= nil
+        local fallback_label = "[" .. (item.tomedown_snapshot and _("Area snapshot") or _("Area highlight")) .. "]"
         local prefix = item.tomedown_special and "★ " or "• "
         if has_note then
             prefix = prefix .. "✎ "
@@ -5335,16 +5424,21 @@ function M:openBookHighlights(file, filter, page_num)
         if type(item.chapter) == "string" and item.chapter ~= "" then
             loc[#loc + 1] = item.chapter
         end
-        if item.pageno then
-            loc[#loc + 1] = "p. " .. tostring(item.pageno)
+        local pageno = item.pageno or (type(item.page) == "number" and item.page) or nil
+        if pageno then
+            loc[#loc + 1] = "p. " .. tostring(pageno)
         end
-        if is_notes and type(item.text) == "string" and item.text ~= "" then
-            loc[#loc + 1] = "“" .. snippet(item.text, 40) .. "”"
+        if is_notes then
+            if has_text then
+                loc[#loc + 1] = "“" .. snippet(item.text, 40) .. "”"
+            else
+                loc[#loc + 1] = fallback_label
+            end
         end
 
         local row_label = is_notes
             and ("✎ " .. snippet(item.note, 90))
-            or (prefix .. snippet(item.text, 85))
+            or (prefix .. (has_text and snippet(item.text, 85) or fallback_label))
 
         list_group[#list_group + 1] = VerticalSpan:new{ width = gap_s }
         local row_btn = Button:new{

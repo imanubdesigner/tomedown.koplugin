@@ -1480,6 +1480,9 @@ msgstr "Notiz zum Bereichs-Snapshot hinzufügen"
 msgid "Selection is outside the page area"
 msgstr "Auswahl liegt außerhalb des Seitenbereichs"
 
+msgid "Area snapshot"
+msgstr "Bereichs-Snapshot"
+
 msgid "Area snapshot saved"
 msgstr "Bereichs-Snapshot gespeichert"
 

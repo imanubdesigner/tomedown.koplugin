@@ -1480,6 +1480,9 @@ msgstr "Adicionar nota à captura de área"
 msgid "Selection is outside the page area"
 msgstr "A seleção está fora da área da página"
 
+msgid "Area snapshot"
+msgstr "Captura de área"
+
 msgid "Area snapshot saved"
 msgstr "Captura de área salva"
 

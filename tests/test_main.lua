@@ -6764,7 +6764,109 @@ do
         T.check(idx_ok and type(idx_entries) == "table" and #idx_entries >= 1,
             "39d: buildIndexEntries catches buildBook error and keeps valid books")
         T.check(dig_ok and type(dig_books) == "table" and #dig_books >= 1,
-            "39d: buildDigestBooks catches buildBook error and keeps valid books")
+            "39d: buildIndexEntries/buildDigestBooks catch buildBook error")
+
+        -- 39e. bookHighlights includes area snapshots (PDF & EPUB) and native area highlights
+        ;(function()
+        local saved_open = plugin.openReader
+        local snap_annots = {
+            { drawer = "lighten", text = "Regular text", pageno = 1 },
+            { drawer = "lighten", text = "", pageno = 2, pboxes = { { x = 50, y = 120, w = 80, h = 40 } },
+              pos0 = { x = 60, y = 135, page = 2 }, tomedown_snapshot = true, note = "Equation 1" },
+            { drawer = "lighten", text = "", pageno = 3, pos0 = "/body/DocFragment[1]/body/p[2]",
+              tomedown_snapshot = true, tomedown_snapshot_file = "tomedown_snapshots/snap-1.png",
+              tomedown_special = true },
+            { drawer = "lighten", text = "", page = 4, pos0 = { x = 5, y = 5, page = 4 } },
+            { drawer = "pencil", text = "", pageno = 5, pos0 = { x = 1, y = 1, page = 5 } },
+            { drawer = "lighten", text = "Sketch", pageno = 6, handwritten = true },
+            { drawer = "lighten", text = "", pageno = 7 }, -- empty non-area: excluded
+        }
+        local jumped = {}
+        local fake_view
+        plugin.openReader = function()
+            return {
+                annotation = { annotations = snap_annots },
+                view = fake_view,
+                handleEvent = function(_, ev) jumped[#jumped + 1] = ev end,
+            }
+        end
+        local all_hl = plugin:bookHighlights(FILE, "all")
+        local note_hl = plugin:bookHighlights(FILE, "notes")
+        local sp_hl = plugin:bookHighlights(FILE, "special")
+        T.check(#all_hl == 4, "39e: bookHighlights(all) includes text + PDF/EPUB snapshots + native area, excludes pencil/handwritten/empty (got " .. #all_hl .. ")")
+        T.check(#note_hl == 1 and note_hl[1].note == "Equation 1",
+            "39e: bookHighlights(notes) includes note on area snapshot")
+        T.check(#sp_hl == 1 and sp_hl[1].tomedown_snapshot_file == "tomedown_snapshots/snap-1.png",
+            "39e: bookHighlights(special) includes special EPUB area snapshot")
+        local saved_event = package.loaded["ui/event"]
+        package.loaded["ui/event"] = { new = function(_, name, ...) return { name = name, args = { ... } } end }
+        local Button = require("ui/widget/button")
+        local btn_start = #Button.all
+        local before_hl_card = #UIManager.shown
+        plugin:openBookHighlights(FILE, "all")
+        T.check(#UIManager.shown == before_hl_card + 1,
+            "39e: openBookHighlights renders card with area snapshots")
+        -- Tap PDF area snapshot row (2nd item) and EPUB area snapshot row (3rd item)
+        local pdf_btn, epub_btn
+        for b = btn_start + 1, #Button.all do
+            local txt = tostring(Button.all[b].text or "")
+            if txt:find("✎", 1, true) and txt:find("Area snapshot", 1, true) then pdf_btn = Button.all[b] end
+            if txt:find("★", 1, true) and txt:find("Area snapshot", 1, true) then epub_btn = Button.all[b] end
+        end
+        T.check(pdf_btn ~= nil and epub_btn ~= nil,
+            "39e: openBookHighlights renders [Area snapshot] rows for PDF and EPUB")
+        if pdf_btn then pdf_btn.callback() end
+        if epub_btn then epub_btn.callback() end
+        T.check(jumped[1] and jumped[1].name == "GotoPage"
+                and jumped[1].args[1] == 2 and jumped[1].args[2] == nil,
+            "39e: tapping PDF area snapshot resets to top of page first")
+        T.check(jumped[2] and jumped[2].name == "GotoPage"
+                and jumped[2].args[1] == 2 and type(jumped[2].args[2]) == "table"
+                and jumped[2].args[2].x == 30 and jumped[2].args[2].y == 20,
+            "39e: tapping PDF area snapshot pans to padded topmost pbox pos")
+        T.check(jumped[3] and jumped[3].name == "GotoXPointer"
+                and jumped[3].args[1] == "/body/DocFragment[1]/body/p[2]"
+                and jumped[3].args[2] == "/body/DocFragment[1]/body/p[2]",
+            "39e: tapping EPUB area snapshot passes xpointer + marker to GotoXPointer")
+        -- Fit-to-page single-page mode (Kindle/Kobo default): skips redundant second GotoPage
+        jumped = {}
+        fake_view = { page_scroll = false, state = { zoom = 2 },
+            page_area = { x = 0, y = 0, w = 800, h = 1200 },
+            visible_area = { x = 0, y = 0, w = 800, h = 1200 } }
+        btn_start = #Button.all
+        plugin:openBookHighlights(FILE, "all")
+        for b = btn_start + 1, #Button.all do
+            local txt = tostring(Button.all[b].text or "")
+            if txt:find("✎", 1, true) and txt:find("Area snapshot", 1, true) then
+                Button.all[b].callback()
+                break
+            end
+        end
+        T.check(#jumped == 1 and jumped[1].name == "GotoPage" and jumped[1].args[2] == nil,
+            "39e: fit-to-page single-page mode emits only 1 GotoPage event")
+        -- Scroll mode top-of-cropped-page guard: never emits negative scroll pan
+        jumped = {}
+        fake_view = { page_scroll = true, state = { zoom = 2 },
+            page_area = { x = 0, y = 200, w = 800, h = 2000 },
+            visible_area = { x = 0, y = 200, w = 800, h = 1000 } }
+        btn_start = #Button.all
+        plugin:openBookHighlights(FILE, "all")
+        for b = btn_start + 1, #Button.all do
+            local txt = tostring(Button.all[b].text or "")
+            if txt:find("✎", 1, true) and txt:find("Area snapshot", 1, true) then
+                Button.all[b].callback()
+                break
+            end
+        end
+        T.check(#jumped == 1 and jumped[1].name == "GotoPage" and jumped[1].args[2] == nil,
+            "39e: scroll mode skips second GotoPage when pos lies above cropped page_area.y")
+        local before_notes_card = #UIManager.shown
+        plugin:openBookHighlights(FILE, "notes")
+        T.check(#UIManager.shown == before_notes_card + 1,
+            "39e: openBookHighlights(notes) renders card for snapshot note")
+        package.loaded["ui/event"] = saved_event
+        plugin.openReader = saved_open
+        end)()
     end
 end
 
