@@ -145,7 +145,12 @@ function M.screenRectToPageRect(srect, transform_fn)
     if type(p0) ~= "table" or type(p1) ~= "table" then
         return nil, nil
     end
-    local pageno = tonumber(p0.page) or tonumber(p1.page)
+    local p0_page = tonumber(p0.page)
+    local p1_page = tonumber(p1.page)
+    if p0_page and p1_page and math.floor(p0_page) ~= math.floor(p1_page) then
+        return nil, nil
+    end
+    local pageno = p0_page or p1_page
     if not pageno then
         return nil, nil
     end
@@ -539,6 +544,7 @@ local function getOverlayClass()
                             if doc_settings then
                                 doc_settings:saveSetting("annotations", ui.annotation.annotations)
                             end
+                            ui:handleEvent(require("ui/event"):new("AnnotationsModified", { item }))
                         end
                         UIManager:close(dialog)
                     end,

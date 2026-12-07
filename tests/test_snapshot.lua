@@ -519,6 +519,180 @@ local pg_nil, prect_nil = AreaSelect.screenRectToPageRect({ x = 10, y = 10, w = 
 end)
 T.check(pg_nil == nil and prect_nil == nil, "screenRectToPageRect: nil when out of page")
 
+local pg_cross, prect_cross = AreaSelect.screenRectToPageRect({ x = 10, y = 10, w = 50, h = 200 }, function(pos)
+    return { x = pos.x, y = pos.y, page = pos.y < 100 and 4 or 5 }
+end)
+T.check(pg_cross == nil and prect_cross == nil, "screenRectToPageRect: nil when spanning two pages")
+
+-- ------------------------------------------------------------------ computeVerticalTrim (padding & edge bleed)
+local function makeInkRows(h, ranges)
+    local rows = {}
+    for y = 1, h do
+        rows[y] = false
+    end
+    for __, r in ipairs(ranges) do
+        for y = r[1], r[2] do
+            rows[y] = true
+        end
+    end
+    return rows
+end
+
+-- All white -> nil
+T.check(Snapshot.computeVerticalTrim(makeInkRows(100, {}), 4.0) == nil,
+    "computeVerticalTrim: all white -> nil")
+
+-- Excess top and bottom whitespace -> trimmed to PADDING_PT * zoom (8px at 4x)
+local ty0, th0 = Snapshot.computeVerticalTrim(makeInkRows(100, { { 30, 50 } }), 4.0)
+T.check(ty0 == 21 and th0 == 37,
+    "computeVerticalTrim: trims excess whitespace keeping 2pt padding")
+
+-- Bottom bleed sliver (e.g. 'Here' with H+e, ~4.5pt = 18px at 4x, within edge_tol) after >= 3pt gap -> dropped
+local ty1, th1 = Snapshot.computeVerticalTrim(makeInkRows(100, { { 20, 50 }, { 82, 99 } }), 4.0)
+T.check(ty1 == 11 and th1 == 47,
+    "computeVerticalTrim: drops bottom H+e bleed sliver and keeps 2pt pad below main ink")
+
+-- Tight bottom bleed sliver with smaller gap (14px at 4x) -> capped above dropped sliver
+local ty2, th2 = Snapshot.computeVerticalTrim(makeInkRows(100, { { 20, 68 }, { 83, 100 } }), 4.0)
+T.check(ty2 == 11 and th2 == 65,
+    "computeVerticalTrim: caps bottom padding strictly above dropped bleed sliver")
+
+-- Legitimate lowercase-only 2nd line (~4.3pt = 17px at 4x) with descender space below (last_ink=90, outside edge_tol) -> preserved
+local ty_lc, th_lc = Snapshot.computeVerticalTrim(makeInkRows(100, { { 20, 50 }, { 74, 90 } }), 4.0)
+T.check(ty_lc == 11 and th_lc == 87,
+    "computeVerticalTrim: preserves legitimate lowercase second line with descender whitespace")
+
+-- Top bleed sliver -> dropped symmetrically
+local ty3, th3 = Snapshot.computeVerticalTrim(makeInkRows(100, { { 2, 12 }, { 40, 70 } }), 4.0)
+T.check(ty3 == 31 and th3 == 47,
+    "computeVerticalTrim: drops top bleed sliver symmetrically")
+
+-- Full 2nd line / thick bottom content (> 5.5pt = 22px at 4x) even touching bottom edge -> preserved
+local ty4, th4 = Snapshot.computeVerticalTrim(makeInkRows(100, { { 20, 60 }, { 73, 100 } }), 4.0)
+T.check(ty4 == 11 and th4 == 89,
+    "computeVerticalTrim: preserves thick bottom content (e.g. full line or fraction denominator)")
+
+local ty5, th5 = Snapshot.computeVerticalTrim(makeInkRows(100, { { 20, 88 }, { 96, 100 } }), 4.0)
+T.check(ty5 == 11 and th5 == 89,
+    "computeVerticalTrim: preserves thin bottom stroke when gap < 3pt (same formula)")
+
+-- renderRegion with trim = true vs trim = false using pixel-bearing Blitbuffer mock
+local saved_bb_mod = package.loaded["ffi/blitbuffer"]
+local trimmed_writes = {}
+local trim_bb_freed = 0
+local trim_write_fail = false
+
+local function makePixelBB(w, h, ink_fn)
+    local b = {
+        w = w,
+        h = h,
+        _ink = ink_fn,
+        getWidth = function(self) return self.w end,
+        getHeight = function(self) return self.h end,
+        fill = function() end,
+        getPixel = function(self, x, y)
+            local a = (self._ink and self._ink(x, y)) and 0 or 255
+            return { getColor8 = function() return { a = a } end }
+        end,
+        blitFrom = function(self, src, dx, dy, sx, sy, cw, ch)
+            self._blit = { sx = sx, sy = sy, cw = cw, ch = ch }
+        end,
+        writeToFile = function(self, path)
+            if trim_write_fail then
+                return false
+            end
+            trimmed_writes[#trimmed_writes + 1] = { w = self.w, h = self.h, blit = self._blit }
+            writeBytes(path, "PNGTRIM")
+            return true
+        end,
+        free = function()
+            trim_bb_freed = trim_bb_freed + 1
+        end,
+    }
+    return b
+end
+
+package.loaded["ffi/blitbuffer"] = {
+    TYPE_BBRGB32 = 4,
+    COLOR_WHITE = 255,
+    new = function(w, h)
+        -- Full render is h=160 (40pt * 4x): ink at rows 20..79 and bleed sliver at 154..159
+        return makePixelBB(w, h, function(_, y)
+            return (y >= 20 and y <= 79) or (y >= 154 and y <= 159)
+        end)
+    end,
+}
+
+local target_trim = VAULT_DIR .. "/snapshots/render-trim.png"
+local ok_tr = Snapshot.renderRegion(mock_doc, 2, { x = 10, y = 20, w = 100, h = 40 }, target_trim, 2, true)
+T.check(ok_tr == true and #trimmed_writes == 1, "renderRegion trim=true: writes trimmed PNG")
+T.check(trimmed_writes[1].h == 76 and trimmed_writes[1].blit and trimmed_writes[1].blit.sy == 12,
+    "renderRegion trim=true: crops top/bottom whitespace and bottom bleed sliver")
+T.check(trim_bb_freed == 2, "renderRegion trim=true: frees both source and trimmed Blitbuffers")
+
+-- Error path with trim=true still frees both Blitbuffers
+trim_bb_freed = 0
+trim_write_fail = true
+local ok_tr_err = Snapshot.renderRegion(mock_doc, 2, { x = 10, y = 20, w = 100, h = 40 }, target_trim, 2, true)
+T.check(ok_tr_err == false and trim_bb_freed == 2,
+    "renderRegion trim=true error: frees both Blitbuffers on write failure")
+trim_write_fail = false
+
+-- trim = false preserves full height
+trimmed_writes = {}
+trim_bb_freed = 0
+local ok_notrim = Snapshot.renderRegion(mock_doc, 2, { x = 10, y = 20, w = 100, h = 40 }, target_trim, 0, false)
+T.check(ok_notrim == true and trimmed_writes[1].h == 160 and trim_bb_freed == 1,
+    "renderRegion trim=false: preserves exact uncropped height for area captures")
+
+package.loaded["ffi/blitbuffer"] = saved_bb_mod
+
+-- Snapshot.ensure with force = true re-renders existing PNG and passes trim = not is_area
+local force_calls = {}
+local force_book = {
+    file = "/books/force.pdf",
+    base = "ForceBook",
+    annotations = {
+        {
+            text = "x = 1",
+            manual_snapshot = true,
+            snap_src = { page = 1, pboxes = { { x = 10, y = 10, w = 50, h = 20 } } },
+        },
+        {
+            text = "*Area highlight*",
+            area = true,
+            manual_snapshot = true,
+            snap_src = { page = 2, pboxes = { { x = 10, y = 10, w = 50, h = 20 } } },
+        },
+    },
+}
+local function mockForceRender(_, pageno, _, abs_target, pad, trim)
+    force_calls[#force_calls + 1] = { pageno = pageno, pad = pad, trim = trim }
+    writeBytes(abs_target, "FORCE")
+    return true
+end
+Snapshot.ensure(force_book, VAULT_DIR, "snapshots", {
+    mode = "manual",
+    document = { file = "/books/force.pdf", is_locked = false },
+    render_fn = mockForceRender,
+})
+T.check(#force_calls == 2 and force_calls[1].trim == true and force_calls[2].trim == false,
+    "Snapshot.ensure: trim=true for text snapshots and trim=false for area captures")
+force_calls = {}
+Snapshot.ensure(force_book, VAULT_DIR, "snapshots", {
+    mode = "manual",
+    document = { file = "/books/force.pdf", is_locked = false },
+    render_fn = mockForceRender,
+})
+T.check(#force_calls == 0, "Snapshot.ensure: skips existing PNGs when force is unset")
+Snapshot.ensure(force_book, VAULT_DIR, "snapshots", {
+    mode = "manual",
+    force = true,
+    document = { file = "/books/force.pdf", is_locked = false },
+    render_fn = mockForceRender,
+})
+T.check(#force_calls == 2, "Snapshot.ensure: force=true re-renders existing PNGs")
+
 -- cleanupUploadedAssets deletes snapshots even when global snapshot_mode == "off" (Improvement #2)
 local per_book_snap = VAULT_DIR .. "/my_snaps/Book-p1-abcdef12.png"
 writeBytes(per_book_snap, "SNAP")

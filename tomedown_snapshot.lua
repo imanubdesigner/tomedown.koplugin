@@ -246,9 +246,130 @@ function snapshot.matchesBookFile(entry, leaf)
     return entry:match("^" .. esc .. "%-p%d+%-[0-9a-f]+%.png$") ~= nil
 end
 
+--- Trim excess top/bottom whitespace and thin edge-bleed slivers from `row_has_ink`.
+-- `row_has_ink` is a 1-indexed array of booleans for pixel rows `0..h-1`.
+-- @return y0 (0-indexed), crop_h; or nil when no crop is needed.
+function snapshot.computeVerticalTrim(row_has_ink, zoom)
+    if type(row_has_ink) ~= "table" or #row_has_ink == 0 then
+        return nil
+    end
+    local h = #row_has_ink
+    local z = tonumber(zoom) or 1.0
+    if z <= 0 then
+        z = 1.0
+    end
+
+    local first_ink, last_ink
+    for y = 1, h do
+        if row_has_ink[y] then
+            if not first_ink then
+                first_ink = y
+            end
+            last_ink = y
+        end
+    end
+    if not first_ink then
+        return nil
+    end
+
+    local max_bleed = math.max(2, math.floor(5.5 * z + 0.5))
+    local min_gap = math.max(3, math.floor(3.0 * z + 0.5))
+    local keep_pad = math.max(2, math.floor(PADDING_PT * z + 0.5))
+    local edge_tol = 2
+
+    local bleed_cut_bottom
+    if (h - last_ink) <= edge_tol then
+        local band_start = last_ink
+        while band_start > first_ink and row_has_ink[band_start - 1] do
+            band_start = band_start - 1
+        end
+        local band_h = last_ink - band_start + 1
+        if band_h <= max_bleed then
+            local gap = 0
+            local y = band_start - 1
+            while y >= first_ink and not row_has_ink[y] do
+                gap = gap + 1
+                y = y - 1
+            end
+            if gap >= min_gap and (band_start - 1 - gap) >= first_ink then
+                bleed_cut_bottom = band_start - 1
+                last_ink = band_start - 1 - gap
+            end
+        end
+    end
+
+    local bleed_cut_top
+    if (first_ink - 1) <= edge_tol then
+        local band_end = first_ink
+        while band_end < last_ink and row_has_ink[band_end + 1] do
+            band_end = band_end + 1
+        end
+        local band_h = band_end - first_ink + 1
+        if band_h <= max_bleed then
+            local gap = 0
+            local y = band_end + 1
+            while y <= last_ink and not row_has_ink[y] do
+                gap = gap + 1
+                y = y + 1
+            end
+            if gap >= min_gap and (band_end + 1 + gap) <= last_ink then
+                bleed_cut_top = band_end
+                first_ink = band_end + 1 + gap
+            end
+        end
+    end
+
+    local y0 = math.max(0, (first_ink - 1) - keep_pad)
+    if bleed_cut_top then
+        y0 = math.max(y0, bleed_cut_top)
+    end
+    local y1 = math.min(h - 1, (last_ink - 1) + keep_pad)
+    if bleed_cut_bottom then
+        y1 = math.min(y1, bleed_cut_bottom - 1)
+    end
+
+    if y1 < y0 or (y0 == 0 and y1 == h - 1) then
+        return nil
+    end
+    return y0, (y1 - y0 + 1)
+end
+
+local function trimBlitbufferVertical(bb, zoom, Blitbuffer, bb_type)
+    if type(bb.getPixel) ~= "function" or type(bb.blitFrom) ~= "function" then
+        return nil
+    end
+    local w = bb.getWidth and bb:getWidth() or bb.w
+    local h = bb.getHeight and bb:getHeight() or bb.h
+    if not w or not h or w <= 0 or h <= 0 then
+        return nil
+    end
+    local row_has_ink = {}
+    for y = 0, h - 1 do
+        local has_ink = false
+        for x = 0, w - 1 do
+            local c = bb:getPixel(x, y)
+            if c and type(c.getColor8) == "function" and c:getColor8().a < 245 then
+                has_ink = true
+                break
+            end
+        end
+        row_has_ink[y + 1] = has_ink
+    end
+    local crop_y, crop_h = snapshot.computeVerticalTrim(row_has_ink, zoom)
+    if not crop_y or not crop_h or crop_h <= 0 or crop_h >= h then
+        return nil
+    end
+    local trimmed = Blitbuffer.new(w, crop_h, bb_type)
+    if not trimmed then
+        return nil
+    end
+    trimmed:blitFrom(bb, 0, 0, 0, crop_y, w, crop_h)
+    return trimmed
+end
+
 --- Render a rectangular region of `pageno` from `doc` to `abs_target` (PNG).
 -- Allocates and frees its own Blitbuffer; never borrows from DocCache.
-function snapshot.renderRegion(doc, pageno, rect, abs_target, padding)
+function snapshot.renderRegion(doc, pageno, rect, abs_target, padding, trim)
     if not doc or doc.is_locked or not doc._document
             or type(doc._document.openPage) ~= "function" then
         return false
@@ -271,7 +392,7 @@ function snapshot.renderRegion(doc, pageno, rect, abs_target, padding)
     local DrawContext = require("ffi/drawcontext")
 
     local prev_color = doc.render_color
-    local page, bb
+    local page, bb, trimmed_bb
     local tmp_path = abs_target .. ".tmp"
 
     local ok, err = pcall(function()
@@ -334,11 +455,20 @@ function snapshot.renderRegion(doc, pageno, rect, abs_target, padding)
         dc:setZoom(zoom)
         page:draw(dc, bb, sx, sy, 0)
 
+        local out_bb = bb
+        if trim == true then
+            local ok_t, res_t = pcall(trimBlitbufferVertical, bb, zoom, Blitbuffer, bb_type)
+            if ok_t and res_t then
+                trimmed_bb = res_t
+                out_bb = trimmed_bb
+            end
+        end
+
         local target_dir = abs_target:match("^(.*)/[^/]+$")
         if target_dir then
             util.makePath(target_dir)
         end
-        local ok_w = bb:writeToFile(tmp_path, "png")
+        local ok_w = out_bb:writeToFile(tmp_path, "png")
         if not ok_w or lfs.attributes(tmp_path, "mode") ~= "file" then
             error("writeToFile failed")
         end
@@ -351,6 +481,9 @@ function snapshot.renderRegion(doc, pageno, rect, abs_target, padding)
 
     if page then
         pcall(page.close, page)
+    end
+    if trimmed_bb then
+        pcall(trimmed_bb.free, trimmed_bb)
     end
     if bb then
         pcall(bb.free, bb)
@@ -531,7 +664,7 @@ function snapshot.ensure(book, dir, folder, opts)
                     local rel = snapshot.relPath(leaf, pageno, sid, sub)
                     local abs_target = dir .. "/" .. rel
                     local ok_file = lfs.attributes(abs_target, "mode") == "file"
-                    if not ok_file then
+                    if not ok_file or opts.force == true then
                         local src_abs = a.snap_file
                         if src_abs:sub(1, 1) ~= "/" then
                             local sdr_dir = resolveSidecarDir(book.file, opts.sdr_dir)
@@ -558,15 +691,17 @@ function snapshot.ensure(book, dir, folder, opts)
                     local rel = snapshot.relPath(leaf, pageno, sid, sub)
                     local abs_target = dir .. "/" .. rel
                     local ok_file = lfs.attributes(abs_target, "mode") == "file"
-                    if not ok_file then
+                    if not ok_file or opts.force == true then
                         if not doc and not open_tried and book.file then
                             open_tried = true
                             opened_doc = open_fn(book.file)
                             doc = opened_doc
                         end
                         if doc and not doc.is_locked then
-                            local pad = (a.area == true) and 0 or PADDING_PT
-                            local ok_r, res = pcall(render_fn, doc, pageno, rect, abs_target, pad)
+                            local is_area = (a.area == true)
+                            local pad = is_area and 0 or PADDING_PT
+                            local trim = not is_area
+                            local ok_r, res = pcall(render_fn, doc, pageno, rect, abs_target, pad, trim)
                             ok_file = (ok_r == true) and (res == true)
                                 and (lfs.attributes(abs_target, "mode") == "file")
                         end

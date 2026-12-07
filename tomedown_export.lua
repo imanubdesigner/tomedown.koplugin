@@ -1454,6 +1454,7 @@ function M:runExport(files, opts)
                             document = open and open.document or nil,
                             sdr_dir = Handwritten.getSidecarDir(file),
                             prune = true,
+                            force = opts.force,
                             queued_paths = queued_paths,
                         })
                     end
