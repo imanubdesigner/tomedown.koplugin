@@ -2221,6 +2221,14 @@ UIManager:runPending()
 T.check(attempt_count[MD_PATH] == 2, "429 retried: " .. tostring(attempt_count[MD_PATH]))
 T.check(sameList(positives(), { 2 }), "backoff on 429: " .. listStr(positives()))
 
+-- 423 (WebDAV Locked, e.g. after a timed-out PUT): transient
+uploadSetup()
+upload_script[MD_PATH] = { 423, 200 }
+plugin:runExport({ FILE }, {})
+UIManager:runPending()
+T.check(attempt_count[MD_PATH] == 2, "423 retried: " .. tostring(attempt_count[MD_PATH]))
+T.check(sameList(positives(), { 2 }), "backoff on 423: " .. listStr(positives()))
+
 -- success code outside the 2xx range
 uploadSetup()
 upload_script[INDEX_PATH] = { 301, 301, 301, 301 }

@@ -53,10 +53,10 @@ local UPLOAD_MAX_ATTEMPTS = 3
 local UPLOAD_RETRY_BASE_DELAY = 2 -- seconds
 
 -- only transient failures are worth retrying: network errors (code
--- not a number), temporarily unavailable resources (5xx), timeouts and
--- too many requests from the server. 4xx (wrong credentials, missing
--- folder) and missing local files fail on the first shot: retrying them
--- only wastes time.
+-- not a number), temporarily unavailable resources (5xx), timeouts,
+-- WebDAV file locks (423) and too many requests (429) from the server.
+-- Other 4xx (wrong credentials, missing folder) and missing local files
+-- fail on the first shot: retrying them only wastes time.
 local function isTransient(code)
     if type(code) == "string" and code:find("No such file or directory", 1, true) then
         return false
@@ -64,7 +64,7 @@ local function isTransient(code)
     if type(code) ~= "number" then
         return true
     end
-    return code >= 500 or code == 408 or code == 429
+    return code >= 500 or code == 408 or code == 423 or code == 429
 end
 
 -- Shared upload coordination across plugin instances (ReaderUI and
