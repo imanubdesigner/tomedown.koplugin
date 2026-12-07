@@ -2957,15 +2957,14 @@ dialog.guide-lightbox::backdrop {
 .about-wrap {
   width: min(980px, 100% - 48px);
   margin: 0 auto;
-  padding: 72px 0 96px;
+  padding: 0;
 }
 .about-editorial {
   display: grid;
   grid-template-columns: 1.4fr 1fr;
   gap: 48px;
   align-items: start;
-  padding-bottom: 72px;
-  border-bottom: 1px solid var(--line);
+  padding: 72px 0;
 }
 .about-letter .eyebrow,
 .about-rules .eyebrow,
@@ -3129,7 +3128,6 @@ dialog.guide-lightbox::backdrop {
   grid-template-columns: 1fr 1fr;
   gap: 24px;
   padding: 72px 0;
-  border-bottom: 1px solid var(--line);
 }
 .contrast-box {
   background: var(--paper-2);
@@ -3276,7 +3274,6 @@ dialog.guide-lightbox::backdrop {
 /* About Manifesto (The Philosophy) */
 .about-manifesto {
   padding: 72px 0;
-  border-bottom: 1px solid var(--line);
 }
 .manifesto-head {
   margin-bottom: 40px;
@@ -3383,7 +3380,6 @@ dialog.guide-lightbox::backdrop {
 /* About Brand Identity & Swatches */
 .about-brand {
   padding: 72px 0;
-  border-bottom: 1px solid var(--line);
 }
 .brand-head {
   max-width: 680px;
@@ -3558,7 +3554,7 @@ dialog.guide-lightbox::backdrop {
 }
 
 .about-signoff {
-  margin-top: 48px;
+  margin: 56px 0 96px;
   padding: 48px 40px;
   background: var(--paper-2);
   border: 1px solid var(--line);
@@ -4981,8 +4977,6 @@ mark.editorial-highlight {
 .about-contrast {
   gap: 0;
   padding: 64px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 .contrast-box {
   background: transparent !important;
@@ -5010,8 +5004,6 @@ mark.editorial-highlight {
   background: var(--paper-2);
   box-shadow: 0 0 0 100vmax var(--paper-2);
   clip-path: inset(0 -100vmax);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 .manifesto-grid {
   gap: 0;
