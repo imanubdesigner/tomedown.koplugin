@@ -283,6 +283,31 @@ do
     T.check(deleted_count == 3
             and lfs.attributes(attach_files[1], "mode") == nil,
         "deleteUploaded removes transferred drawing files from local buffer")
+
+    -- uploaded_assets deduplication: unchanged SVG/PNG drawings already in cloud_base are linked without re-writing
+    local md5 = require("ffi/sha2").md5
+    local svg_preview = Handwritten.renderStrokesToSvg(
+        all_anns[3].drawing_strokes,
+        all_anns[3].drawing_width,
+        all_anns[3].drawing_height)
+    local f_png1 = assert(io.open(all_anns[2].drawing_source, "rb"))
+    local b_png1 = f_png1:read("*a"); f_png1:close()
+    local f_png3 = assert(io.open(all_anns[4].drawing_source, "rb"))
+    local b_png3 = f_png3:read("*a"); f_png3:close()
+    all_anns[2].drawing = nil
+    all_anns[3].drawing = nil
+    all_anns[4].drawing = nil
+    local dedup_written = Handwritten.ensureDrawings(mock_book, VAULT_DIR, "attachments", {
+        uploaded_assets = {
+            ["attachments/Kobo Writer - The Colour Notebook - p12-1.png"] = md5(b_png1),
+            ["attachments/Kobo Writer - The Colour Notebook - p30-1.svg"] = md5(svg_preview),
+            ["attachments/Kobo Writer - The Colour Notebook - p45-1.png"] = md5(b_png3),
+        },
+    })
+    T.check(#dedup_written == 0
+            and all_anns[3].drawing == "attachments/Kobo Writer - The Colour Notebook - p30-1.svg"
+            and lfs.attributes(attach_files[2], "mode") == nil,
+        "ensureDrawings skips writing and uploading drawings whose MD5 matches uploaded_assets")
 end
 
 -- ---------------------------------------------------------------------------

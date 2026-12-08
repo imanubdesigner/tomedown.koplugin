@@ -50,7 +50,15 @@ local M = {}
 -- each time (2s, 4s), to absorb transient network blips without
 -- having to trigger "Upload all files again" by hand.
 local UPLOAD_MAX_ATTEMPTS = 3
+local UPLOAD_LOCK_MAX_ATTEMPTS = 5 -- 2s + 4s + 8s + 16s = 30s for 423/429 locks
 local UPLOAD_RETRY_BASE_DELAY = 2 -- seconds
+
+local function maxAttemptsFor(code)
+    if code == 423 or code == 429 then
+        return UPLOAD_LOCK_MAX_ATTEMPTS
+    end
+    return UPLOAD_MAX_ATTEMPTS
+end
 
 -- only transient failures are worth retrying: network errors (code
 -- not a number), temporarily unavailable resources (5xx), timeouts,
@@ -84,6 +92,14 @@ local upload_state = {
 
 local function isScheduledAlive(fn)
     if not fn then
+        return false
+    end
+    if type(UIManager._task_queue) == "table" then
+        for __, item in ipairs(UIManager._task_queue) do
+            if item.action == fn then
+                return true
+            end
+        end
         return false
     end
     if type(UIManager.scheduled) == "table" then
@@ -209,31 +225,125 @@ end
 -- an existing cloud folder, an upgrade from tomedown 0.8).
 function M:cloudBase(server)
     local store = getSetting("cloud_base")
-    if not store or store.scope ~= cloudScope(server) then
+    if not store or not server or store.scope ~= cloudScope(server) then
         return nil
     end
     return store.files
 end
 
+function M:cloudAssets(server)
+    local store = getSetting("cloud_base")
+    if not store or not server or store.scope ~= cloudScope(server) then
+        return nil
+    end
+    return store.assets
+end
+
+function M:cloudFolders(server)
+    local store = getSetting("cloud_base")
+    if not store or not server or store.scope ~= cloudScope(server) then
+        return nil
+    end
+    return store.folders
+end
+
+local function ensureCloudStore(server)
+    local store = getSetting("cloud_base")
+    local scope = cloudScope(server)
+    if not store or store.scope ~= scope then
+        store = { scope = scope, files = {}, assets = {}, folders = {} }
+    else
+        store.files = store.files or {}
+        store.assets = store.assets or {}
+        store.folders = store.folders or {}
+    end
+    return store
+end
+
+function M:markCloudFolder(server, subdir)
+    if not server or type(subdir) ~= "string" or subdir == "" then
+        return
+    end
+    local store = ensureCloudStore(server)
+    local changed = false
+    local walked
+    for seg in subdir:gmatch("[^/]+") do
+        walked = walked and (walked .. "/" .. seg) or seg
+        if not store.folders[walked] then
+            store.folders[walked] = true
+            changed = true
+        end
+    end
+    if changed then
+        setSetting("cloud_base", store)
+    end
+end
+
+function M:clearCloudFolder(server, subdir)
+    local store = getSetting("cloud_base")
+    if not store or not server or store.scope ~= cloudScope(server)
+            or type(store.folders) ~= "table" then
+        return
+    end
+    if not subdir then
+        store.folders = {}
+        setSetting("cloud_base", store)
+        return
+    end
+    local changed = false
+    local prefix = subdir .. "/"
+    for k in pairs(store.folders) do
+        if k == subdir or k:sub(1, #prefix) == prefix then
+            store.folders[k] = nil
+            changed = true
+        end
+    end
+    if changed then
+        setSetting("cloud_base", store)
+    end
+end
+
+function M:prepareProviderServer(server)
+    local srv = util.tableDeepCopy(server)
+    local remote_folder = getSetting("remote_folder")
+    if remote_folder and remote_folder ~= "" then
+        srv.url = remote_folder
+    end
+    -- servers taken from AnnotationSync have "address", not "url"
+    if not srv.url and srv.address then
+        srv.url = srv.address
+    end
+    return srv
+end
+
 --- Remember the content just uploaded for the local file `path`: the
--- next export compares it with the cloud copy to tell "still ours"
--- from "edited somewhere else in between".
+-- next export compares `.md` hashes with the cloud copy to tell "still
+-- ours" from "edited somewhere else in between", and remembers uploaded
+-- binary assets + created remote subfolders so auto-exports never have to
+-- re-extract, re-create, or re-upload unchanged covers/drawings/snapshots.
 function M:markUploaded(server, path, dir)
     local rel = path:sub(1, #dir + 1) == dir .. "/" and path:sub(#dir + 2)
-    if not rel or rel:sub(-3) ~= ".md" then
-        -- only the markdown is merged back: covers are pushed whole
+    if not rel then
         return
     end
     local content = readIfExists(path)
     if not content then
         return
     end
-    local store = getSetting("cloud_base")
-    local scope = cloudScope(server)
-    if not store or store.scope ~= scope then
-        store = { scope = scope, files = {} }
+    local store = ensureCloudStore(server)
+    if rel:sub(-3) == ".md" then
+        store.files[rel] = md5(content)
+    elseif rel:sub(-4) ~= ".txt" then
+        store.assets[rel] = md5(content)
     end
-    store.files[rel] = md5(content)
+    local subdir = rel:match("^(.*)/[^/]+$")
+    if subdir then
+        local walked
+        for seg in subdir:gmatch("[^/]+") do
+            walked = walked and (walked .. "/" .. seg) or seg
+            store.folders[walked] = true
+        end
+    end
     setSetting("cloud_base", store)
 end
 
@@ -253,15 +363,10 @@ function M:fetchRemote(server, path, dir)
     if not (provider and provider.downloadFile) then
         return nil, "unsupported"
     end
-    local srv = util.tableDeepCopy(server)
-    local remote_folder = getSetting("remote_folder")
-    if remote_folder and remote_folder ~= "" then
-        srv.url = remote_folder
+    if not NetworkMgr:isConnected() then
+        return nil, "failed"
     end
-    if not srv.url and srv.address then
-        srv.url = srv.address
-    end
-    provider.base = srv
+    local srv = self:prepareProviderServer(server)
     local rel = path:sub(1, #dir + 1) == dir .. "/" and path:sub(#dir + 2)
         or ffiUtil.basename(path)
     local subdir = rel:match("^(.*)/[^/]+$")
@@ -272,15 +377,29 @@ function M:fetchRemote(server, path, dir)
     -- providers download to <url>/<basename>
     url = (url:gsub("/+$", "")) .. "/" .. ffiUtil.basename(path)
     local tmp = os.tmpname()
+    local prev_base = provider.base
+    provider.base = srv
+    if server.type == "dropbox" and type(provider.genAccessToken) == "function" then
+        local ok_tok, tok = pcall(provider.genAccessToken)
+        if not ok_tok or not tok then
+            provider.base = prev_base
+            os.remove(tmp)
+            logger.warn("tomedown: fetchRemote token refresh failed for", rel)
+            return nil, "failed"
+        end
+    end
     local ok_call, ret = pcall(provider.downloadFile, url, tmp)
+    provider.base = prev_base
     local code = type(ret) == "number" and ret or nil
-    local ok = ok_call and (ret == nil or code == nil
-        or (code >= 200 and code < 300))
+    local ok = ok_call and code ~= nil and code >= 200 and code < 300
     if not ok then
         os.remove(tmp)
-        if ok_call and code == 404 then
+        if ok_call and (code == 404
+                or (server.type == "dropbox" and code == 409)
+                or (server.type == "ftp" and code == 550)) then
             return nil, "absent"
         end
+        logger.warn("tomedown: fetchRemote failed for", rel, ":", tostring(ret))
         return nil, "failed"
     end
     local content = readIfExists(tmp)
@@ -317,7 +436,10 @@ local function runUploadJob(self, server, paths, callback)
     local function finishJob(ok_count, fail_count, failed)
         recordUpload(ok_count, fail_count)
         if callback then
-            callback(ok_count, fail_count, failed)
+            local ok_cb, cb_err = pcall(callback, ok_count, fail_count, failed)
+            if not ok_cb then
+                logger.warn("tomedown: upload callback error:", tostring(cb_err))
+            end
         end
         local next_job = table.remove(upload_state.queue, 1)
         if next_job then
@@ -328,6 +450,15 @@ local function runUploadJob(self, server, paths, callback)
             self:finishDeferredFlush()
         end
     end
+    local unique_paths = {}
+    local seen_paths = {}
+    for __, p in ipairs(paths or {}) do
+        if not seen_paths[p] then
+            seen_paths[p] = true
+            unique_paths[#unique_paths + 1] = p
+        end
+    end
+    paths = unique_paths
     if #paths > 0 then
         logger.info(string.format("tomedown: upload start: %d files -> %s",
             #paths, server.name or server.type or "?"))
@@ -338,66 +469,28 @@ local function runUploadJob(self, server, paths, callback)
     end
     local i, ok_count, fail_count, failed = 0, 0, 0, {}
     local dir = self:getLocalDir()
+    local srv = self:prepareProviderServer(server)
     local made_folders = {}
 
     local function attemptUpload(path, attempt, on_done)
+        local rel = path:sub(1, #dir + 1) == dir .. "/" and path:sub(#dir + 2) or nil
         if lfs.attributes(path, "mode") ~= "file" then
+            local assets = rel and rel:sub(-3) ~= ".md" and rel:sub(-4) ~= ".txt"
+                and self:cloudAssets(server) or nil
+            if assets and assets[rel] ~= nil then
+                on_done(true)
+                return
+            end
             logger.warn("tomedown: upload failed (local file missing, not retryable):", path)
             on_done(false)
             return
         end
-        local srv = util.tableDeepCopy(server)
-        local remote_folder = getSetting("remote_folder")
-        if remote_folder and remote_folder ~= "" then
-            srv.url = remote_folder
-        end
-        -- servers taken from AnnotationSync have "address", not "url"
-        if not srv.url and srv.address then
-            srv.url = srv.address
-        end
-        provider.base = srv
-        -- KOReader's providers upload to <url>/<basename>, dropping any
-        -- local subfolder: a cover in covers/ would land flattened in the
-        -- remote root and the markdown would link to a folder that does
-        -- not exist. The subfolder joins the url instead, and is created
-        -- once per run before the first upload into it (an existing
-        -- folder answers 405 to MKCOL: the result is ignored).
-        local base_url = srv.url or ""
-        local rel = path:sub(1, #dir + 1) == dir .. "/" and path:sub(#dir + 2) or nil
-        local subdir = rel and rel:match("^(.*)/[^/]+$")
-        local upload_url = base_url
-        if subdir then
-            upload_url = (base_url:gsub("/+$", "")) .. "/" .. subdir
-        end
-        provider.run(function()
-            -- MKCOL does not create parents (409): a nested subfolder such
-            -- as assets/covers is built one level at a time
-            if subdir and provider.createFolder
-                    and (attempt > 1 or not made_folders[base_url .. "/" .. subdir]) then
-                local parent = (base_url:gsub("/+$", ""))
-                local walked
-                for seg in subdir:gmatch("[^/]+") do
-                    walked = walked and (walked .. "/" .. seg) or seg
-                    local key = base_url .. "/" .. walked
-                    if attempt > 1 or not made_folders[key] then
-                        made_folders[key] = true
-                        pcall(provider.createFolder, parent, seg)
-                    end
-                    parent = parent .. "/" .. seg
-                end
-            end
-            local ok_call, code = pcall(provider.uploadFile, upload_url, path, nil, true)
-            local success = ok_call and type(code) == "number" and code >= 200 and code < 300
-            if success then
-                -- remembered, so the next export can tell the cloud copy
-                -- we wrote from one edited elsewhere in the meantime
-                self:markUploaded(server, path, dir)
-                on_done(true)
-                return
-            end
-            if attempt < UPLOAD_MAX_ATTEMPTS and isTransient(code) then
+
+        local function failOrRetry(code)
+            local max_attempts = maxAttemptsFor(code)
+            if attempt < max_attempts and isTransient(code) then
                 local delay = UPLOAD_RETRY_BASE_DELAY * (2 ^ (attempt - 1))
-                logger.warn("tomedown: upload failed (attempt", attempt, "of", UPLOAD_MAX_ATTEMPTS,
+                logger.warn("tomedown: upload failed (attempt", attempt, "of", max_attempts,
                     "), retrying in", delay, "s:", path, tostring(code))
                 local retry_fn
                 retry_fn = function()
@@ -413,7 +506,89 @@ local function runUploadJob(self, server, paths, callback)
                     path, tostring(code))
                 on_done(false)
             end
+        end
+
+        -- Never enter `provider.run` while disconnected: KOReader's WebDav.run
+        -- and Ftp.run call `NetworkMgr:willRerunWhenConnected`, which queues a
+        -- second untracked callback outside `upload_state` that later races
+        -- against `onNetworkConnected -> flushPendingUploads`.
+        if not NetworkMgr:isConnected() then
+            failOrRetry("Network disconnected")
+            return
+        end
+
+        -- KOReader's providers upload to <url>/<basename>, dropping any
+        -- local subfolder: a cover in covers/ would land flattened in the
+        -- remote root and the markdown would link to a folder that does
+        -- not exist. The subfolder joins the url instead, and is created
+        -- once per server scope before the first upload into it.
+        local base_url = srv.url or ""
+        local subdir = rel and rel:match("^(.*)/[^/]+$")
+        local upload_url = base_url
+        if subdir then
+            upload_url = (base_url:gsub("/+$", "")) .. "/" .. subdir
+        end
+
+        local function ensureRemoteSubdir(force_create)
+            if not (subdir and provider.createFolder) then
+                return false
+            end
+            local known = not force_create and self:cloudFolders(server) or nil
+            local skipped_any = false
+            local created_any = false
+            local parent = (base_url:gsub("/+$", ""))
+            local walked
+            for seg in subdir:gmatch("[^/]+") do
+                walked = walked and (walked .. "/" .. seg) or seg
+                local key = base_url .. "/" .. walked
+                if force_create or (not made_folders[key] and not (known and known[walked])) then
+                    made_folders[key] = true
+                    provider.base = srv
+                    local ok_mk, mk_res = pcall(provider.createFolder, parent, seg)
+                    if ok_mk and mk_res then
+                        self:markCloudFolder(server, walked)
+                    end
+                    created_any = true
+                else
+                    skipped_any = true
+                end
+                parent = parent .. "/" .. seg
+            end
+            return skipped_any and not created_any
+        end
+
+        local ran = false
+        local prev_base = provider.base
+        provider.base = srv
+        local ok_run, run_err = pcall(provider.run, function()
+            ran = true
+            local skipped_mkcol = ensureRemoteSubdir(false)
+            provider.base = srv
+            local ok_call, code = pcall(provider.uploadFile, upload_url, path, nil, true)
+            local success = ok_call and type(code) == "number" and code >= 200 and code < 300
+            if not success and subdir and skipped_mkcol
+                    and (code == 404 or code == 409 or code == 550 or code == 553) then
+                -- Remote subfolder may have been deleted out-of-band: recreate once and retry.
+                self:clearCloudFolder(server, subdir)
+                ensureRemoteSubdir(true)
+                provider.base = srv
+                ok_call, code = pcall(provider.uploadFile, upload_url, path, nil, true)
+                success = ok_call and type(code) == "number" and code >= 200 and code < 300
+            end
+            provider.base = prev_base
+            if success then
+                -- remembered, so the next export can tell the cloud copy
+                -- we wrote from one edited elsewhere in the meantime
+                self:markUploaded(server, path, dir)
+                on_done(true)
+                return
+            end
+            failOrRetry(ok_call and code or tostring(code))
         end)
+        provider.base = prev_base
+        if not ok_run or not ran then
+            failOrRetry(not ok_run and tostring(run_err) or "provider did not run")
+        end
     end
 
     local step
@@ -1275,6 +1450,7 @@ function M:reuploadAll(touchmenu)
     -- the same guard the flush runs: a copy edited in Obsidian meanwhile
     -- is folded into the push, a copy that cannot be read keeps its file
     -- back in the queue instead of being overwritten
+    self:clearCloudFolder(server, nil)
     local ready, held = self:reconcilePending(server, paths, dir)
     if #held > 0 then
         self:markPendingUploads(held)

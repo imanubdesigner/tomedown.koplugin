@@ -5984,6 +5984,10 @@ do
         T.check(not T.fileExists(COVER_PATH) and not T.fileExists(cover2_path),
             "34a: initial online export uploaded and removed both covers")
 
+        -- Simulate pre-existing vault before cloud_base asset ledger (or switched remote folder)
+        -- so suspend + close both exercise the 4-file concurrent cover upload race:
+        store.tomedown.cloud_base = nil
+
         -- Reader adds a highlight and suspends Kindle: silent offline export queues 4 files
         local anns_suspend = modernAnnotations()
         anns_suspend[#anns_suspend + 1] = {
@@ -6146,6 +6150,176 @@ do
         UIManager:runPending()
         T.check((attempt_count[ghost] or 0) == 0 and #positives() == 0,
             "34c: missing local file fails fast without network retries or backoff")
+    end
+
+    -- 34e. Uploaded covers & MKCOL folders are remembered in cloud_base:
+    -- subsequent auto-exports (suspend / close / only_updated) upload ONLY the 2 changed .md files
+    -- with 0 redundant cover re-extractions and 0 redundant MKCOL calls.
+    do
+        uploadSetup()
+        cleanDir()
+        NetworkMgr.connected = true
+        BookInfo.cover_bb = fakeBB(400, 600)
+        store.tomedown.covers = true
+        store.tomedown.auto_export = true
+        BookList.registry[FILE].annotations = modernAnnotations()
+
+        plugin:runExport({ FILE, FILE2 }, { force = true })
+        UIManager:runPending()
+        local base2 = (store.tomedown.exports[FILE2] or {}).base
+        local cover2_path = DIR .. "/covers/" .. tostring(base2) .. ".jpg"
+        T.check(#created_folders == 1, "34e: initial export creates covers/ folder once")
+        T.check(not T.fileExists(COVER_PATH) and not T.fileExists(cover2_path),
+            "34e: initial covers uploaded and cleaned from local transfer buffer")
+
+        -- Add a highlight to FILE and close the book: covers stay linked in Markdown,
+        -- neither cover is re-extracted or re-uploaded, and no MKCOL is issued.
+        local anns_next = modernAnnotations()
+        anns_next[#anns_next + 1] = {
+            drawer = "underline",
+            text = "Nuova nota veloce su Koofr.",
+            pageno = 50,
+            datetime = "2026-12-08 16:30:00",
+            chapter = "Capitolo IV",
+        }
+        BookList.registry[FILE].annotations = anns_next
+        resetUpload()
+        local cover_extract_calls = 0
+        local orig_get_cover = BookInfo.getCoverImage
+        BookInfo.getCoverImage = function(...)
+            cover_extract_calls = cover_extract_calls + 1
+            return orig_get_cover(...)
+        end
+        ui.document = { file = FILE }
+        plugin:onCloseDocument()
+        ui.document = nil
+        UIManager:runPending()
+        BookInfo.getCoverImage = orig_get_cover
+
+        T.check(cover_extract_calls == 0,
+            "34e: incremental close export does not re-extract already-uploaded covers: " .. cover_extract_calls)
+        T.check(#uploads == 2 and #created_folders == 0,
+            "34e: incremental close export uploads only book.md + index.md with 0 MKCOL: " .. #uploads)
+        T.check(T.contains(T.readFile(MD_PATH) or "", COVER_REL)
+                and T.contains(T.readFile(INDEX_PATH) or "", COVER_REL)
+                and T.contains(T.readFile(INDEX_PATH) or "", "covers/" .. tostring(base2) .. ".jpg"),
+            "34e: book.md and 00 - Index.md still embed all uploaded cover paths")
+
+        -- Single-book manual `Export this book` (force = true) re-extracts FILE's cover
+        -- without re-extracting untouched FILE2's cover, and skips MKCOL because covers/ is known.
+        resetUpload()
+        plugin:runExport({ FILE }, { force = true })
+        UIManager:runPending()
+        T.check(#uploads == 3 and attempt_count[COVER_PATH] == 1
+                and (attempt_count[cover2_path] or 0) == 0 and #created_folders == 0,
+            "34e: single-book force export refreshes FILE cover only, 0 MKCOL: " .. #uploads)
+
+        -- Self-healing deleted remote covers/ subfolder: if PUT into cached covers/ returns 409,
+        -- attemptUpload recreates covers/ immediately and retries PUT within the same attempt.
+        resetUpload()
+        upload_script[COVER_PATH] = { 409, 200 }
+        plugin:runExport({ FILE }, { force = true })
+        UIManager:runPending()
+        T.check(attempt_count[COVER_PATH] == 2 and #created_folders == 1 and #positives() == 0,
+            "34e: 409 on cached subfolder recreates covers/ immediately and succeeds without backoff")
+    end
+
+    -- 34f. fetchRemote treats LuaSocket/LuaSec string errors ("timeout", "wantread") as "failed"
+    -- (holding the upload back safely), never as "absent" (404).
+    do
+        uploadSetup()
+        cleanDir()
+        NetworkMgr.connected = true
+        store.tomedown.preserve = true
+        store.tomedown.cloud_merge = true
+        BookList.registry[FILE].annotations = modernAnnotations()
+
+        plugin:runExport({ FILE }, {})
+        UIManager:runPending()
+        remote_files[ BASE .. ".md" ] = (T.readFile(MD_PATH) or "") .. "\nNota scritta in Obsidian.\n"
+
+        local saved_dl = provider.downloadFile
+        provider.downloadFile = function(url, local_path)
+            local f = io.open(local_path, "w")
+            if f then f:close() end -- WebDavApi creates empty file before http.request times out
+            if T.contains(url, util.urlEncode and BASE or "Impostors") or T.contains(url, "Impostors") then
+                return "wantread"
+            end
+            return saved_dl(url, local_path)
+        end
+
+        BookList.registry[FILE].annotations = modernAnnotationsWithExtra()
+        resetUpload()
+        plugin:runExport({ FILE }, { only_updated = true })
+        UIManager:runPending()
+        provider.downloadFile = saved_dl
+
+        T.check((attempt_count[MD_PATH] or 0) == 0
+                and store.tomedown.pending_uploads[MD_PATH] == true,
+            "34f: TLS wantread timeout in fetchRemote holds book.md in pending_uploads instead of overwriting")
+
+        -- Once connection stabilizes, flush folds the Obsidian edit and uploads cleanly
+        resetUpload()
+        plugin:flushPendingUploads()
+        UIManager:runPending()
+        T.check(attempt_count[MD_PATH] == 1
+                and T.contains(T.readFile(MD_PATH) or "", "Nota scritta in Obsidian."),
+            "34f: subsequent flush folds cloud edit and uploads book.md")
+    end
+
+    -- 34g. Koofr WebDAV 423 Locked extended 5-attempt window (2s, 4s, 8s, 16s) + provider.base isolation
+    -- + NetworkMgr disconnect mid-batch (never invokes provider.run while offline)
+    do
+        uploadSetup()
+        cleanDir()
+        NetworkMgr.connected = true
+        BookList.registry[FILE].annotations = modernAnnotations()
+
+        local sentinel_base = { address = "https://sentinel.invalid" }
+        provider.base = sentinel_base
+        upload_script[MD_PATH] = { 423, 423, 423, 200 }
+        plugin:runExport({ FILE }, {})
+        UIManager:runPending()
+        T.check(attempt_count[MD_PATH] == 4 and sameList(positives(), { 2, 4, 8 }),
+            "34g: 423 WebDAV lock survives 14s lock window across 4 attempts: " .. listStr(positives()))
+        T.check(provider.base == sentinel_base,
+            "34g: provider.base restored after upload so concurrent KOReader Cloud:sync is unharmed")
+
+        -- Real KOReader UIManager._task_queue recognition + mid-batch WiFi drop
+        uploadSetup()
+        cleanDir()
+        NetworkMgr.connected = true
+        local provider_run_while_offline = 0
+        local saved_run = provider.run
+        provider.run = function(cb)
+            if not NetworkMgr.connected then
+                provider_run_while_offline = provider_run_while_offline + 1
+                return -- mimics WebDav.run deferring to NetworkMgr:willRerunWhenConnected
+            end
+            return cb()
+        end
+        upload_script[MD_PATH] = function(n)
+            if n == 1 then
+                NetworkMgr.connected = false
+                return "closed"
+            end
+            return 200
+        end
+        plugin:runExport({ FILE }, {})
+        -- Mirror scheduled tasks into UIManager._task_queue ({ action = fn }) like real KOReader
+        UIManager._task_queue = {}
+        for idx, item in ipairs(UIManager.scheduled) do
+            UIManager._task_queue[idx] = { time = idx, action = item.fn }
+        end
+        UIManager:runPending()
+        UIManager._task_queue = nil
+        provider.run = saved_run
+        NetworkMgr.connected = true
+
+        T.check(provider_run_while_offline == 0,
+            "34g: attemptUpload never calls provider.run while offline (prevents zombie WebDav.run callback)")
+        T.check(store.tomedown.pending_uploads[MD_PATH] == true,
+            "34g: dropped WiFi mid-batch queues MD_PATH in pending_uploads for clean reconnect flush")
     end
 
     provider.uploadFile = orig_upload_file

@@ -24,6 +24,7 @@ local DocSettings = require("docsettings")
 local ffiUtil = require("ffi/util")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
+local md5 = require("ffi/sha2").md5
 local shared = require("tomedown_shared")
 local util = require("util")
 
@@ -2080,15 +2081,26 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
     local in_subdir = base:find("/", 1, true) ~= nil
     local active_files = {}
     local has_vector = false
+    local force = opts and opts.force == true
+    local uploaded_assets = not force and opts and opts.uploaded_assets or nil
+    local pending_uploads = opts and opts.pending_uploads or nil
 
     for __, a in ipairs(book.annotations) do
         if a.handwritten and a.drawing_id then
             local rel = handwritten.relPath(leaf, a.drawing_id, a.drawing_ext, sub)
             local abs_target = dir .. "/" .. rel
             local ok_file = lfs.attributes(abs_target, "mode") == "file"
+            local already_remote = false
             local target_dir = abs_target:match("^(.*)/[^/]+$")
             if a.drawing_source and lfs.attributes(a.drawing_source, "mode") == "file" then
-                if not ok_file then
+                if not ok_file and uploaded_assets
+                        and not (pending_uploads and pending_uploads[abs_target]) then
+                    local src_bytes = readFileBytes(a.drawing_source)
+                    if src_bytes and uploaded_assets[rel] == md5(src_bytes) then
+                        already_remote = true
+                    end
+                end
+                if not already_remote and (not ok_file or force) then
                     if target_dir then
                         util.makePath(target_dir)
                     end
@@ -2099,17 +2111,26 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
                 local svg = handwritten.renderStrokesToSvg(
                     a.drawing_strokes, a.drawing_width, a.drawing_height)
                 if svg then
-                    local existing = ok_file and readFileBytes(abs_target) or nil
-                    if existing ~= svg then
-                        if target_dir then
-                            util.makePath(target_dir)
+                    if not ok_file and uploaded_assets
+                            and not (pending_uploads and pending_uploads[abs_target])
+                            and uploaded_assets[rel] == md5(svg) then
+                        already_remote = true
+                    else
+                        local existing = ok_file and readFileBytes(abs_target) or nil
+                        if existing ~= svg then
+                            if target_dir then
+                                util.makePath(target_dir)
+                            end
+                            local ok_w = util.writeToFile(svg, abs_target, true, false, true)
+                            ok_file = ok_w == true and lfs.attributes(abs_target, "mode") == "file"
                         end
-                        local ok_w = util.writeToFile(svg, abs_target, true, false, true)
-                        ok_file = ok_w == true and lfs.attributes(abs_target, "mode") == "file"
                     end
                 end
             end
-            if ok_file then
+            if already_remote then
+                a.drawing_vault_rel = rel
+                a.drawing = in_subdir and ("../" .. rel) or rel
+            elseif ok_file then
                 active_files[abs_target] = true
                 a.drawing_vault_rel = rel
                 a.drawing = in_subdir and ("../" .. rel) or rel
@@ -2119,6 +2140,7 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
     end
 
     local prune_all = opts and opts.prune == true
+    local queued = opts and opts.queued_paths or {}
     if has_vector or prune_all then
         local target_folder = dir .. "/" .. sub
         if lfs.attributes(target_folder, "mode") == "directory" then
@@ -2135,7 +2157,8 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
                             local can_prune = (ext == "svg") or (prune_all and (ext == "png" or ext == "jpg" or ext == "jpeg"))
                             if can_prune then
                                 local full = target_folder .. "/" .. entry
-                                if not active_files[full] and lfs.attributes(full, "mode") == "file" then
+                                if not active_files[full] and not queued[full]
+                                        and lfs.attributes(full, "mode") == "file" then
                                     os.remove(full)
                                 end
                             end

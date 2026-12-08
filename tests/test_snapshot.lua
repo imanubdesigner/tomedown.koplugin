@@ -791,5 +791,23 @@ up_stub:cleanupUploadedAssets({ per_book_snap }, VAULT_DIR, false)
 T.check(not T.fileExists(per_book_snap),
     "cleanupUploadedAssets: deletes uploaded snapshot even when global mode is off")
 
+-- Snapshot.ensure skips re-rendering and re-uploading snapshots already recorded in uploaded_assets
+local remote_rel_1 = force_book.annotations[1].snapshot_vault_rel
+local remote_rel_2 = force_book.annotations[2].snapshot_vault_rel
+Snapshot.deleteUploaded({ VAULT_DIR .. "/" .. remote_rel_1, VAULT_DIR .. "/" .. remote_rel_2 }, VAULT_DIR, "snapshots")
+force_book.annotations[1].snapshot = nil
+force_book.annotations[2].snapshot = nil
+force_calls = {}
+local w_dedup, f_dedup = Snapshot.ensure(force_book, VAULT_DIR, "snapshots", {
+    mode = "manual",
+    document = { file = "/books/force.pdf", is_locked = false },
+    render_fn = mockForceRender,
+    uploaded_assets = { [remote_rel_1] = "md5a", [remote_rel_2] = "md5b" },
+})
+T.check(#force_calls == 0 and #w_dedup == 0 and f_dedup == false
+        and force_book.annotations[1].snapshot == remote_rel_1
+        and force_book.annotations[2].snapshot == remote_rel_2,
+    "Snapshot.ensure: links already-uploaded snapshots without re-rendering or re-queuing")
+
 rmrf(WORK)
 T.finish("test_snapshot")

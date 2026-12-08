@@ -837,6 +837,8 @@ function snapshot.ensure(book, dir, folder, opts)
     local open_tried = false
     local render_fn = opts.render_fn or snapshot.renderRegion
     local open_fn = opts.open_document or defaultOpenDocument
+    local uploaded_assets = opts.force ~= true and opts.uploaded_assets or nil
+    local pending_uploads = opts.pending_uploads
 
     for __, a in ipairs(book.annotations) do
         if snapshot.wanted(a, mode) then
@@ -847,7 +849,10 @@ function snapshot.ensure(book, dir, folder, opts)
                     local rel = snapshot.relPath(leaf, pageno, sid, sub)
                     local abs_target = dir .. "/" .. rel
                     local ok_file = lfs.attributes(abs_target, "mode") == "file"
-                    if not ok_file or opts.force == true then
+                    local already_remote = not ok_file
+                        and uploaded_assets and uploaded_assets[rel] ~= nil
+                        and not (pending_uploads and pending_uploads[abs_target])
+                    if not already_remote and (not ok_file or opts.force == true) then
                         local src_abs = a.snap_file
                         if src_abs:sub(1, 1) ~= "/" then
                             local sdr_dir = resolveSidecarDir(book.file, opts.sdr_dir)
@@ -857,7 +862,10 @@ function snapshot.ensure(book, dir, folder, opts)
                             ok_file = snapshot.copyFileAtomic(src_abs, abs_target)
                         end
                     end
-                    if ok_file then
+                    if already_remote then
+                        a.snapshot_vault_rel = rel
+                        a.snapshot = in_subdir and ("../" .. rel) or rel
+                    elseif ok_file then
                         active_files[abs_target] = true
                         a.snapshot_vault_rel = rel
                         a.snapshot = in_subdir and ("../" .. rel) or rel
@@ -874,7 +882,10 @@ function snapshot.ensure(book, dir, folder, opts)
                     local rel = snapshot.relPath(leaf, pageno, sid, sub)
                     local abs_target = dir .. "/" .. rel
                     local ok_file = lfs.attributes(abs_target, "mode") == "file"
-                    if not ok_file or opts.force == true then
+                    local already_remote = not ok_file
+                        and uploaded_assets and uploaded_assets[rel] ~= nil
+                        and not (pending_uploads and pending_uploads[abs_target])
+                    if not already_remote and (not ok_file or opts.force == true) then
                         if not doc and not open_tried and book.file then
                             open_tried = true
                             opened_doc = open_fn(book.file)
@@ -889,7 +900,10 @@ function snapshot.ensure(book, dir, folder, opts)
                                 and (lfs.attributes(abs_target, "mode") == "file")
                         end
                     end
-                    if ok_file then
+                    if already_remote then
+                        a.snapshot_vault_rel = rel
+                        a.snapshot = in_subdir and ("../" .. rel) or rel
+                    elseif ok_file then
                         active_files[abs_target] = true
                         a.snapshot_vault_rel = rel
                         a.snapshot = in_subdir and ("../" .. rel) or rel
