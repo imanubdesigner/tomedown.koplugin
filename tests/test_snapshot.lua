@@ -117,26 +117,113 @@ T.check(not Snapshot.isSuspectMath("https://example.com/page?a=1&b=2"),
 T.check(not Snapshot.isSuspectMath("2026-12-06 10:30:00"),
     "isSuspectMath: ISO date -> false")
 
--- Rule 1: U+FFFD, PUA, math Unicode, ± × ÷
+-- Rule 1: U+FFFD, full PUA (U+E000..U+F8FF), unmapped TeX control bytes, math Unicode, ÷
 T.check(Snapshot.isSuspectMath("x \239\191\189 y"), "isSuspectMath Rule 1: U+FFFD")
-T.check(Snapshot.isSuspectMath("f \239\128\129 x"), "isSuspectMath Rule 1: PUA")
+T.check(Snapshot.isSuspectMath("f \238\128\128 x"), "isSuspectMath Rule 1: PUA U+E000")
+T.check(Snapshot.isSuspectMath("f \239\128\129 x"), "isSuspectMath Rule 1: PUA U+F001")
+T.check(Snapshot.isSuspectMath("f \3 x"), "isSuspectMath Rule 1: unmapped TeX control byte")
 T.check(Snapshot.isSuspectMath("a \226\136\145 b"), "isSuspectMath Rule 1: summation U+2211")
-T.check(Snapshot.isSuspectMath("\206\177 + \206\178"), "isSuspectMath Rule 1: Greek alpha/beta")
-T.check(Snapshot.isSuspectMath("3 \195\151 4"), "isSuspectMath Rule 1: multiplication sign")
+T.check(Snapshot.isSuspectMath("x \226\136\136 \226\132\157"), "isSuspectMath Rule 1: in R (blackboard bold)")
+T.check(Snapshot.isSuspectMath("\226\142\155 a b \226\142\158"), "isSuspectMath Rule 1: multi-piece matrix paren U+239B")
+T.check(Snapshot.isSuspectMath("A \226\135\146 B"), "isSuspectMath Rule 1: implication arrow U+21D2")
+T.check(Snapshot.isSuspectMath("12 \195\183 4"), "isSuspectMath Rule 1: division sign")
 
--- Rule 2: TeX / caret / underscore
+-- Rule 1b: Contextual Greek, ²/³, ×, ±, and simple arrows (true positives vs prose false positives)
+T.check(Snapshot.isSuspectMath("\206\177 + \206\178"), "isSuspectMath Rule 1b: Greek alpha + beta")
+T.check(Snapshot.isSuspectMath("2\207\128r"), "isSuspectMath Rule 1b: 2*pi*r")
+T.check(Snapshot.isSuspectMath("\206\148x"), "isSuspectMath Rule 1b: Delta x")
+T.check(Snapshot.isSuspectMath("f(\206\184)"), "isSuspectMath Rule 1b: f(theta)")
+T.check(Snapshot.isSuspectMath("\207\131\194\178"), "isSuspectMath Rule 1b: sigma^2")
+T.check(not Snapshot.isSuspectMath("Aristotle defines logos (\206\187\207\140\206\179\206\191\207\130) as reasoned discourse."),
+    "isSuspectMath Rule 1b: Greek word in philosophy prose -> false")
+T.check(not Snapshot.isSuspectMath("\206\151 \206\180\206\183\206\188\206\191\206\186\207\129\206\177\207\132\206\175\206\177 \207\131\207\132\206\183\206\189 \206\145\206\184\206\174\206\189\206\177"),
+    "isSuspectMath Rule 1b: Modern Greek sentence -> false")
+T.check(not Snapshot.isSuspectMath("In human biology, well-known beta (\206\178) cells in the pancreas secrete insulin into the bloodstream."),
+    "isSuspectMath Rule 1b: parenthetical (beta) in long prose -> false")
+
+T.check(Snapshot.isSuspectMath("x\194\178 + y\194\179"), "isSuspectMath Rule 1b: x^2 + y^3")
+T.check(Snapshot.isSuspectMath("(a + b)\194\178"), "isSuspectMath Rule 1b: (a + b)^2")
+T.check(Snapshot.isSuspectMath("mc\194\178"), "isSuspectMath Rule 1b: standalone mc^2")
+T.check(not Snapshot.isSuspectMath("According to Smith\194\178 the northern treaty covered 500 km\194\178 of agricultural land."),
+    "isSuspectMath Rule 1b: footnote Smith^2 and 500 km^2 -> false")
+T.check(not Snapshot.isSuspectMath("The apartment measures 85 m\194\178 with a wide southern balcony."),
+    "isSuspectMath Rule 1b: 85 m^2 metric area in prose -> false")
+
+T.check(Snapshot.isSuspectMath("3 \195\151 4"), "isSuspectMath Rule 1b: multiplication sign 3 x 4")
+T.check(Snapshot.isSuspectMath("u \195\151 v"), "isSuspectMath Rule 1b: cross product u x v")
+T.check(not Snapshot.isSuspectMath("In modern laptops, a 1920 \195\151 1080 display consumes significantly less battery power."),
+    "isSuspectMath Rule 1b: 1920 x 1080 resolution in long prose -> false")
+T.check(not Snapshot.isSuspectMath("This algorithm runs 10\195\151 faster on modern hardware."),
+    "isSuspectMath Rule 1b: 10x faster multiplier -> false")
+T.check(Snapshot.isSuspectMath("x \194\177 2y"), "isSuspectMath Rule 1b: x +- 2y")
+T.check(not Snapshot.isSuspectMath("The polling margin of error was \194\1775% across all surveyed voters in the region."),
+    "isSuspectMath Rule 1b: +-5% in long prose -> false")
+
+T.check(Snapshot.isSuspectMath("x \226\134\146 0"), "isSuspectMath Rule 1b: limit x -> 0")
+T.check(Snapshot.isSuspectMath("f: A \226\134\146 B"), "isSuspectMath Rule 1b: mapping f: A -> B")
+T.check(Snapshot.isSuspectMath("P \226\134\148 Q"), "isSuspectMath Rule 1b: P <-> Q")
+T.check(not Snapshot.isSuspectMath("Settings \226\134\146 Cloud upload \226\134\146 WebDAV"),
+    "isSuspectMath Rule 1b: menu breadcrumb arrows -> false")
+T.check(not Snapshot.isSuspectMath("Step 1 \226\134\146 Step 2"),
+    "isSuspectMath Rule 1b: Step 1 -> Step 2 -> false")
+T.check(not Snapshot.isSuspectMath("1990 \226\134\146 2000"),
+    "isSuspectMath Rule 1b: year range arrow -> false")
+
+-- Rule 2: TeX / caret / math subscript (excluding snake_case and Windows paths)
 T.check(Snapshot.isSuspectMath("\\frac{a}{b}"), "isSuspectMath Rule 2: TeX command")
+T.check(Snapshot.isSuspectMath("2\\pi r"), "isSuspectMath Rule 2: 2\\pi r")
 T.check(Snapshot.isSuspectMath("x^2 + y_1"), "isSuspectMath Rule 2: caret/subscript")
+T.check(Snapshot.isSuspectMath("a_{i+1}"), "isSuspectMath Rule 2: braced subscript")
+T.check(Snapshot.isSuspectMath("x_i + x_j"), "isSuspectMath Rule 2: single-letter index subscript")
+T.check(not Snapshot.isSuspectMath("Set max_width and snapshot_mode in tomedown_shared."),
+    "isSuspectMath Rule 2: snake_case identifiers -> false")
+T.check(not Snapshot.isSuspectMath("G_reader_settings and step_1 and UTF_8 and a_b_c"),
+    "isSuspectMath Rule 2: code identifiers and multi-underscore -> false")
+T.check(not Snapshot.isSuspectMath("Copy the folder to E:\\koreader\\plugins\\tomedown.koplugin"),
+    "isSuspectMath Rule 2: Windows drive path -> false")
+T.check(not Snapshot.isSuspectMath("applications\\koreader\\plugins"),
+    "isSuspectMath Rule 2: Windows relative path -> false")
+T.check(not Snapshot.isSuspectMath('printf("hello\\n")'),
+    "isSuspectMath Rule 2: single-letter string escape \\n -> false")
 
--- Rule 3: High operator density
+-- Rule 3: High operator density (excluding bracket citations, dates, hyphens, ISBN, C++)
 T.check(Snapshot.isSuspectMath("(a+b)/(c-d)"), "isSuspectMath Rule 3: operator density")
+T.check(Snapshot.isSuspectMath("a + b\nc - d"), "isSuspectMath Rule 3: stacked PDF fraction without bar")
+T.check(not Snapshot.isSuspectMath("[1], [2]"), "isSuspectMath Rule 3: bracket citations -> false")
+T.check(not Snapshot.isSuspectMath("(see [1])"), "isSuspectMath Rule 3: parenthetical citation -> false")
+T.check(not Snapshot.isSuspectMath("2024/05/12 - 2025/01/01"), "isSuspectMath Rule 3: slash date range -> false")
+T.check(not Snapshot.isSuspectMath("state-of-the-art well-known"), "isSuspectMath Rule 3: hyphenated words -> false")
+T.check(not Snapshot.isSuspectMath("TCP/IP/UDP and/or"), "isSuspectMath Rule 3: word slashes -> false")
+T.check(not Snapshot.isSuspectMath("ISBN 978-0-13-110362-7"), "isSuspectMath Rule 3: ISBN -> false")
+T.check(not Snapshot.isSuspectMath("+1-800-555-0199"), "isSuspectMath Rule 3: phone number -> false")
+T.check(not Snapshot.isSuspectMath("C++"), "isSuspectMath Rule 3: C++ -> false")
+T.check(not Snapshot.isSuspectMath("* * *"), "isSuspectMath Rule 3: section divider -> false")
+T.check(not Snapshot.isSuspectMath("<div><span>text</span></div>"), "isSuspectMath Rule 3: HTML tags -> false")
 
--- Rule 4: Short `=` equations
+-- Rule 4: Short `=` equations and multi-step derivations
 T.check(Snapshot.isSuspectMath("E = mc2"), "isSuspectMath Rule 4: E = mc2")
 T.check(Snapshot.isSuspectMath("a + b = c"), "isSuspectMath Rule 4: a + b = c")
 T.check(Snapshot.isSuspectMath("y = mx + b"), "isSuspectMath Rule 4: y = mx + b")
+T.check(Snapshot.isSuspectMath("(x + y)(x - y) = x(x - y) + y(x - y) = x2 - xy + yx - y2 = x2 - y2"),
+    "isSuspectMath Rule 4: multi-step derivation > 80 chars -> true")
+T.check(not Snapshot.isSuspectMath("--mode=auto"), "isSuspectMath Rule 4: CLI flag --mode=auto -> false")
 T.check(not Snapshot.isSuspectMath("In this long sentence where we discuss history, x = 1 is mentioned only in passing at the very end."),
     "isSuspectMath Rule 4: long sentence > 80 chars -> false")
+
+-- Rule 5: Compiled-PDF flattened algebra, derivatives, and math functions
+T.check(Snapshot.isSuspectMath("x2 + y2"), "isSuspectMath Rule 5: flattened PDF exponents x2 + y2")
+T.check(Snapshot.isSuspectMath("2x + 3y"), "isSuspectMath Rule 5: linear combination 2x + 3y")
+T.check(Snapshot.isSuspectMath("dy/dx"), "isSuspectMath Rule 5: derivative dy/dx")
+T.check(Snapshot.isSuspectMath("dy\ndx"), "isSuspectMath Rule 5: stacked PDF derivative dy\\ndx")
+T.check(Snapshot.isSuspectMath("sin(x) + cos(x)"), "isSuspectMath Rule 5: trig functions")
+T.check(Snapshot.isSuspectMath("log2(n)"), "isSuspectMath Rule 5: log2(n)")
+T.check(Snapshot.isSuspectMath("O(n log n)"), "isSuspectMath Rule 5: Big-O complexity")
+T.check(not Snapshot.isSuspectMath("tan a menudo sin embargo"),
+    "isSuspectMath Rule 5: Spanish prose 'tan a menudo sin embargo' -> false")
+T.check(not Snapshot.isSuspectMath("v1 - v2"),
+    "isSuspectMath Rule 5: version range v1 - v2 -> false")
+T.check(not Snapshot.isSuspectMath("console.log(x)"),
+    "isSuspectMath Rule 5: JS console.log(x) -> false")
 
 -- ------------------------------------------------------------------ wanted
 local base_ann = {

@@ -84,60 +84,243 @@ function snapshot.id(pageno, rect)
     return md5(raw):sub(1, 8)
 end
 
+-- True when `s` contains isolated math Greek symbols (and no Greek prose words).
+local function hasMathGreek(s)
+    if not s:find("[\206\207]") then
+        return false
+    end
+    -- Accented Modern Greek, Polytonic Greek, or 3+ consecutive Greek letters = prose.
+    if s:find("\206[\134-\143]")
+            or s:find("\206[\172-\175]")
+            or s:find("\207[\140-\142]")
+            or s:find("\225[\188-\191][\128-\191]")
+            or s:find("[\206\207][\128-\191][\206\207][\128-\191][\206\207][\128-\191]") then
+        return false
+    end
+    local count = 0
+    local i = 1
+    local len = #s
+    while i < len do
+        local b1, b2 = s:byte(i, i + 1)
+        local is_sym = false
+        if b1 == 206 then
+            is_sym = (b2 >= 145 and b2 <= 169) or (b2 >= 177 and b2 <= 191)
+        elseif b1 == 207 then
+            is_sym = (b2 >= 128 and b2 <= 137)
+                or (b2 >= 145 and b2 <= 150)
+                or b2 == 176 or b2 == 177 or b2 == 181
+        end
+        if is_sym then
+            count = count + 1
+            local prev = i > 1 and s:sub(i - 1, i - 1) or ""
+            local nxt = (i + 2 <= len) and s:sub(i + 2, i + 2) or ""
+            -- Attached to digit/letter (`2π`, `Δx`), exponent/subscript (`θ^2`, `α_1`, `σ²`),
+            -- or function argument (`f(θ)`, `cos(α)`, without space before `(`).
+            if prev:find("%w") or nxt:find("[%w%^_]")
+                    or (nxt == "\194" and s:sub(i + 2, i + 3):find("^\194[\178\179]"))
+                    or (prev == "(" and i >= 3 and s:sub(i - 2, i - 2):find("%w")) then
+                return true
+            end
+            i = i + 2
+        else
+            i = i + 1
+        end
+    end
+    if count == 0 then
+        return false
+    end
+    if count >= 2 and #s <= 80 then
+        return true
+    end
+    local no_hyph = s:gsub("(%a)%-(%a)", "%1%2")
+    return no_hyph:find("[%+%-%*%/%=%<%>%^]") ~= nil
+        or no_hyph:find("\194\177", 1, true) ~= nil
+        or no_hyph:find("\195\151", 1, true) ~= nil
+end
+
+-- True when an arrow (`→`, `←`, `↔`, `->`, `<->`) connects math tokens rather than prose words.
+local function hasMathArrow(p)
+    for lhs, rhs in p:gmatch("(%S+)%s*\226\134[\144\146\148]%s*(%S+)") do
+        local l_var = lhs:find("^[%(%[]*%a[:%)%]]*$") ~= nil or lhs:find("[%)%]]$") ~= nil
+        local l_num = lhs:find("^%-?%d+$") ~= nil
+        local r_var = rhs:find("^[%(%[]*%a[,;%)%]]*$") ~= nil or rhs:find("^[%(%[]") ~= nil
+        local r_num = rhs:find("^[%+%-]?%d+[,;%)%]]*$") ~= nil
+        if (l_var and (r_var or r_num)) or (r_var and l_num) then
+            return true
+        end
+    end
+    for lhs, rhs in p:gmatch("(%S+)%s*<?%->%s*(%S+)") do
+        local l_var = lhs:find("^[%(%[]*%a[:%)%]]*$") ~= nil or lhs:find("[%)%]]$") ~= nil
+        local r_var = rhs:find("^[%(%[]*%a[,;%)%]]*$") ~= nil
+        local r_num = rhs:find("^[%+%-]?%d+[,;%)%]]*$") ~= nil
+        if l_var and (r_var or r_num) then
+            return true
+        end
+    end
+    return false
+end
+
 --- Heuristic detector for garbled or equation-like PDF text extractions.
 function snapshot.isSuspectMath(text)
     if type(text) ~= "string" or text == "" then
         return false
     end
 
-    -- Rule 1: U+FFFD replacement char, Private Use Area (U+E000..U+F8FF),
-    -- math Unicode blocks (arrows U+2190..U+21FF, math ops U+2200..U+22FF,
-    -- super/subscripts U+2070..U+209F, Greek U+0391..U+03C9,
-    -- math alphanumerics U+1D400..U+1D7FF), or ± × ÷.
+    -- Rule 1: Unambiguous garbled glyphs or dedicated Unicode math blocks:
+    -- U+FFFD, full Private Use Area (U+E000..U+F8FF), unmapped TeX control bytes,
+    -- Math Operators (U+2200..U+22FF), math arrows (U+21A0..U+21FF),
+    -- multi-piece integrals/brackets (U+2320..U+2321, U+239B..U+23B3),
+    -- Misc/Supplemental Math (U+27C0..U+27FF, U+2900..U+2AFF),
+    -- sub/superscripts (U+2070..U+209F), blackboard bold (ℂ ℍ ℕ ℙ ℚ ℝ ℤ),
+    -- Math Alphanumerics (U+1D400..U+1D7FF), or ÷.
     if text:find("\239\191\189", 1, true)
+            or text:find("\238[\128-\191][\128-\191]")
             or text:find("\239[\128-\163][\128-\191]")
-            or text:find("\226[\134-\139][\128-\191]")
+            or text:find("[\1-\8\11\12\14-\31]")
+            or text:find("\226[\136-\139][\128-\191]")
+            or text:find("\226\134[\160-\191]")
+            or text:find("\226\135[\128-\191]")
+            or text:find("\226\140[\160-\161]")
+            or text:find("\226\142[\155-\179]")
+            or text:find("\226\159[\128-\191]")
+            or text:find("\226[\164-\171][\128-\191]")
             or text:find("\226\129[\176-\191]")
             or text:find("\226\130[\128-\159]")
-            or text:find("\206[\145-\191]")
-            or text:find("\207[\128-\137]")
+            or text:find("\226\132[\130\141\149\153\154\157\164]")
             or text:find("\240\157[\144-\159][\128-\191]")
-            or text:find("\194\177", 1, true)
-            or text:find("\195\151", 1, true)
             or text:find("\195\183", 1, true) then
         return true
     end
 
-    -- Rule 2: TeX commands or explicit formula superscript/subscript notation.
-    if text:find("\\[A-Za-z]+") or text:find("[%w%)%]][%^_][%{%w%-%+]") then
+    -- Strip URLs and Windows drive/UNC paths so they never trigger ASCII rules.
+    local clean = text
+        :gsub("%a[%w%+%-%.]*://%S+", " ")
+        :gsub("www%.%S+", " ")
+        :gsub("%a:\\%S+", " ")
+        :gsub("\\\\%S+", " ")
+    if not clean:find("%S") then
+        return false
+    end
+    local p = " " .. clean .. " "
+
+    -- Rule 1b: Contextual Unicode symbols (Greek variables, ²/³, ×, ±, simple arrows).
+    if hasMathGreek(clean) or hasMathArrow(p) then
+        return true
+    end
+    if clean:find("\194[\178\179]") then
+        if clean:find("[%d%)%]]\194[\178\179]")
+                or (#clean <= 16 and clean:find("%a\194[\178\179]")) then
+            return true
+        end
+        local no_units = p:gsub("%d%s+[mM]\194[\178\179]", " ")
+        if no_units:find("[^%a]%a\194[\178\179]") then
+            return true
+        end
+    end
+    if clean:find("\195\151", 1, true) then
+        if p:find("[^%a]%a%s*\195\151%s*%a[^%a]")
+                or clean:find("[%)%]]%s*\195\151")
+                or clean:find("\195\151%s*[%(%[]")
+                or (#clean <= 30 and not clean:find("%d%s*\195\151%s*%a%a")) then
+            return true
+        end
+    end
+    if clean:find("\194\177", 1, true) then
+        if p:find("[^%a]%a%s*\194\177")
+                or p:find("\194\177%s*%d*%a[^%a]")
+                or clean:find("[%)%]]%s*\194\177")
+                or (#clean <= 20 and not clean:find("\194\177%d+%%")) then
+            return true
+        end
+    end
+
+    -- Rule 2: TeX commands (`\frac`, `2\pi`), caret exponents (`x^2`), or math subscripts
+    -- (`x_{i}`, `(a)_1`, `y_1`, `a_n`), excluding Windows relative paths and `snake_case`.
+    if p:find("[^%a\\]\\[A-Za-z][A-Za-z]+")
+            or clean:find("[%w%)%]]%^[%{%(%-%+%w]")
+            or clean:find("[%w%)%]]_%b{}")
+            or clean:find("[%)%]]_[%w]")
+            or p:find("[^%w_]%a_%d+[^%w_]")
+            or p:find("[^%w_]%a_%l[^%w_%.%/]") then
         return true
     end
 
-    local is_url = text:find("://", 1, true) ~= nil or text:find("%?%w+=") ~= nil
-
-    -- Rule 3: High math-operator density (excluding URLs and ISO dates/times).
-    if not is_url
-            and not text:find("^%d%d%d%d%-%d%d%-%d%d")
-            and not text:find("^%d%d:%d%d") then
-        local ops = 0
-        for __ in text:gmatch("[%+%-%*%/%=%<%>%^%|%~%(%)%[%]%{%}]") do
-            ops = ops + 1
+    -- Rule 3: High math-operator density (requiring real operators, not just brackets/dates/hyphens).
+    local d = clean
+        :gsub("</?%a%a[%w_%-]*>", " ")
+        :gsub("%d%d%d%d[%-%/]%d%d?[%-%/]%d%d?", " ")
+        :gsub("%d%d?/%d%d?/%d%d+", " ")
+        :gsub("%d%d?:%d%d:?%d*", " ")
+        :gsub("[Cc]%+%+", "C")
+        :gsub("%-%-+", " ")
+        :gsub("(%a%a)%-(%a%a)", "%1%2")
+        :gsub("(%a%a+)/(%a%a+)", "%1%2")
+    if not d:find("=", 1, true) then
+        d = d:gsub("%d+%-%d+[%-%d]*", "0")
+    end
+    if d:find("%w") then
+        local core_ops = 0
+        for __ in d:gmatch("[%+%-%*%/%=%<%>%^%~]") do
+            core_ops = core_ops + 1
         end
-        if ops >= 3 then
-            local non_space = 0
-            for __ in text:gmatch("%S") do
-                non_space = non_space + 1
+        if core_ops >= 1 then
+            local all_ops = core_ops
+            for __ in d:gmatch("[%(%)%[%]%{%}%|]") do
+                all_ops = all_ops + 1
             end
-            if non_space > 0 and (ops / non_space) >= 0.25 then
+            local min_all = (core_ops >= 2) and 2 or 3
+            if all_ops >= min_all and (#d <= 80 or core_ops >= 2) then
+                local non_space = 0
+                for __ in d:gmatch("%S") do
+                    non_space = non_space + 1
+                end
+                if non_space > 0 and (all_ops / non_space) >= 0.25 then
+                    return true
+                end
+            end
+        end
+    end
+
+    -- Rule 4: Short `=` equations (`E = mc2`, `y = mx + b`) or multi-step `=` derivations,
+    -- excluding unspaced `word=word` CLI/attribute flags.
+    local eq_clean = clean:gsub("%-*%a%a+=%a%a+", " ")
+    if eq_clean:find("[%w%)%]]%s*=%s*[%w%(%[%-+]") then
+        if #eq_clean <= 80 then
+            local lhs = eq_clean:match("^%s*(.-)%s*=")
+            if lhs and #lhs <= 25 and not lhs:find("[%.%!%?]") then
+                return true
+            end
+        elseif #eq_clean <= 200 and not eq_clean:find("[%.%!%?]%s") then
+            local _, eq_cnt = eq_clean:gsub("=", "")
+            if eq_cnt >= 2 then
                 return true
             end
         end
     end
 
-    -- Rule 4: Short `=` equations (e.g. `E = mc2`, `a + b = c`, `y = mx + b`).
-    if #text <= 80 and not is_url and text:find("[%w%)%]]%s*=%s*[%w%(%[%-+]") then
-        local lhs = text:match("^(.-)%s*=")
-        if lhs and #lhs <= 25 and not lhs:find("[%.%!%?]") then
+    -- Rule 5: Compiled-PDF math patterns where MuPDF flattens exponents/subscripts (`x2 + y2`,
+    -- `2x + 3y`), drops vector fraction bars (`dy\ndx`), or extracts calculus/function calls.
+    if #clean <= 120 then
+        if p:find("[^%w_]d%d?%a%s*[%/\n]%s*d%a%d?[^%w_]") then
+            return true
+        end
+        for fn in p:gmatch("[^%w_%.](%a+%d*)%s*%(") do
+            if fn == "sin" or fn == "cos" or fn == "tan" or fn == "cot"
+                    or fn == "sec" or fn == "csc"
+                    or fn == "arcsin" or fn == "arccos" or fn == "arctan"
+                    or fn == "sinh" or fn == "cosh" or fn == "tanh"
+                    or fn == "ln" or fn == "det" or fn == "lim"
+                    or fn:find("^log%d+$") then
+                return true
+            end
+        end
+        if p:find("[^%w_]O%(%s*[nNkKmMV]%s*[%+%-%*%/^%dlogLOG]") then
+            return true
+        end
+    end
+    if #clean <= 80 and not clean:find("[vV]%d+%s*%-%s*[vV]%d+") then
+        if p:find("[^%w_]%a%d+%s*[%+%-%*%/%=%<%>]%s*%a%d+[^%w_]")
+                or p:find("[^%w_]%d+%a%s*[%+%-%*%/%=%<%>]%s*%d+%a[^%w_]") then
             return true
         end
     end
