@@ -156,6 +156,16 @@ LUA=luajit ./tests/run.sh
 - **Community:** [GitHub Discussions](https://github.com/imanubdesigner/tomedown.koplugin/discussions) · [Report an Issue](https://github.com/imanubdesigner/tomedown.koplugin/issues)
 - **Support the project:** [Buy me a coffee on Ko-fi](https://ko-fi.com/imanubdesigner)
 
+## Star History
+
+<a href="https://www.star-history.com/#imanubdesigner/tomedown.koplugin&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=imanubdesigner/tomedown.koplugin&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=imanubdesigner/tomedown.koplugin&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=imanubdesigner/tomedown.koplugin&type=Date" />
+  </picture>
+</a>
+
 ## License
 
 Copyright (C) 2026 Manuel B.  
