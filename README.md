@@ -14,7 +14,7 @@
 
 <p>
   <a href="https://github.com/imanubdesigner/tomedown.koplugin/releases/latest"><img src="https://img.shields.io/github/v/release/imanubdesigner/tomedown.koplugin?style=for-the-badge&label=release&color=f0b00a&labelColor=2c2823&logo=github&logoColor=faf6ee" alt="Latest release"></a>
-  <a href="https://github.com/imanubdesigner/tomedown.koplugin/releases"><img src="https://img.shields.io/github/downloads/imanubdesigner/tomedown.koplugin/total?style=for-the-badge&label=downloads&color=f0b00a&labelColor=2c2823&logo=github&logoColor=faf6ee" alt="Total downloads"></a>
+  <a href="https://github.com/imanubdesigner/tomedown.koplugin/releases"><img src="https://img.shields.io/github/downloads/imanubdesigner/tomedown.koplugin/total?style=for-the-badge&label=downloads&color=faf6ee&labelColor=2c2823&logo=github&logoColor=faf6ee" alt="Total downloads"></a>
   <img src="https://img.shields.io/badge/KOReader-plugin-faf6ee?style=for-the-badge&labelColor=2c2823&logo=koreader&logoColor=faf6ee" alt="KOReader plugin">
   <img src="https://img.shields.io/badge/Output-Obsidian%20%C2%B7%20CommonMark%20%C2%B7%20HTML-faf6ee?style=for-the-badge&labelColor=2c2823&logo=markdown&logoColor=faf6ee" alt="Obsidian, CommonMark and HTML output">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/imanubdesigner/tomedown.koplugin?style=for-the-badge&color=faf6ee&labelColor=2c2823" alt="License"></a>
