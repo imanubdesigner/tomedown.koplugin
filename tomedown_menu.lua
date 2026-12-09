@@ -5692,12 +5692,17 @@ function M:genBookStyleMenu(file, target_table)
         )
     end
 
-    -- Group 1 in Current book -> Format & layout: Notes & highlights (100% parity with Global).
+    -- Group 1 in Current book -> Format & layout: Notes & highlights (100% parity with Global,
+    -- omitting paged-only snapshot_mode on reflowable books like EPUB).
+    local is_paged = self.ui and self.ui.paging ~= nil
     local nh_keys = {
         "special_marker", "highlight_details", "highlight_context",
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
-        "chapter_headings", "include_bookmarks", "include_handwritten", "snapshot_mode",
+        "chapter_headings", "include_bookmarks", "include_handwritten",
     }
+    if is_paged then
+        nh_keys[#nh_keys + 1] = "snapshot_mode"
+    end
     local book_nh_rows = {}
     local function buildBookNotesHighlightsMenu(target)
         local nh_rows = target or {}
@@ -6087,25 +6092,27 @@ function M:genBookStyleMenu(file, target_table)
             end
         )
 
-        nh_rows[#nh_rows + 1] = choiceRow(
-            _("Area snapshots: %1"),
-            "snapshot_mode",
-            shared.getSnapshotMode,
-            {
-                manual = _("Manual only"),
-                auto   = _("Auto (areas & equations)"),
-                all    = _("All PDF highlights"),
-            },
-            {
-                { val = "manual", text = _("Manual only") },
-                { val = "auto",   text = _("Auto (areas & equations)") },
-                { val = "all",    text = _("All PDF highlights") },
-            },
-            false,
-            function()
-                setSetting("digest_dirty", true)
-            end
-        )
+        if is_paged then
+            nh_rows[#nh_rows + 1] = choiceRow(
+                _("Area snapshots: %1"),
+                "snapshot_mode",
+                shared.getSnapshotMode,
+                {
+                    manual = _("Manual only"),
+                    auto   = _("Auto (areas & equations)"),
+                    all    = _("All PDF highlights"),
+                },
+                {
+                    { val = "manual", text = _("Manual only") },
+                    { val = "auto",   text = _("Auto (areas & equations)") },
+                    { val = "all",    text = _("All PDF highlights") },
+                },
+                false,
+                function()
+                    setSetting("digest_dirty", true)
+                end
+            )
+        end
 
         return nh_rows
     end

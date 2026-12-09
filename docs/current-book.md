@@ -97,7 +97,7 @@ Every row inside **Current book → Format & layout** displays `Global` on the r
    - **Personal notes format**: **Inline**, **Callout ([!note])**, or **Footnotes** (`[^1]`).
    - **Chapter headings**: **Heading 1**, **Heading 2**, **Heading 3**, or **None (continuous list)**.
    - **Page bookmarks & Handwritten notes**: Enable or disable bookmarks and stylus vector SVG extraction (`drawings/*.svg`) for this book.
-   - **Area snapshots**: Override snapshot mode (**Manual only**, **Auto (areas & equations)**, or **All PDF highlights**) for this book alone.
+   - **Area snapshots** *(paged documents only: PDF, DjVu, CBZ)*: Override snapshot mode (**Manual only**, **Auto (areas & equations)**, or **All PDF highlights**) for this book alone.
 4. **Book page ▸**: Full per-book parity with [Settings → Notes & highlights → Book page](settings.md#book-page-section-styles):
    - **Book title in body**, **Book cover**, and **Overview style** (`Inline / Heading`, `Classic blockquote`, `Callout ([!summary])`, or `Table`).
    - **Reading dashboard**, **Book synopsis** (revealing **Synopsis display** only while active—so you can disable the synopsis on an academic essay while keeping it on novels), **Tags in body**, and **Special highlights showcase**.

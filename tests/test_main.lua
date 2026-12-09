@@ -5283,7 +5283,7 @@ do
         "28: Reset to global style settings disabled when no overrides exist")
 
     local bnh = bstyle[3].sub_item_table_func()
-    T.check(#bnh == 14
+    T.check(#bnh == 13
             and bnh[1].key == "special_marker"
             and bnh[2].key == "highlight_details"
             and bnh[3].key == "highlight_context"
@@ -5295,9 +5295,14 @@ do
             and bnh[9].key == "chapter_headings"
             and bnh[10].key == "include_bookmarks"
             and bnh[11].key == "highlight_color"
-            and bnh[13].key == "include_handwritten"
-            and bnh[14].key == "snapshot_mode",
-        "28: Current book -> Notes & highlights mirrors all Global visual options")
+            and bnh[13].key == "include_handwritten",
+        "28: Current book -> Notes & highlights hides snapshot_mode on reflowable books")
+    ui.paging = {}
+    local paged_bstyle = plugin:genBookStyleMenu(FILE)
+    local paged_bnh = paged_bstyle[3].sub_item_table_func()
+    T.check(#paged_bnh == 14 and paged_bnh[14].key == "snapshot_mode",
+        "28: Current book -> Notes & highlights shows snapshot_mode on paged books")
+    ui.paging = nil
 
     -- Pin FILE to chapter_headings = "none", highlight_details = "none", include_bookmarks = true,
     -- block_ids = true, and special_marker = "highlight" via submenu callbacks
