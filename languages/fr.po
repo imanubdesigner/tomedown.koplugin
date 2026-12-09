@@ -1491,3 +1491,9 @@ msgstr "Dossier sidecar introuvable pour la capture"
 
 msgid "Failed to capture area snapshot"
 msgstr "Échec de la capture de zone"
+
+msgid "Sticky note"
+msgstr "Note adhésive"
+
+msgid "Card"
+msgstr "Carte"

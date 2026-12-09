@@ -1490,3 +1490,9 @@ msgstr "Cartella sidecar non trovata per lo snapshot"
 
 msgid "Failed to capture area snapshot"
 msgstr "Cattura snapshot area non riuscita"
+
+msgid "Sticky note"
+msgstr "Nota adesiva"
+
+msgid "Card"
+msgstr "Scheda"
