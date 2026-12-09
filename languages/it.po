@@ -1496,3 +1496,21 @@ msgstr "Nota adesiva"
 
 msgid "Card"
 msgstr "Scheda"
+
+msgid "Board"
+msgstr "Lavagna"
+
+msgid "1 image card not exported"
+msgstr "1 scheda immagine non esportata"
+
+msgid "%1 image cards not exported"
+msgstr "%1 schede immagine non esportate"
+
+msgid "Board export: %1"
+msgstr "Esportazione lavagna: %1"
+
+msgid "Board section"
+msgstr "Sezione lavagna"
+
+msgid "Inline with highlights"
+msgstr "In linea con le evidenziazioni"

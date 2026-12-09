@@ -1497,3 +1497,21 @@ msgstr "Note adhésive"
 
 msgid "Card"
 msgstr "Carte"
+
+msgid "Board"
+msgstr "Tableau"
+
+msgid "1 image card not exported"
+msgstr "1 carte image non exportée"
+
+msgid "%1 image cards not exported"
+msgstr "%1 cartes image non exportées"
+
+msgid "Board export: %1"
+msgstr "Export du tableau : %1"
+
+msgid "Board section"
+msgstr "Section tableau"
+
+msgid "Inline with highlights"
+msgstr "En ligne avec les surlignages"

@@ -541,6 +541,10 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             handwritten = (quote == nil and not is_board_text and not is_board_merge),
             board = item.board,
             board_kind = item.board_kind,
+            board_body = item_note,
+            board_title = item.board_title,
+            board_images = item.board_images,
+            board_order = item.board_order,
             board_ties = item.board_ties,
             merge_hl_dt = item.merge_hl_dt,
             merge_hl_pos = item.merge_hl_pos,
@@ -649,7 +653,7 @@ local function bookinfoMeta(fields, tags)
     return table.concat(parts, "\31")
 end
 
-local function hashBook(title, author, annotations, meta, bookmarks)
+local function hashBook(title, author, annotations, meta, bookmarks, board)
     local parts = {
         -- render format version: bumping it makes every stored hash stale,
         -- so the next export rewrites all the .md files with the new layout
@@ -694,6 +698,25 @@ local function hashBook(title, author, annotations, meta, bookmarks)
             tostring(b.page or ""),
             tostring(b.text or ""),
         }, "\31")
+    end
+    if type(board) == "table" then
+        parts[#parts + 1] = "bd:" .. tostring(board.title or "") .. "\31" .. tostring(board.images or 0)
+        for __, c in ipairs(board.cards or {}) do
+            local tie_parts = {}
+            for ___, t in ipairs(c.ties or {}) do
+                tie_parts[#tie_parts + 1] = tostring(t.to_text or t.to_kind or "") .. ":" .. tostring(t.label or "")
+            end
+            parts[#parts + 1] = "bdc:" .. table.concat({
+                tostring(c.kind or ""),
+                tostring(c.text or ""),
+                table.concat(tie_parts, "\30"),
+                tostring(c.drawing_id or ""),
+                tostring(c.drawing_digest or ""),
+            }, "\31")
+        end
+        for __, sk in ipairs(board.sketches or {}) do
+            parts[#parts + 1] = "bds:" .. tostring(sk.drawing_id or "") .. ":" .. tostring(sk.drawing_digest or "")
+        end
     end
     return md5(table.concat(parts, "\n"))
 end
@@ -905,10 +928,17 @@ function M:buildBook(file, live_annotations)
             local hw = include_hw
                 and self:cleanHandwritten(file, ds, raw, open and open.document, open and open.toc)
                 or {}
+            local board
             if #hw > 0 then
                 self:assignHandwrittenChapters(hw, annotations)
+                local board_section = shared.getBoardExport(file) == "section"
+                local board_raw, board_title, board_images = {}, nil, nil
                 local remaining_hw = {}
                 for __, h in ipairs(hw) do
+                    if h.board then
+                        if not board_title and h.board_title then board_title = h.board_title end
+                        if not board_images and h.board_images then board_images = h.board_images end
+                    end
                     local merged = false
                     if (h.merge_hl_dt or h.merge_hl_pos) and not h.drawing_strokes and not h.drawing_source and h.note then
                         for ___, a in ipairs(annotations) do
@@ -921,8 +951,45 @@ function M:buildBook(file, live_annotations)
                         end
                     end
                     if not merged then
-                        remaining_hw[#remaining_hw + 1] = h
+                        if board_section and h.board
+                                and (h.board_kind == "note" or h.board_kind == "title" or h.board_kind == "ink") then
+                            board_raw[#board_raw + 1] = h
+                        else
+                            remaining_hw[#remaining_hw + 1] = h
+                        end
                     end
+                end
+                if board_section and (#board_raw > 0 or (board_images and board_images > 0)) then
+                    table.sort(board_raw, function(a, b)
+                        return (a.board_order or 1e9) < (b.board_order or 1e9)
+                    end)
+                    local cards, sketches = {}, {}
+                    for __, h in ipairs(board_raw) do
+                        if h.board_kind == "ink" then
+                            sketches[#sketches + 1] = h
+                        else
+                            cards[#cards + 1] = {
+                                kind = h.board_kind,
+                                text = h.board_body,
+                                ties = h.board_ties,
+                                handwritten = h.handwritten,
+                                drawing_id = h.drawing_id,
+                                drawing_strokes = h.drawing_strokes,
+                                drawing_source = h.drawing_source,
+                                drawing_width = h.drawing_width,
+                                drawing_height = h.drawing_height,
+                                drawing_ext = h.drawing_ext,
+                                drawing_digest = h.drawing_digest,
+                                id_seed = h.id_seed,
+                            }
+                        end
+                    end
+                    board = {
+                        title = board_title,
+                        cards = cards,
+                        sketches = sketches,
+                        images = board_images,
+                    }
                 end
                 for __, h in ipairs(remaining_hw) do
                     annotations[#annotations + 1] = h
@@ -931,7 +998,7 @@ function M:buildBook(file, live_annotations)
             end
             local bookmarks = getIncludeBookmarks(file)
                 and self:cleanBookmarks(raw, #hw > 0) or {}
-            if #annotations > 0 or #bookmarks > 0 then
+            if #annotations > 0 or #bookmarks > 0 or board ~= nil then
                 -- the open book's props are the ones KOReader read from
                 -- the file; the .sdr copy is the last flush and may not
                 -- know the series yet
@@ -1072,8 +1139,9 @@ function M:buildBook(file, live_annotations)
                     count = #annotations,
                     annotations = annotations,
                     bookmarks = bookmarks,
+                    board = board,
                     exported = os.date("%Y-%m-%d"),
-                    hash = hashBook(title, author, annotations, meta, bookmarks),
+                    hash = hashBook(title, author, annotations, meta, bookmarks, board),
                 }
             end
         end
