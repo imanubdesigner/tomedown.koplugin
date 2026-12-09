@@ -1312,6 +1312,10 @@ do
     T.check(style_group[12].text == "Page bookmarks", "page bookmarks entry")
     T.check(style_group[12].checked_func() == false, "page bookmarks off by default")
     T.check(style_group[14].text_func() == "Board export: Board section", "board export entry")
+    style_group[14].sub_item_table[3].callback()
+    T.check(style_group[14].text_func() == "Board export: Board section + .canvas",
+        "board export entry reflects active .canvas toggle")
+    style_group[14].sub_item_table[3].callback()
     T.check(style_group[15].text_func() == "Area snapshots: Manual only", "area snapshots entry")
     T.check(style_group[16].text == "Book page", "book page submenu")
     local book_page = style_group[16].sub_item_table

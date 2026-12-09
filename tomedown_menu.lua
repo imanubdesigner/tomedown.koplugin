@@ -3260,8 +3260,11 @@ function M:genSettingsMenu()
                     section = _("Board section"),
                     inline = _("Inline with highlights"),
                 }
-                local current = shared.getBoardExport()
-                return T(_("Board export: %1"), labels[current] or labels.section)
+                local label = labels[shared.getBoardExport()] or labels.section
+                if shared.getBoardCanvas() then
+                    label = label .. " + .canvas"
+                end
+                return T(_("Board export: %1"), label)
             end,
             sub_item_table = {
                 {
