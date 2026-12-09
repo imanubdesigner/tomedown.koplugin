@@ -5748,7 +5748,7 @@ function M:genBookStyleMenu(file, target_table)
     local nh_keys = {
         "special_marker", "highlight_details", "highlight_context",
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
-        "chapter_headings", "include_bookmarks", "include_handwritten", "board_export",
+        "chapter_headings", "include_bookmarks", "include_handwritten", "board_export", "board_canvas",
     }
     if is_paged then
         nh_keys[#nh_keys + 1] = "snapshot_mode"
@@ -6153,6 +6153,21 @@ function M:genBookStyleMenu(file, target_table)
             {
                 { val = "section", text = _("Board section") },
                 { val = "inline",  text = _("Inline with highlights") },
+            },
+            false
+        )
+
+        nh_rows[#nh_rows + 1] = choiceRow(
+            _("Export Obsidian .canvas: %1"),
+            "board_canvas",
+            shared.getBoardCanvas,
+            {
+                [true]  = _("Enabled"),
+                [false] = _("Disabled"),
+            },
+            {
+                { val = true,  text = _("Enabled") },
+                { val = false, text = _("Disabled") },
             },
             false
         )

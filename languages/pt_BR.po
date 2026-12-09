@@ -1518,3 +1518,6 @@ msgstr "Em linha com os destaques"
 
 msgid "Export Obsidian .canvas"
 msgstr "Exportar .canvas do Obsidian"
+
+msgid "Export Obsidian .canvas: %1"
+msgstr "Exportar .canvas do Obsidian: %1"

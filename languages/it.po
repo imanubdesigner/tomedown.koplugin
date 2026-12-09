@@ -1517,3 +1517,6 @@ msgstr "In linea con le evidenziazioni"
 
 msgid "Export Obsidian .canvas"
 msgstr "Esporta .canvas per Obsidian"
+
+msgid "Export Obsidian .canvas: %1"
+msgstr "Esporta .canvas per Obsidian: %1"
