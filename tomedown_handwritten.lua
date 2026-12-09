@@ -1275,6 +1275,21 @@ local KNOWN_BOARD_VERSIONS = { [1] = true }
 local MAX_BOARD_ITEMS = 5000
 local MAX_BOARD_STRINGS = 10000
 local BOARD_KINDS = { quote = true, note = true, title = true, ink = true, image = true }
+local DEFAULT_NOTE_COLOR = "#ffec80" -- Ink Away default sticky yellow {255, 236, 128}
+
+local function parseBoardColor(c)
+    if type(c) ~= "table" then
+        return nil
+    end
+    local r, g, b = tonumber(c[1]), tonumber(c[2]), tonumber(c[3])
+    if not r or not g or not b then
+        return nil
+    end
+    r = math.max(0, math.min(255, math.floor(r + 0.5)))
+    g = math.max(0, math.min(255, math.floor(g + 0.5)))
+    b = math.max(0, math.min(255, math.floor(b + 0.5)))
+    return string.format("#%02x%02x%02x", r, g, b)
+end
 
 --- Normalize a loaded board table (`kind = "board"`). Unknown fields are
 -- ignored, unknown item kinds kept as "unknown", the first item wins over a
@@ -1285,10 +1300,17 @@ local function normalizeBoard(bd)
     if type(bd) ~= "table" or bd.kind ~= "board" or type(bd.items) ~= "table" then
         return nil, "not a board"
     end
+    local binfo = type(bd.book) == "table" and bd.book or {}
+    local unit = type(bd.board) == "table" and tonumber(bd.board.u) or 1
+    if not unit or unit <= 0 then
+        unit = 1
+    end
     local board = {
         version = tonumber(bd.v),
-        md5 = type(bd.md5) == "string" and bd.md5 ~= "" and bd.md5 or nil,
-        title = trim(bd.title),
+        u = unit,
+        md5 = (type(binfo.md5) == "string" and binfo.md5 ~= "" and binfo.md5)
+            or (type(bd.md5) == "string" and bd.md5 ~= "" and bd.md5) or nil,
+        title = trim(binfo.title) or trim(bd.title),
         items = {},
         strings = {},
         warnings = {},
@@ -1311,12 +1333,15 @@ local function normalizeBoard(bd)
             if by_id[id] then
                 warn("duplicate item id " .. tostring(id))
             else
+                local kind = BOARD_KINDS[it.k] and it.k or "unknown"
                 local item = {
                     id = id,
-                    kind = BOARD_KINDS[it.k] and it.k or "unknown",
+                    kind = kind,
                     x = tonumber(it.x), y = tonumber(it.y),
                     w = tonumber(it.w), h = tonumber(it.h),
                     text = type(it.t) == "string" and it.t or nil,
+                    path = type(it.path) == "string" and it.path ~= "" and it.path or nil,
+                    color = parseBoardColor(it.c) or (kind == "note" and DEFAULT_NOTE_COLOR or nil),
                     ops = type(it.ops) == "table" and it.ops or nil,
                     z = #board.items + 1,
                 }
@@ -1352,7 +1377,10 @@ local function normalizeBoard(bd)
             local key = ka .. "\31" .. kb .. "\31" .. (label or "")
             if not seen_tie[key] then
                 seen_tie[key] = true
-                board.strings[#board.strings + 1] = { a = a.id, b = b.id, label = label }
+                board.strings[#board.strings + 1] = {
+                    a = a.id, b = b.id, label = label,
+                    color = parseBoardColor(st.c),
+                }
             end
         end
     end
@@ -1422,6 +1450,7 @@ local function collectInkAwayBoard(board, ctx)
         return not (ctx.book_md5 and md5 and md5 ~= ctx.book_md5)
     end
     local exported = {}
+    local image_resolved = {}
     local image_count = 0
     for __, it in ipairs(board.items) do
         if it.kind == "quote" then
@@ -1429,7 +1458,12 @@ local function collectInkAwayBoard(board, ctx)
         elseif it.kind == "note" or it.kind == "title" then
             exported[it.id] = owns_free
         elseif it.kind == "image" and owns_free then
-            image_count = image_count + 1
+            local resolved = it.path and resolveInkAwayNotebookPath(it.path) or nil
+            if resolved then
+                image_resolved[it.id] = resolved
+            else
+                image_count = image_count + 1
+            end
         end
     end
     local board_images = image_count > 0 and image_count or nil
@@ -1571,6 +1605,20 @@ local function collectInkAwayBoard(board, ctx)
                     inkAwayAppendOp(ink_strokes, {}, op, it.x or 0, it.y or 0, nil, nil)
                 end
             end
+        elseif it.kind == "image" then
+            local resolved = image_resolved[it.id]
+            if resolved then
+                local ext = resolved:lower():match("%.([%w]+)$") or "png"
+                ctx.emit({
+                    drawing_id = ctx.uniqueId("board-img-" .. tostring(it.id)),
+                    datetime = ctx.datetime,
+                    board = true,
+                    board_kind = "image",
+                    board_title = board.title,
+                    board_images = board_images,
+                    board_order = it.z,
+                }, nil, { path = resolved, ext = ext })
+            end
         elseif it.kind == "quote" or it.kind == "note" or it.kind == "title" then
             handleCard(it)
         end
@@ -1634,7 +1682,7 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
         or nil
     if cache_key and type(inkaway_cache[cache_key]) == "table" then
         for __, cached in ipairs(inkaway_cache[cache_key]) do
-            addEntry(cached.entry, nil, cached.strokes)
+            addEntry(cached.entry, cached.img_file, cached.strokes)
         end
         return
     end
@@ -1994,12 +2042,19 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
                 raw = raw,
                 document = document,
                 datetime = bd_dt,
-                emit = function(entry, strokes) pending[#pending + 1] = { entry, strokes } end,
+                emit = function(entry, strokes, img_file) pending[#pending + 1] = { entry, strokes, img_file } end,
                 uniqueId = uniqueCustomId,
             })
             if ok then
                 for __, p in ipairs(pending) do
-                    emitEntry(p[1], p[2])
+                    if p[3] then
+                        if collected_for_cache then
+                            collected_for_cache[#collected_for_cache + 1] = { entry = p[1], img_file = p[3] }
+                        end
+                        addEntry(p[1], p[3], nil)
+                    else
+                        emitEntry(p[1], p[2])
+                    end
                 end
             else
                 logger.warn("tomedown: Ink Away board skipped", bd_path, err)
@@ -2764,26 +2819,53 @@ local function roundCoord(v)
 end
 
 --- Build a JSON Canvas 1.0 table from a normalized Ink Away board.
+-- Coordinates are divided by `board.u` (screen-independent units) and then
+-- multiplied by `ctx.scale` (default 1). Unknown item kinds are skipped.
 -- ctx = { book_md_rel, block_ids, scale, drawing_rel_by_id, hl_id_by_seed, hl_id_by_pos }
 function handwritten.buildCanvas(board, ctx)
     ctx = type(ctx) == "table" and ctx or {}
     local scale = tonumber(ctx.scale) or 1
     if scale <= 0 then scale = 1 end
+    local unit = (type(board) == "table" and tonumber(board.u)) or 1
+    if unit <= 0 then unit = 1 end
+    local factor = scale / unit
     local hl_seed = type(ctx.hl_id_by_seed) == "table" and ctx.hl_id_by_seed or {}
     local hl_pos = type(ctx.hl_id_by_pos) == "table" and ctx.hl_id_by_pos or {}
     local draw_rel = type(ctx.drawing_rel_by_id) == "table" and ctx.drawing_rel_by_id or {}
+
+    -- Loose ink items have no w/h: derive bounding box from their stroke points
+    local ink_min_x, ink_min_y, ink_max_x, ink_max_y
+    for __, it in ipairs(type(board) == "table" and board.items or {}) do
+        if it.kind == "ink" and type(it.ops) == "table" then
+            local ox, oy = it.x or 0, it.y or 0
+            for ___, op in ipairs(it.ops) do
+                if type(op) == "table" and not op.hidden and type(op.pts) == "table" then
+                    for i = 1, #op.pts - 1, 2 do
+                        local px, py = tonumber(op.pts[i]), tonumber(op.pts[i + 1])
+                        if px and py then
+                            px, py = px + ox, py + oy
+                            if not ink_min_x or px < ink_min_x then ink_min_x = px end
+                            if not ink_min_y or py < ink_min_y then ink_min_y = py end
+                            if not ink_max_x or px > ink_max_x then ink_max_x = px end
+                            if not ink_max_y or py > ink_max_y then ink_max_y = py end
+                        end
+                    end
+                end
+            end
+        end
+    end
 
     local nodes, edges = {}, {}
     local node_id_by_item = {}
     local ink_emitted = false
 
     for __, it in ipairs(type(board) == "table" and board.items or {}) do
-        local x = roundCoord((it.x or 0) * scale)
-        local y = roundCoord((it.y or 0) * scale)
+        local x = roundCoord((it.x or 0) * factor)
+        local y = roundCoord((it.y or 0) * factor)
         local def_w = it.kind == "title" and 400 or 300
         local def_h = it.kind == "title" and 60 or 200
-        local w = math.max(40, roundCoord((it.w or def_w) * scale))
-        local h = math.max(40, roundCoord((it.h or def_h) * scale))
+        local w = math.max(40, roundCoord(it.w and (it.w * factor) or (def_w * scale)))
+        local h = math.max(40, roundCoord(it.h and (it.h * factor) or (def_h * scale)))
         local nid = "td-" .. tostring(it.kind) .. "-" .. tostring(it.id)
 
         if it.kind == "title" then
@@ -2791,6 +2873,7 @@ function handwritten.buildCanvas(board, ctx)
                 id = nid, type = "text",
                 text = "# " .. ((it.text and it.text ~= "") and it.text or "Title"),
                 x = x, y = y, width = w, height = h,
+                color = it.color,
             }
             node_id_by_item[it.id] = nid
         elseif it.kind == "note" then
@@ -2798,6 +2881,7 @@ function handwritten.buildCanvas(board, ctx)
                 id = nid, type = "text",
                 text = it.text or "",
                 x = x, y = y, width = w, height = h,
+                color = it.color,
             }
             node_id_by_item[it.id] = nid
         elseif it.kind == "quote" then
@@ -2810,6 +2894,7 @@ function handwritten.buildCanvas(board, ctx)
                     file = ctx.book_md_rel,
                     subpath = "#^" .. hid,
                     x = x, y = y, width = w, height = h,
+                    color = it.color,
                 }
             else
                 local q = (it.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
@@ -2818,6 +2903,7 @@ function handwritten.buildCanvas(board, ctx)
                     id = nid, type = "text",
                     text = quoted,
                     x = x, y = y, width = w, height = h,
+                    color = it.color,
                 }
             end
             node_id_by_item[it.id] = nid
@@ -2825,22 +2911,39 @@ function handwritten.buildCanvas(board, ctx)
             if not ink_emitted and draw_rel["board-ink"] then
                 ink_emitted = true
                 local ink_id = "td-ink-board"
+                local ix = ink_min_x and roundCoord(ink_min_x * factor) or x
+                local iy = ink_min_y and roundCoord(ink_min_y * factor) or y
+                local iw = (ink_min_x and ink_max_x)
+                    and math.max(40, roundCoord((ink_max_x - ink_min_x) * factor)) or w
+                local ih = (ink_min_y and ink_max_y)
+                    and math.max(40, roundCoord((ink_max_y - ink_min_y) * factor)) or h
                 nodes[#nodes + 1] = {
                     id = ink_id, type = "file",
                     file = draw_rel["board-ink"],
-                    x = x, y = y, width = w, height = h,
+                    x = ix, y = iy, width = iw, height = ih,
                 }
                 node_id_by_item[it.id] = ink_id
             end
-        else
-            -- image or unknown kind: placeholder node
-            nodes[#nodes + 1] = {
-                id = nid, type = "text",
-                text = "🖼 " .. ((it.text and it.text ~= "") and it.text or tostring(it.kind)),
-                x = x, y = y, width = w, height = h,
-            }
+        elseif it.kind == "image" then
+            local img_rel = draw_rel["board-img-" .. tostring(it.id)]
+            if img_rel then
+                nodes[#nodes + 1] = {
+                    id = nid, type = "file",
+                    file = img_rel,
+                    x = x, y = y, width = w, height = h,
+                    color = it.color,
+                }
+            else
+                nodes[#nodes + 1] = {
+                    id = nid, type = "text",
+                    text = "🖼 " .. ((it.text and it.text ~= "") and it.text or "image"),
+                    x = x, y = y, width = w, height = h,
+                    color = it.color,
+                }
+            end
             node_id_by_item[it.id] = nid
         end
+        -- unknown kinds are skipped
     end
 
     for idx, st in ipairs(type(board) == "table" and board.strings or {}) do
@@ -2853,6 +2956,7 @@ function handwritten.buildCanvas(board, ctx)
                 toNode = tn,
                 fromEnd = "none",
                 toEnd = "none",
+                color = st.color,
                 label = st.label,
             }
         end

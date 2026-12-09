@@ -1720,6 +1720,12 @@ function render.buildBookMd(book, opts)
                         end
                         prev_was_list = true
                     end
+                elseif c.kind == "image" then
+                    if c.drawing and tostring(c.drawing) ~= "" then
+                        add("")
+                        add("![" .. _("Card") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
+                        prev_was_list = false
+                    end
                 else
                     if not prev_was_list then
                         add("")

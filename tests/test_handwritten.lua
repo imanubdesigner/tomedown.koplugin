@@ -1736,6 +1736,70 @@ do
         shared.setBoardCanvas(saved_canvas_on)
         end)()
 
+        -- 4h.56-4h.60: Ink Away v1 author-confirmed contract (book table, board.u, RGB colors, resolved images, skip unknown k)
+        ;(function()
+        local v1_img = bd_lib .. "/.attachments/" .. DIGEST:sub(1, 20) .. "/photo.png"
+        writeBytes(v1_img, "\137PNG\13\10\26\10stub")
+        local v1_path = bd_lib .. "/Boards/V1Real.inkaway"
+        writeBytes(v1_path, [[return {
+            ["kind"]="board", ["v"]=1,
+            ["book"]={["md5"]="abc123", ["title"]="Real Book", ["author"]="Author"},
+            ["board"]={["u"]=2, ["strings"]={
+                {["a"]=1, ["b"]=2, ["t"]="link", ["c"]={255, 0, 128}}}},
+            ["items"]={
+                {["id"]=1, ["k"]="note", ["x"]=-200, ["y"]=100, ["w"]=400, ["h"]=200, ["t"]="default yellow"},
+                {["id"]=2, ["k"]="note", ["x"]=400, ["y"]=100, ["w"]=300, ["h"]=200, ["t"]="custom color", ["c"]={10, 20, 30}},
+                {["id"]=3, ["k"]="ink", ["x"]=100, ["y"]=200, ["ops"]={
+                    {["kind"]="ink", ["pts"]={0, 0, 200, 100}}}},
+                {["id"]=4, ["k"]="image", ["x"]=0, ["y"]=400, ["w"]=200, ["h"]=200, ["path"]="]] .. STORED_OUTSIDE:gsub("Libro%.inkaway", "photo.png") .. [["},
+                {["id"]=5, ["k"]="future_widget", ["x"]=0, ["y"]=0, ["t"]="skip me"}}
+        }]])
+        -- ensure sha256 stub also maps photo.png path to DIGEST
+        local prev_preload = package.preload["ffi/sha2"]
+        local prev_loaded = package.loaded["ffi/sha2"]
+        local photo_orig = STORED_OUTSIDE:gsub("Libro%.inkaway", "photo.png")
+        package.loaded["ffi/sha2"] = nil
+        package.preload["ffi/sha2"] = function()
+            return { sha256 = function(s) return (s == STORED_OUTSIDE or s == photo_orig) and DIGEST or ("00"):rep(32) end }
+        end
+
+        local lb_v1 = Handwritten.loadBoard(v1_path)
+        T.check(lb_v1 and lb_v1.md5 == "abc123" and lb_v1.title == "Real Book" and lb_v1.u == 2,
+            "4h.56: loadBoard reads top-level book.md5, book.title, and board.u")
+
+        local cv_v1 = Handwritten.buildCanvas(lb_v1, {
+            scale = 1,
+            drawing_rel_by_id = {
+                ["board-ink"] = "drawings/Real - board-ink.svg",
+                ["board-img-4"] = "drawings/Real - board-img-4.png",
+            },
+        })
+        local by_v1 = {}
+        for __, n in ipairs(cv_v1.nodes) do by_v1[n.id] = n end
+        T.check(by_v1["td-note-1"] and by_v1["td-note-1"].x == -100 and by_v1["td-note-1"].y == 50
+            and by_v1["td-note-1"].width == 200 and by_v1["td-note-1"].height == 100
+            and by_v1["td-ink-board"] and by_v1["td-ink-board"].x == 50 and by_v1["td-ink-board"].y == 100
+            and by_v1["td-ink-board"].width == 100 and by_v1["td-ink-board"].height == 50,
+            "4h.57: buildCanvas divides x/y/w/h by board.u, supports negative coords, and computes ink bbox")
+
+        T.check(by_v1["td-note-1"].color == "#ffec80"
+            and by_v1["td-note-2"] and by_v1["td-note-2"].color == "#0a141e"
+            and cv_v1.edges[1] and cv_v1.edges[1].color == "#ff0080",
+            "4h.58: RGB colors map to hex on notes (default yellow) and edges")
+
+        T.check(by_v1["td-unknown-5"] == nil and by_v1["td-future_widget-5"] == nil and #cv_v1.nodes == 4,
+            "4h.59: unknown item kinds are skipped in JSON Canvas")
+
+        local v1_entries = byId(collectBoardWith(v1_path))
+        T.check(v1_entries["board-img-4"] and v1_entries["board-img-4"].drawing_source == v1_img
+            and by_v1["td-image-4"] and by_v1["td-image-4"].type == "file"
+            and by_v1["td-image-4"].file == "drawings/Real - board-img-4.png",
+            "4h.60: image card resolved via .attachments emits drawing and canvas file node")
+
+        package.preload["ffi/sha2"] = prev_preload
+        package.loaded["ffi/sha2"] = prev_loaded
+        end)()
+
         store["inkaway_library_dir"] = saved_lib_dir
         package.preload["ffi/sha2"] = saved_sha2_preload
         package.loaded["ffi/sha2"] = saved_sha2_loaded
