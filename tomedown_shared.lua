@@ -1278,6 +1278,29 @@ local function setBoardExport(mode)
     end
 end
 
+local function getBoardCanvas(file)
+    if file then
+        local override = getBookStyleOverride(file, "board_canvas")
+        if override ~= nil then
+            return override == true
+        end
+    end
+    return getSetting("board_canvas", false) == true
+end
+
+local function setBoardCanvas(enabled)
+    setSetting("board_canvas", enabled == true and true or nil)
+end
+
+local function getBoardCanvasScale(file)
+    local override = file and getBookStyleOverride(file, "board_canvas_scale")
+    local s = tonumber(override or getSetting("board_canvas_scale", 1))
+    if not s or s <= 0 then
+        return 1
+    end
+    return s
+end
+
 local function getSnapshotMode(file)
     local override = file and getBookStyleOverride(file, "snapshot_mode")
     local mode = override or getSetting("snapshot_mode", "manual")
@@ -2051,6 +2074,9 @@ return {
     getIncludeHandwritten = getIncludeHandwritten,
     getBoardExport = getBoardExport,
     setBoardExport = setBoardExport,
+    getBoardCanvas = getBoardCanvas,
+    setBoardCanvas = setBoardCanvas,
+    getBoardCanvasScale = getBoardCanvasScale,
     getSnapshotMode = getSnapshotMode,
     setSnapshotMode = setSnapshotMode,
     getBookHeading = getBookHeading,

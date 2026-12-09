@@ -1488,6 +1488,254 @@ do
         BookList.registry[sec_book_path] = nil
         shared.setBoardExport(saved_board_export)
 
+        -- 4h.35-4h.49: JSON Canvas 1.0 build, preserve, atomic write, and cloud sync (PR 3)
+        ;(function()
+        local json = require("json")
+        local lb_full = Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway")
+        local expected_cid = render.blockId("2026-01-01 10:00:00")
+        local cv_ctx = {
+            book_md_rel = "Tester - Section Book.md",
+            block_ids = true,
+            scale = 1,
+            drawing_rel_by_id = { ["board-ink"] = "drawings/Section Book - board-ink.svg" },
+            hl_id_by_seed = { ["2026-01-01 10:00:00"] = expected_cid },
+            hl_id_by_pos = {},
+        }
+        local cv1 = Handwritten.buildCanvas(lb_full, cv_ctx)
+        local cv2 = Handwritten.buildCanvas(lb_full, cv_ctx)
+        local nid_set, dup_nid, valid_edges = {}, false, true
+        for __, n in ipairs(cv1.nodes) do
+            if not n.id or not n.type or n.x == nil or n.y == nil or not n.width or not n.height then
+                dup_nid = true
+            end
+            if nid_set[n.id] then dup_nid = true end
+            nid_set[n.id] = n
+        end
+        for __, ed in ipairs(cv1.edges) do
+            if not ed.id or not nid_set[ed.fromNode] or not nid_set[ed.toNode]
+                    or ed.fromEnd ~= "none" or ed.toEnd ~= "none" then
+                valid_edges = false
+            end
+        end
+        T.check(not dup_nid and valid_edges and #cv1.nodes == 7 and #cv1.edges == 2,
+            "4h.35: buildCanvas produces valid JSON Canvas 1.0 structure with unique ids and valid edges")
+
+        T.check(Handwritten.encodeCanvas(cv1) == Handwritten.encodeCanvas(cv2),
+            "4h.36: buildCanvas and encodeCanvas are deterministic across runs")
+
+        local q1_node = nid_set["td-quote-1"]
+        T.check(q1_node and q1_node.type == "file"
+            and q1_node.file == "Tester - Section Book.md"
+            and q1_node.subpath == "#^" .. expected_cid,
+            "4h.37: matched passage with block_ids uses file node with #^hl- subpath")
+
+        local cv_nobid = Handwritten.buildCanvas(lb_full, {
+            book_md_rel = "Tester - Section Book.md",
+            block_ids = false,
+            scale = 1,
+            hl_id_by_seed = { ["2026-01-01 10:00:00"] = expected_cid },
+        })
+        local q1_nobid
+        for __, n in ipairs(cv_nobid.nodes) do
+            if n.id == "td-quote-1" then q1_nobid = n end
+        end
+        T.check(q1_nobid and q1_nobid.type == "text" and q1_nobid.text:find("> Passo duplicato", 1, true) ~= nil,
+            "4h.38: without block_ids passage card becomes text node with quote")
+
+        local img_node = nid_set["td-image-7"]
+        T.check(img_node and img_node.type == "text" and img_node.text:find("🖼", 1, true) ~= nil,
+            "4h.39: image card produces text placeholder node")
+
+        local cyc_path = bd_lib .. "/Boards/Cyclic.inkaway"
+        writeBytes(cyc_path, [[return {["kind"]="board",["v"]=1,["md5"]="abc123",
+            ["board"]={["strings"]={
+                {["a"]=1,["b"]=2,["t"]="e1"},
+                {["a"]=2,["b"]=3,["t"]="e2"},
+                {["a"]=3,["b"]=1,["t"]="e3"}}},
+            ["items"]={
+                {["id"]=1,["k"]="note",["t"]="A"},
+                {["id"]=2,["k"]="note",["t"]="B"},
+                {["id"]=3,["k"]="note",["t"]="C"}}}]])
+        local cv_cyc = Handwritten.buildCanvas(Handwritten.loadBoard(cyc_path), {})
+        T.check(#cv_cyc.nodes == 3 and #cv_cyc.edges == 3,
+            "4h.40: cyclic strings (1->2->3->1) emit 3 edges without looping")
+
+        -- 4h.41-4h.47: canvas preserve & atomic write
+        local cv_dir = bd_root .. "/canvas_test"
+        util.makePath(cv_dir)
+        local cv_file = cv_dir .. "/Book.canvas"
+        local ok_w1, snap1, enc1 = Handwritten.writeCanvas(cv_file, nil, cv1, nil)
+        T.check(ok_w1 and enc1 ~= nil and lfs.attributes(cv_file .. ".tmp", "mode") == nil,
+            "4h.47a: initial writeCanvas writes atomically with no .tmp leftover")
+        local ok_w2, snap2, enc2, info2 = Handwritten.writeCanvas(cv_file, enc1, cv1, snap1)
+        T.check(ok_w2 and enc1 == enc2 and info2.unchanged == true,
+            "4h.47b: two exports without changes produce byte-identical canvas JSON")
+
+        -- User moves/recolors td-note-3, adds custom node & edge, deletes td-title-4
+        local dec_u = json.decode(enc1)
+        for i = #dec_u.nodes, 1, -1 do
+            local n = dec_u.nodes[i]
+            if n.id == "td-note-3" then
+                n.x, n.y, n.width, n.height, n.color = 999, 888, 555, 444, "2"
+            elseif n.id == "td-title-4" then
+                table.remove(dec_u.nodes, i)
+            end
+        end
+        dec_u.nodes[#dec_u.nodes + 1] = { id = "user-custom-1", type = "text", text = "My box", x = 10, y = 20, width = 100, height = 80 }
+        dec_u.edges[#dec_u.edges + 1] = { id = "user-edge-1", fromNode = "user-custom-1", toNode = "td-note-3" }
+        local user_json = Handwritten.encodeCanvas(dec_u)
+
+        -- Update content of td-note-3 on board & re-export
+        local cv1_upd = Handwritten.buildCanvas(lb_full, cv_ctx)
+        for __, n in ipairs(cv1_upd.nodes) do
+            if n.id == "td-note-3" then n.text = "idea aggiornata" end
+        end
+        local merged_u, snap_u = Handwritten.mergeCanvas(user_json, cv1_upd, snap2)
+        local by_nid_u = {}
+        for __, n in ipairs(merged_u.nodes) do by_nid_u[n.id] = n end
+        local has_user_edge = false
+        for __, ed in ipairs(merged_u.edges) do
+            if ed.id == "user-edge-1" then has_user_edge = true end
+        end
+        T.check(by_nid_u["td-note-3"]
+            and by_nid_u["td-note-3"].x == 999 and by_nid_u["td-note-3"].y == 888
+            and by_nid_u["td-note-3"].width == 555 and by_nid_u["td-note-3"].color == "2"
+            and by_nid_u["td-note-3"].text == "idea aggiornata",
+            "4h.41: preserve keeps user geometry and color while updating node text")
+        T.check(by_nid_u["user-custom-1"] ~= nil and has_user_edge,
+            "4h.42: custom non-td user node and edge survive merge")
+        T.check(by_nid_u["td-title-4"] == nil,
+            "4h.44: td node deleted by user does not come back on re-export")
+
+        -- 4h.43: removed from board: unmodified node drops, modified node stays with ⚠
+        local cv_shrunk = { nodes = {}, edges = {} }
+        for __, n in ipairs(cv1_upd.nodes) do
+            if n.id ~= "td-note-3" and n.id ~= "td-image-7" then
+                cv_shrunk.nodes[#cv_shrunk.nodes + 1] = n
+            end
+        end
+        local merged_rem = Handwritten.mergeCanvas(user_json, cv_shrunk, snap2)
+        local by_rem = {}
+        for __, n in ipairs(merged_rem.nodes) do by_rem[n.id] = n end
+        T.check(by_rem["td-image-7"] == nil
+            and by_rem["td-note-3"] ~= nil and by_rem["td-note-3"].text:sub(1, 4) == "⚠ ",
+            "4h.43: unmodified removed node disappears; modified removed node stays with ⚠ prefix")
+
+        -- 4h.45: invalid JSON -> do not overwrite, create .bak, report invalid_json
+        local bad_cv_file = cv_dir .. "/Broken.canvas"
+        writeBytes(bad_cv_file, "{not valid json!!!")
+        local ok_bad, ___, ____, info_bad = Handwritten.writeCanvas(bad_cv_file, "{not valid json!!!", cv1, snap1)
+        T.check(not ok_bad and info_bad and info_bad.invalid_json == true
+            and T.readFile(bad_cv_file) == "{not valid json!!!"
+            and T.readFile(bad_cv_file .. ".bak") == "{not valid json!!!",
+            "4h.45: invalid JSON is backed up to .bak and never overwritten")
+
+        -- 4h.46: on/off/on/off/on coherent with snapshot (deleted td-title-4 stays deleted)
+        local enc_u = Handwritten.encodeCanvas(merged_u)
+        local merged_cycle, snap_cycle = Handwritten.mergeCanvas(enc_u, cv1_upd, snap_u)
+        local by_cyc = {}
+        for __, n in ipairs(merged_cycle.nodes) do by_cyc[n.id] = n end
+        T.check(by_cyc["td-title-4"] == nil and by_cyc["user-custom-1"] ~= nil
+            and by_cyc["td-note-3"].x == 999 and snap_cycle.nodes["td-title-4"] ~= nil,
+            "4h.46: on/off/on cycles keep user edits and deleted nodes coherent via snapshot")
+
+        -- 4h.48-4h.49: export & cloud sync dedup + failed fetchRemote holdback
+        local saved_canvas_on = shared.getBoardCanvas()
+        shared.setBoardCanvas(true)
+        local sync_dir = bd_root .. "/sync_vault"
+        util.makePath(sync_dir)
+        local saved_tomedown_dir = store.tomedown and store.tomedown.dir
+        local saved_exports_rec = store.tomedown and store.tomedown.exports
+        store.tomedown = store.tomedown or {}
+        store.tomedown.dir = sync_dir
+        store.tomedown.exports = {}
+        BookList.registry[sec_book_path] = {
+            partial_md5_checksum = "abc123",
+            doc_props = { display_title = "Section Book", authors = "Tester" },
+            annotations = {
+                { datetime = "2026-01-01 10:00:00", drawer = "lighten", text = "Passo duplicato",
+                  pageno = 12, chapter = "Capitolo 3",
+                  pos0 = "/body/DocFragment[3]/body/p[2]/text().10",
+                  pos1 = "/body/DocFragment[3]/body/p[2]/text().40" },
+            },
+        }
+        local saved_get_dir = Export.getLocalDir
+        local saved_get_srv = Export.getServer
+        local saved_fetch = Export.fetchRemote
+        local saved_cbase = Export.cloudBase
+        local saved_show_p = Export.showProgress
+        local saved_close_p = Export.closeProgress
+        local saved_finish = Export.finishDeferredFlush
+        local saved_mark_pend = Export.markPendingUploads
+        local saved_upload_paths = Export.uploadPaths
+        local saved_upload_flag = store.tomedown.upload
+        local saved_cloud_merge = store.tomedown.cloud_merge
+        local last_push = {}
+        Export.getLocalDir = function() return sync_dir end
+        Export.getServer = function() return { name = "test-dav" } end
+        Export.cloudBase = function() return nil end
+        Export.showProgress = function() end
+        Export.closeProgress = function() end
+        Export.finishDeferredFlush = function() end
+        Export.markPendingUploads = function(_, paths) last_push = paths or {} end
+        Export.uploadPaths = function(_, _, push) last_push = push or {} end
+        Export.fetchRemote = function() return nil, "absent" end
+        store.tomedown.upload = true
+        store.tomedown.cloud_merge = false
+        Export.book_cache = nil
+        Export:runExport({ sec_book_path }, { force = false, silent = true })
+        local c_queued1, sync_cpath = 0, nil
+        for __, p in ipairs(last_push) do
+            if p:sub(-7) == ".canvas" then
+                c_queued1 = c_queued1 + 1
+                sync_cpath = p
+            end
+        end
+        last_push = {}
+        Export.book_cache = nil
+        Export:runExport({ sec_book_path }, { force = false, silent = true })
+        local c_queued2 = 0
+        for __, p in ipairs(last_push) do
+            if p:sub(-7) == ".canvas" then c_queued2 = c_queued2 + 1 end
+        end
+        T.check(c_queued1 == 1 and c_queued2 == 0
+            and sync_cpath ~= nil and lfs.attributes(sync_cpath, "mode") == "file",
+            "4h.48: canvas is written and queued once when unchanged on second export")
+
+        -- 4h.49: failed remote fetch holds canvas back without overwriting
+        writeBytes(sync_cpath, "REMOTE_HOLD_SENTINEL")
+        store.tomedown.cloud_merge = true
+        Export.fetchRemote = function(_, _, path)
+            if path:sub(-7) == ".canvas" then return nil, "failed" end
+            return nil, "absent"
+        end
+        last_push = {}
+        Export.book_cache = nil
+        Export:runExport({ sec_book_path }, { force = true, silent = true })
+        local c_queued3 = 0
+        for __, p in ipairs(last_push) do
+            if p:sub(-7) == ".canvas" then c_queued3 = c_queued3 + 1 end
+        end
+        T.check(c_queued3 == 0 and T.readFile(sync_cpath) == "REMOTE_HOLD_SENTINEL",
+            "4h.49: failed fetchRemote holds canvas back without overwriting or queueing")
+
+        Export.getLocalDir = saved_get_dir
+        Export.getServer = saved_get_srv
+        Export.fetchRemote = saved_fetch
+        Export.cloudBase = saved_cbase
+        Export.showProgress = saved_show_p
+        Export.closeProgress = saved_close_p
+        Export.finishDeferredFlush = saved_finish
+        Export.markPendingUploads = saved_mark_pend
+        Export.uploadPaths = saved_upload_paths
+        store.tomedown.upload = saved_upload_flag
+        store.tomedown.cloud_merge = saved_cloud_merge
+        store.tomedown.dir = saved_tomedown_dir
+        store.tomedown.exports = saved_exports_rec
+        BookList.registry[sec_book_path] = nil
+        shared.setBoardCanvas(saved_canvas_on)
+        end)()
+
         store["inkaway_library_dir"] = saved_lib_dir
         package.preload["ffi/sha2"] = saved_sha2_preload
         package.loaded["ffi/sha2"] = saved_sha2_loaded

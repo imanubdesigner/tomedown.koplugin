@@ -1515,3 +1515,6 @@ msgstr "Board-Abschnitt"
 
 msgid "Inline with highlights"
 msgstr "Inline bei Markierungen"
+
+msgid "Export Obsidian .canvas"
+msgstr "Obsidian-.canvas exportieren"

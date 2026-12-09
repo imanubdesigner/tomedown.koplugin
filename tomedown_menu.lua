@@ -3290,6 +3290,18 @@ function M:genSettingsMenu()
                         end
                     end,
                 },
+                {
+                    text = _("Export Obsidian .canvas"),
+                    separator = true,
+                    checked_func = function()
+                        return shared.getBoardCanvas()
+                    end,
+                    keep_menu_open = true,
+                    callback = function()
+                        shared.setBoardCanvas(not shared.getBoardCanvas())
+                        self:invalidateExportHashes()
+                    end,
+                },
             },
         },
         {

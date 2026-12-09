@@ -1514,3 +1514,6 @@ msgstr "Sezione lavagna"
 
 msgid "Inline with highlights"
 msgstr "In linea con le evidenziazioni"
+
+msgid "Export Obsidian .canvas"
+msgstr "Esporta .canvas per Obsidian"
