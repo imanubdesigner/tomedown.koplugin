@@ -1702,7 +1702,9 @@ do
             and sync_cpath ~= nil and lfs.attributes(sync_cpath, "mode") == "file",
             "4h.48: canvas is written and queued once when unchanged on second export")
 
-        -- 4h.49: failed remote fetch holds canvas back without overwriting
+        -- 4h.49: failed remote fetch holds canvas back without overwriting (with preserve on)
+        local saved_preserve = store.tomedown.preserve
+        store.tomedown.preserve = true
         writeBytes(sync_cpath, "REMOTE_HOLD_SENTINEL")
         store.tomedown.cloud_merge = true
         Export.fetchRemote = function(_, _, path)
@@ -1729,6 +1731,7 @@ do
         Export.markPendingUploads = saved_mark_pend
         Export.uploadPaths = saved_upload_paths
         store.tomedown.upload = saved_upload_flag
+        store.tomedown.preserve = saved_preserve
         store.tomedown.cloud_merge = saved_cloud_merge
         store.tomedown.dir = saved_tomedown_dir
         store.tomedown.exports = saved_exports_rec
@@ -1795,6 +1798,41 @@ do
             and by_v1["td-image-4"] and by_v1["td-image-4"].type == "file"
             and by_v1["td-image-4"].file == "drawings/Real - board-img-4.png",
             "4h.60: image card resolved via .attachments emits drawing and canvas file node")
+
+        -- 4h.61: 3-way merge updates Ink Away geometry & color when user did not edit them in Obsidian
+        local m1, s1 = Handwritten.mergeCanvas(nil, cv_v1, nil)
+        local enc_m1 = Handwritten.encodeCanvas(m1)
+        local cv_v1_moved = Handwritten.buildCanvas(lb_v1, {
+            scale = 1,
+            drawing_rel_by_id = { ["board-ink"] = "drawings/Real - board-ink.svg" },
+        })
+        for __, n in ipairs(cv_v1_moved.nodes) do
+            if n.id == "td-note-1" then
+                n.x, n.y, n.color = 777, 666, "#112233"
+            end
+        end
+        cv_v1_moved.edges[1].color = "#00ff00"
+        local m2 = Handwritten.mergeCanvas(enc_m1, cv_v1_moved, s1)
+        local by_m2 = {}
+        for __, n in ipairs(m2.nodes) do by_m2[n.id] = n end
+        T.check(by_m2["td-note-1"] and by_m2["td-note-1"].x == 777 and by_m2["td-note-1"].y == 666
+            and by_m2["td-note-1"].color == "#112233"
+            and m2.edges[1] and m2.edges[1].color == "#00ff00",
+            "4h.61: 3-way merge applies Ink Away geometry and color changes without deleting .canvas")
+
+        -- 4h.62: edge IDs stay stable when an earlier string is removed
+        local e_before = Handwritten.buildCanvas({
+            u = 1,
+            items = { { id = 1, kind = "note", text = "a" }, { id = 2, kind = "note", text = "b" }, { id = 3, kind = "note", text = "c" } },
+            strings = { { a = 1, b = 2 }, { a = 2, b = 3 } },
+        }, {})
+        local e_after = Handwritten.buildCanvas({
+            u = 1,
+            items = { { id = 1, kind = "note", text = "a" }, { id = 2, kind = "note", text = "b" }, { id = 3, kind = "note", text = "c" } },
+            strings = { { a = 2, b = 3 } },
+        }, {})
+        T.check(e_before.edges[2].id == "td-e-2-3-1" and e_after.edges[1].id == "td-e-2-3-1",
+            "4h.62: edge IDs use per-pair counters and stay stable when earlier strings are removed")
 
         package.preload["ffi/sha2"] = prev_preload
         package.loaded["ffi/sha2"] = prev_loaded
