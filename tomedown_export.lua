@@ -463,6 +463,25 @@ function M:assignHandwrittenChapters(hw, annotations)
 end
 
 -- collects handwritten/stylus annotations from .sdr and DocSettings
+local function boardKindLabel(kind)
+    if kind == "title" then return _("Title") end
+    if kind == "note" then return _("Sticky note") end
+    return _("Card")
+end
+
+local function formatBoardTies(ties)
+    if type(ties) ~= "table" or #ties == 0 then
+        return nil
+    end
+    local lines = {}
+    for __, tie in ipairs(ties) do
+        local target = tie.to_text or boardKindLabel(tie.to_kind)
+        local suffix = tie.label and (": " .. tie.label) or ""
+        lines[#lines + 1] = "↔ “" .. target .. "”" .. suffix
+    end
+    return table.concat(lines, "\n")
+end
+
 function M:cleanHandwritten(file, ds, raw, document, toc_module)
     local out = {}
     local items = Handwritten.collect(file, ds, raw, document, toc_module)
@@ -482,29 +501,32 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
         -- text-only board sticky notes/titles also render as text with a pin
         local quote = trim(item.quote)
         local item_note = trim(item.note)
+        local tie_text = formatBoardTies(item.board_ties)
+        local combined_note
+        if item_note and tie_text then
+            combined_note = item_note .. "\n" .. tie_text
+        else
+            combined_note = item_note or tie_text
+        end
         local is_board_text = item.board and not quote
             and not item.drawing_source and not item.drawing_strokes
             and not item.merge_hl_dt and not item.merge_hl_pos
+        local is_board_merge = item.board and not quote
+            and not item.drawing_source and not item.drawing_strokes
+            and (item.merge_hl_dt ~= nil or item.merge_hl_pos ~= nil)
         local out_text = quote
-        local out_note = item_note
+        local out_note = combined_note
         if is_board_text then
-            local body_lines, tie_lines = {}, {}
             if item_note then
-                for line in (item_note .. "\n"):gmatch("(.-)\n") do
-                    if line:match("^↔") then
-                        tie_lines[#tie_lines + 1] = line
-                    elseif trim(line) then
-                        body_lines[#body_lines + 1] = line
-                    end
-                end
-            end
-            if #body_lines > 0 then
-                out_text = "📌 " .. table.concat(body_lines, "\n")
-                out_note = #tie_lines > 0 and table.concat(tie_lines, "\n") or nil
+                out_text = "📌 " .. item_note
+                out_note = tie_text
             else
-                out_text = "📌 " .. (item.board_kind == "title" and "Title" or "Sticky note")
-                out_note = #tie_lines > 0 and table.concat(tie_lines, "\n") or item_note
+                out_text = "📌 " .. (item.board_kind == "title" and _("Title") or _("Sticky note"))
+                out_note = tie_text
             end
+        elseif is_board_merge then
+            out_text = trim(item.merge_quote) or ("📌 " .. _("Sticky note"))
+            out_note = combined_note
         end
         out[#out + 1] = {
             text = out_text or _("Handwritten note"),
@@ -516,8 +538,10 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             sort_page = pageno,
             sort_time = tostring(datetime or ""),
             special = item.special or nil,
-            handwritten = (quote == nil and not is_board_text),
+            handwritten = (quote == nil and not is_board_text and not is_board_merge),
             board = item.board,
+            board_kind = item.board_kind,
+            board_ties = item.board_ties,
             merge_hl_dt = item.merge_hl_dt,
             merge_hl_pos = item.merge_hl_pos,
             drawing_source = item.drawing_source,

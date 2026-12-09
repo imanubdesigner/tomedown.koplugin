@@ -1249,16 +1249,13 @@ local function openRenderedReflowDoc(file, ds)
     return temp_doc
 end
 
--- A short, one-line name for a board card, for the "tied to" lines.
+-- A short, one-line name for a board card, for the "tied to" lines: its
+-- text on one line, cut at 60 characters; nil when the card has no text
+-- (the export names it by its kind, translated).
 local function inkAwayCardLabel(it)
-    local t = type(it.t) == "string" and it.t or ""
-    t = trim((t:gsub("%s+", " "))) or ""
-    if t == "" then
-        if it.k == "image" then return "image" end
-        if it.k == "ink" then return "drawing" end
-        if it.k == "note" then return "sticky note" end
-        if it.k == "title" then return "title" end
-        return "card"
+    local t = trim(type(it.text) == "string" and (it.text:gsub("%s+", " ")) or nil)
+    if not t then
+        return nil
     end
     if #t > 60 then
         local cut = 57
@@ -1271,20 +1268,144 @@ local function inkAwayCardLabel(it)
     return t
 end
 
---- Export an Ink Away board (`Boards/*.inkaway`, `kind = "board"`) as entries.
+-- Board versions this export was written against. Another version is
+-- still exported, best effort, with a warning in the log.
+local KNOWN_BOARD_VERSIONS = { [1] = true }
+-- Upper bounds that keep a huge board from exhausting a reader's memory.
+local MAX_BOARD_ITEMS = 5000
+local MAX_BOARD_STRINGS = 10000
+local BOARD_KINDS = { quote = true, note = true, title = true, ink = true, image = true }
+
+--- Normalize a loaded board table (`kind = "board"`). Unknown fields are
+-- ignored, unknown item kinds kept as "unknown", the first item wins over a
+-- later one with the same id, strings tying a card to itself or to a
+-- missing card are dropped and the same tie given twice is kept once.
+-- Returns the board, or nil and an error.
+local function normalizeBoard(bd)
+    if type(bd) ~= "table" or bd.kind ~= "board" or type(bd.items) ~= "table" then
+        return nil, "not a board"
+    end
+    local board = {
+        version = tonumber(bd.v),
+        md5 = type(bd.md5) == "string" and bd.md5 ~= "" and bd.md5 or nil,
+        title = trim(bd.title),
+        items = {},
+        strings = {},
+        warnings = {},
+    }
+    local function warn(msg)
+        board.warnings[#board.warnings + 1] = msg
+    end
+    if not KNOWN_BOARD_VERSIONS[board.version] then
+        warn("unknown board version " .. tostring(bd.v))
+    end
+
+    local by_id = {}
+    for __, it in ipairs(bd.items) do
+        if #board.items >= MAX_BOARD_ITEMS then
+            warn("more than " .. MAX_BOARD_ITEMS .. " items, the rest is skipped")
+            break
+        end
+        local id = type(it) == "table" and it.id or nil
+        if type(id) == "number" or (type(id) == "string" and id ~= "") then
+            if by_id[id] then
+                warn("duplicate item id " .. tostring(id))
+            else
+                local item = {
+                    id = id,
+                    kind = BOARD_KINDS[it.k] and it.k or "unknown",
+                    x = tonumber(it.x), y = tonumber(it.y),
+                    w = tonumber(it.w), h = tonumber(it.h),
+                    text = type(it.t) == "string" and it.t or nil,
+                    ops = type(it.ops) == "table" and it.ops or nil,
+                    z = #board.items + 1,
+                }
+                if type(it.src) == "table" then
+                    local src = it.src
+                    item.src = {
+                        md5 = type(src.md5) == "string" and src.md5 ~= "" and src.md5 or nil,
+                        pos0 = type(src.pos0) == "string" and src.pos0 or nil,
+                        page = tonumber(src.page) or (type(src.pos0) == "table" and tonumber(src.pos0.page)) or nil,
+                        chapter = trim(src.chapter),
+                        hl_dt = type(src.hl) == "table" and type(src.hl.dt) == "string" and src.hl.dt or nil,
+                    }
+                end
+                by_id[id] = item
+                board.items[#board.items + 1] = item
+            end
+        end
+    end
+
+    local raw_strings = type(bd.board) == "table" and type(bd.board.strings) == "table" and bd.board.strings or {}
+    local seen_tie = {}
+    for __, st in ipairs(raw_strings) do
+        if #board.strings >= MAX_BOARD_STRINGS then
+            warn("more than " .. MAX_BOARD_STRINGS .. " strings, the rest is skipped")
+            break
+        end
+        local a = type(st) == "table" and st.a ~= nil and by_id[st.a] or nil
+        local b = type(st) == "table" and st.b ~= nil and by_id[st.b] or nil
+        if a and b and a ~= b then
+            local label = trim(st.t)
+            local ka, kb = tostring(a.id), tostring(b.id)
+            if ka > kb then ka, kb = kb, ka end
+            local key = ka .. "\31" .. kb .. "\31" .. (label or "")
+            if not seen_tie[key] then
+                seen_tie[key] = true
+                board.strings[#board.strings + 1] = { a = a.id, b = b.id, label = label }
+            end
+        end
+    end
+    return board
+end
+
+--- Load and normalize an Ink Away board file (`Boards/*.inkaway`).
+-- @treturn table|nil board `{ version, md5, title, items, strings, warnings }`
+-- @treturn string|nil error when the file is missing or is not a board
+function handwritten.loadBoard(path)
+    local data = loadLuaData(readFileBytes(path))
+    if not data then
+        return nil, "unreadable board"
+    end
+    local board, err = normalizeBoard(data)
+    if board then
+        for __, w in ipairs(board.warnings) do
+            logger.warn("tomedown: Ink Away board", path, w)
+        end
+    end
+    return board, err
+end
+
+-- Order of the cards that may show a string: the card that comes first
+-- (passage, then title, then sticky note; the lower id on a draw) owns
+-- the string and is the only one that shows it.
+local TIE_RANK = { quote = 1, title = 2, note = 3 }
+local function ownsTie(a, b)
+    local ra, rb = TIE_RANK[a.kind], TIE_RANK[b.kind]
+    if ra ~= rb then
+        return ra < rb
+    end
+    if type(a.id) == "number" and type(b.id) == "number" then
+        return a.id < b.id
+    end
+    return tostring(a.id) < tostring(b.id)
+end
+
+--- Export a normalized Ink Away board (see normalizeBoard) as entries.
 -- A passage card becomes a quote entry (its typed words as the note), the ink
 -- written on it a drawing right after it; sticky notes and titles become
 -- note entries; every loose stroke on the board is gathered in one drawing.
--- A string between two cards is written on both as a "↔ «other card»" line.
+-- Sticky notes, titles and loose ink belong to the book the board was made
+-- for (its md5); a book that only pins passages on it gets its passages.
+-- A string between two cards exported here is given once, as `board_ties`
+-- on the card that owns it (ownsTie).
 -- A passage that is already one of the book's highlights is not repeated
 -- (only what was added on its card is exported).
--- ctx = { book_md5, raw, datetime, emit(entry, strokes), uniqueId(base) }
-local function collectInkAwayBoard(bd, ctx)
+-- ctx = { book_md5, raw, document, datetime, emit(entry, strokes), uniqueId(base) }
+local function collectInkAwayBoard(board, ctx)
     local by_id = {}
-    for __, it in ipairs(bd.items) do
-        if type(it) == "table" and it.id ~= nil then
-            by_id[it.id] = it
-        end
+    for __, it in ipairs(board.items) do
+        by_id[it.id] = it
     end
 
     local hl_dt, hl_pos = {}, {}
@@ -1295,78 +1416,82 @@ local function collectInkAwayBoard(bd, ctx)
         end
     end
 
-    local ties = {}
-    local tie_ids = {}
-    local strings = type(bd.board) == "table" and type(bd.board.strings) == "table" and bd.board.strings or {}
-    for __, st in ipairs(strings) do
-        local a, b = type(st) == "table" and by_id[st.a], type(st) == "table" and by_id[st.b]
-        if a and b then
-            local label = type(st.t) == "string" and trim(st.t) or nil
-            local suffix = label and (": " .. label) or ""
-            ties[a.id] = ties[a.id] or {}
-            ties[a.id][#ties[a.id] + 1] = "↔ «" .. inkAwayCardLabel(b) .. "»" .. suffix
-            ties[b.id] = ties[b.id] or {}
-            ties[b.id][#ties[b.id] + 1] = "↔ «" .. inkAwayCardLabel(a) .. "»" .. suffix
-            tie_ids[a.id] = tie_ids[a.id] or {}
-            tie_ids[a.id][#tie_ids[a.id] + 1] = b.id
-            tie_ids[b.id] = tie_ids[b.id] or {}
-            tie_ids[b.id][#tie_ids[b.id] + 1] = a.id
+    local owns_free = not (ctx.book_md5 and board.md5 and ctx.book_md5 ~= board.md5)
+    local function ofThisBook(it)
+        local md5 = (it.src and it.src.md5) or board.md5
+        return not (ctx.book_md5 and md5 and md5 ~= ctx.book_md5)
+    end
+    local exported = {}
+    for __, it in ipairs(board.items) do
+        if it.kind == "quote" then
+            exported[it.id] = ofThisBook(it)
+        elseif it.kind == "note" or it.kind == "title" then
+            exported[it.id] = owns_free
+        end
+    end
+
+    local ties, tie_ids = {}, {}
+    for __, st in ipairs(board.strings) do
+        local a, b = by_id[st.a], by_id[st.b]
+        tie_ids[a.id] = tie_ids[a.id] or {}
+        tie_ids[a.id][#tie_ids[a.id] + 1] = b.id
+        tie_ids[b.id] = tie_ids[b.id] or {}
+        tie_ids[b.id][#tie_ids[b.id] + 1] = a.id
+        if exported[a.id] and exported[b.id] then
+            local from, to = a, b
+            if ownsTie(b, a) then from, to = b, a end
+            ties[from.id] = ties[from.id] or {}
+            ties[from.id][#ties[from.id] + 1] = {
+                from = from.id, to = to.id, label = st.label,
+                from_text = inkAwayCardLabel(from), to_text = inkAwayCardLabel(to),
+                from_kind = from.kind, to_kind = to.kind,
+            }
         end
     end
 
     local card_loc = {}
-    for __, it in ipairs(bd.items) do
-        if type(it) == "table" and it.id ~= nil and it.k == "quote" then
-            local src = type(it.src) == "table" and it.src or {}
-            local md5 = src.md5 or bd.md5
-            if not (ctx.book_md5 and md5 and md5 ~= ctx.book_md5) then
-                local pos0 = type(src.pos0) == "string" and src.pos0 or nil
-                local matched_hl = (type(src.hl) == "table" and type(src.hl.dt) == "string" and hl_dt[src.hl.dt])
-                    or (pos0 and hl_pos[pos0]) or nil
-                local pageno = tonumber(src.page)
-                    or (type(src.pos0) == "table" and tonumber(src.pos0.page))
-                    or (matched_hl and (tonumber(matched_hl.pageno) or (type(matched_hl.page) == "number" and matched_hl.page)))
-                    or 0
-                if pageno == 0 and pos0 and isDocTocReady(ctx.document) and type(ctx.document.getPageFromXPointer) == "function" then
-                    local ok_p, rp = pcall(ctx.document.getPageFromXPointer, ctx.document, pos0)
-                    if ok_p and tonumber(rp) and tonumber(rp) > 0 then
-                        pageno = tonumber(rp)
-                    end
+    for __, it in ipairs(board.items) do
+        if it.kind == "quote" and exported[it.id] then
+            local src = it.src or {}
+            local pos0 = src.pos0
+            local matched_hl = (src.hl_dt and hl_dt[src.hl_dt]) or (pos0 and hl_pos[pos0]) or nil
+            local pageno = src.page
+                or (matched_hl and (tonumber(matched_hl.pageno) or (type(matched_hl.page) == "number" and matched_hl.page)))
+                or 0
+            if pageno == 0 and pos0 and isDocTocReady(ctx.document) and type(ctx.document.getPageFromXPointer) == "function" then
+                local ok_p, rp = pcall(ctx.document.getPageFromXPointer, ctx.document, pos0)
+                if ok_p and tonumber(rp) and tonumber(rp) > 0 then
+                    pageno = tonumber(rp)
                 end
-                local chapter = type(src.chapter) == "string" and trim(src.chapter)
-                    or (matched_hl and trim(matched_hl.chapter)) or nil
-                card_loc[it.id] = { pageno = pageno, pos0 = pos0, chapter = chapter }
             end
+            local chapter = src.chapter or (matched_hl and trim(matched_hl.chapter)) or nil
+            card_loc[it.id] = { pageno = pageno, pos0 = pos0, chapter = chapter }
         end
     end
 
     local ink_strokes = {}
 
     local function handleCard(it)
-        local kind = it.k
-        local src = type(it.src) == "table" and it.src or {}
-        if kind == "quote" then
-            local md5 = src.md5 or bd.md5
-            if ctx.book_md5 and md5 and md5 ~= ctx.book_md5 then
-                return -- a passage of another book pinned on this board
-            end
+        local kind = it.kind
+        if not exported[it.id] then
+            return -- a passage of another book, or a free card of another book's board
         end
+        local src = it.src or {}
         local strokes, texts = {}, {}
-        for __, op in ipairs(type(it.ops) == "table" and it.ops or {}) do
-            inkAwayAppendOp(strokes, texts, op, 0, 0, tonumber(it.w), tonumber(it.h))
+        for __, op in ipairs(it.ops or {}) do
+            inkAwayAppendOp(strokes, texts, op, 0, 0, it.w, it.h)
         end
         local notes = {}
         if kind ~= "quote" then
-            local typed = trim(it.t)
+            local typed = trim(it.text)
             if typed then notes[#notes + 1] = typed end
         end
         for __, txt in ipairs(texts) do notes[#notes + 1] = txt end
-        for __, line in ipairs(ties[it.id] or {}) do notes[#notes + 1] = line end
         local note = #notes > 0 and table.concat(notes, "\n") or nil
+        local card_ties = ties[it.id]
 
-        local pos0 = type(src.pos0) == "string" and src.pos0 or nil
-        local matched_hl = (type(src.hl) == "table" and type(src.hl.dt) == "string" and hl_dt[src.hl.dt])
-            or (pos0 and hl_pos[pos0]) or nil
+        local pos0 = src.pos0
+        local matched_hl = (src.hl_dt and hl_dt[src.hl_dt]) or (pos0 and hl_pos[pos0]) or nil
         local loc = card_loc[it.id]
         local pageno = loc and loc.pageno or 0
         local chapter = loc and loc.chapter or nil
@@ -1405,43 +1530,44 @@ local function collectInkAwayBoard(bd, ctx)
             }
         end
 
-        local quote = kind == "quote" and trim(it.t) or nil
+        local quote = kind == "quote" and trim(it.text) or nil
         local is_dup = matched_hl ~= nil
         if quote and not is_dup then
             local e = base("board-q")
-            e.quote, e.note = quote, note
+            e.quote, e.note, e.board_ties = quote, note, card_ties
             ctx.emit(e, nil)
             if #strokes > 0 then
                 ctx.emit(base("board-"), strokes)
             end
-        elseif note or #strokes > 0 then
-            if is_dup and note then
+        elseif note or card_ties or #strokes > 0 then
+            if is_dup and (note or card_ties) then
                 local e = base("board-")
-                e.note = note
-                e.merge_hl_dt = (type(src.hl) == "table" and type(src.hl.dt) == "string" and src.hl.dt)
-                    or (matched_hl and matched_hl.datetime) or nil
+                e.note, e.board_ties = note, card_ties
+                e.merge_hl_dt = src.hl_dt or (matched_hl and matched_hl.datetime) or nil
                 e.merge_hl_pos = pos0
+                -- shown as a passage if the highlight is not in the export
+                e.merge_quote = trim(matched_hl.text) or quote
                 ctx.emit(e, nil)
                 if #strokes > 0 then
                     ctx.emit(base("board-"), strokes)
                 end
             else
                 local e = base("board-")
-                e.note = note
+                e.note, e.board_ties = note, card_ties
                 ctx.emit(e, #strokes > 0 and strokes or nil)
             end
         end
     end
 
-    for __, it in ipairs(bd.items) do
-        if type(it) == "table" and type(it.k) == "string" then
-            if it.k == "ink" then
-                for ___, op in ipairs(type(it.ops) == "table" and it.ops or {}) do
-                    inkAwayAppendOp(ink_strokes, {}, op, tonumber(it.x) or 0, tonumber(it.y) or 0, nil, nil)
+    for __, it in ipairs(board.items) do
+        if it.kind == "ink" then
+            if owns_free then
+                for ___, op in ipairs(it.ops or {}) do
+                    inkAwayAppendOp(ink_strokes, {}, op, it.x or 0, it.y or 0, nil, nil)
                 end
-            elseif it.k == "quote" or it.k == "note" or it.k == "title" then
-                handleCard(it)
             end
+        elseif it.kind == "quote" or it.kind == "note" or it.kind == "title" then
+            handleCard(it)
         end
     end
     if #ink_strokes > 0 then
@@ -1476,9 +1602,22 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
         end
     end
 
+    -- a board passage is matched against the book's highlights, so with a
+    -- board the highlights are part of the key too
+    local hl_sig = ""
+    if bd_path and type(raw) == "table" then
+        local parts = {}
+        for __, r in ipairs(raw) do
+            if type(r) == "table" and not r.deleted and r.drawer then
+                parts[#parts + 1] = string.format("%s\30%s\30%s\30%s\30%s", tostring(r.datetime), tostring(r.pos0),
+                    tostring(r.pageno or r.page), tostring(r.chapter), tostring(r.text))
+            end
+        end
+        hl_sig = md5(table.concat(parts, "\31"))
+    end
     local cache_key = (document == nil and ink_path)
-        and string.format("%s\31%s\31%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size),
-            tostring(nb_mtime), tostring(bd_path), tostring(bd_mtime))
+        and string.format("%s\31%s\31%s\31%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size),
+            tostring(nb_mtime), tostring(bd_path), tostring(bd_mtime), hl_sig)
         or nil
     if cache_key and type(inkaway_cache[cache_key]) == "table" then
         for __, cached in ipairs(inkaway_cache[cache_key]) do
@@ -1829,17 +1968,29 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
 
     -- The book's board: passages, sticky notes, titles and the ink on them
     if bd_path then
-        local bd = loadLuaData(readFileBytes(bd_path))
-        if type(bd) == "table" and bd.kind == "board" and type(bd.items) == "table" then
+        local bd, bd_err = handwritten.loadBoard(bd_path)
+        if not bd then
+            logger.warn("tomedown: Ink Away board unreadable", bd_path, bd_err)
+        else
             local bd_dt = (bd_mtime and bd_mtime > 0) and os.date("%Y-%m-%d %H:%M:%S", bd_mtime) or fallback_dt
-            collectInkAwayBoard(bd, {
+            -- a board this export cannot read is skipped whole, never half
+            -- written, and never stops the book's export
+            local pending = {}
+            local ok, err = pcall(collectInkAwayBoard, bd, {
                 book_md5 = ds and type(ds.readSetting) == "function" and ds:readSetting("partial_md5_checksum") or nil,
                 raw = raw,
                 document = document,
                 datetime = bd_dt,
-                emit = emitEntry,
+                emit = function(entry, strokes) pending[#pending + 1] = { entry, strokes } end,
                 uniqueId = uniqueCustomId,
             })
+            if ok then
+                for __, p in ipairs(pending) do
+                    emitEntry(p[1], p[2])
+                end
+            else
+                logger.warn("tomedown: Ink Away board skipped", bd_path, err)
+            end
         end
     end
 
@@ -2131,6 +2282,8 @@ function handwritten.collect(file, ds, raw, document, toc_module)
             board_kind = item.board_kind,
             merge_hl_dt = item.merge_hl_dt,
             merge_hl_pos = item.merge_hl_pos,
+            merge_quote = item.merge_quote,
+            board_ties = item.board_ties,
             special = item.tomedown_special or nil,
             drawing_source = img_file and img_file.path or nil,
             drawing_strokes = strokes,
