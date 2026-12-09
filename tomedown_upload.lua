@@ -331,7 +331,7 @@ function M:markUploaded(server, path, dir)
         return
     end
     local store = ensureCloudStore(server)
-    if rel:sub(-3) == ".md" then
+    if rel:sub(-3) == ".md" or rel:sub(-7) == ".canvas" then
         store.files[rel] = md5(content)
     elseif rel:sub(-4) ~= ".txt" then
         store.assets[rel] = md5(content)
@@ -476,6 +476,7 @@ local function runUploadJob(self, server, paths, callback)
         local rel = path:sub(1, #dir + 1) == dir .. "/" and path:sub(#dir + 2) or nil
         if lfs.attributes(path, "mode") ~= "file" then
             local assets = rel and rel:sub(-3) ~= ".md" and rel:sub(-4) ~= ".txt"
+                and rel:sub(-7) ~= ".canvas"
                 and self:cloudAssets(server) or nil
             if assets and assets[rel] ~= nil then
                 on_done(true)

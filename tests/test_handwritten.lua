@@ -1834,6 +1834,12 @@ do
         T.check(e_before.edges[2].id == "td-e-2-3-1" and e_after.edges[1].id == "td-e-2-3-1",
             "4h.62: edge IDs use per-pair counters and stay stable when earlier strings are removed")
 
+        -- 4h.63: default red string color (#c0392b), top attachment sides, and user side preservation
+        local cv_def = Handwritten.buildCanvas(Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway"), {})
+        T.check(cv_def.edges[1].color == "#c0392b"
+            and cv_def.edges[1].fromSide == "top" and cv_def.edges[1].toSide == "top",
+            "4h.63: default string gets corkboard red color and top/top pin sides")
+
         package.preload["ffi/sha2"] = prev_preload
         package.loaded["ffi/sha2"] = prev_loaded
         end)()

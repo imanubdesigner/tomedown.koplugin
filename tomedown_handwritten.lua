@@ -1276,6 +1276,7 @@ local MAX_BOARD_ITEMS = 5000
 local MAX_BOARD_STRINGS = 10000
 local BOARD_KINDS = { quote = true, note = true, title = true, ink = true, image = true }
 local DEFAULT_NOTE_COLOR = "#ffec80" -- Ink Away default sticky yellow {255, 236, 128}
+local DEFAULT_STRING_COLOR = "#c0392b" -- Ink Away default corkboard red yarn
 
 local function parseBoardColor(c)
     if type(c) ~= "table" then
@@ -1379,7 +1380,7 @@ local function normalizeBoard(bd)
                 seen_tie[key] = true
                 board.strings[#board.strings + 1] = {
                     a = a.id, b = b.id, label = label,
-                    color = parseBoardColor(st.c),
+                    color = parseBoardColor(st.c) or DEFAULT_STRING_COLOR,
                 }
             end
         end
@@ -1652,7 +1653,9 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
 
     -- The book's board (`data.board`, a file of the library's "Boards" folder)
     local bd_path = resolveInkAwayNotebookPath(data.board, "Boards")
-    local bd_mtime = (bd_path and lfs.attributes(bd_path, "modification")) or 0
+    local bd_attr = bd_path and lfs.attributes(bd_path) or nil
+    local bd_mtime = (type(bd_attr) == "table" and bd_attr.modification) or 0
+    local bd_size = (type(bd_attr) == "table" and bd_attr.size) or 0
 
     local has_reflow_items = false
     for __, item in ipairs(data.items) do
@@ -1677,8 +1680,8 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
         hl_sig = md5(table.concat(parts, "\31"))
     end
     local cache_key = (document == nil and ink_path)
-        and string.format("%s\31%s\31%s\31%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size),
-            tostring(nb_mtime), tostring(bd_path), tostring(bd_mtime), hl_sig)
+        and string.format("%s\31%s\31%s\31%s\31%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size),
+            tostring(nb_mtime), tostring(bd_path), tostring(bd_mtime), tostring(bd_size), hl_sig)
         or nil
     if cache_key and type(inkaway_cache[cache_key]) == "table" then
         for __, cached in ipairs(inkaway_cache[cache_key]) do
@@ -2957,8 +2960,10 @@ function handwritten.buildCanvas(board, ctx)
             edges[#edges + 1] = {
                 id = "td-e-" .. ka .. "-" .. kb .. "-" .. tostring(pair_count[pk]),
                 fromNode = fn,
-                toNode = tn,
+                fromSide = "top",
                 fromEnd = "none",
+                toNode = tn,
+                toSide = "top",
                 toEnd = "none",
                 color = st.color,
                 label = st.label,
@@ -3009,11 +3014,17 @@ local function canvasNodeSnap(n, user_moved, user_recolored)
     }
 end
 
-local function canvasEdgeSnap(e, user_recolored)
+local function canvasEdgeSides(e)
+    return tostring(e.fromSide or "") .. ":" .. tostring(e.toSide or "")
+end
+
+local function canvasEdgeSnap(e, user_recolored, user_sided)
     return {
         d = canvasEdgeDigest(e),
         c = tostring(e.color or ""),
+        s = canvasEdgeSides(e),
         uc = user_recolored and true or nil,
+        us = user_sided and true or nil,
     }
 end
 
@@ -3144,6 +3155,8 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap)
                     local prev = snap_edges[ex.id]
                     local user_recolored = type(prev) == "table" and (prev.uc == true
                         or (prev.c ~= nil and tostring(ex.color or "") ~= prev.c))
+                    local user_sided = type(prev) == "table" and (prev.us == true
+                        or (prev.s ~= nil and canvasEdgeSides(ex) ~= prev.s))
                     local m = shallowCopy(ex)
                     m.fromNode = fe.fromNode
                     m.toNode = fe.toNode
@@ -3153,9 +3166,13 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap)
                     if not user_recolored then
                         m.color = fe.color
                     end
+                    if not user_sided then
+                        m.fromSide = fe.fromSide
+                        m.toSide = fe.toSide
+                    end
                     merged_edges[#merged_edges + 1] = m
                     placed_edges[ex.id] = true
-                    new_snap.edges[ex.id] = canvasEdgeSnap(m, user_recolored)
+                    new_snap.edges[ex.id] = canvasEdgeSnap(m, user_recolored, user_sided)
                 else
                     local prev_d = snapDigest(snap_edges[ex.id])
                     if prev_d and canvasEdgeDigest(ex) ~= prev_d then
