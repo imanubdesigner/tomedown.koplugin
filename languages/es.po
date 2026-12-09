@@ -1425,3 +1425,69 @@ msgstr "Tiempo agotado para el emparejamiento QR en la nube."
 
 msgid "Cloud storage configured: %1"
 msgstr "Almacenamiento en la nube configurado: %1"
+
+msgid "Highlighted area"
+msgstr "Área resaltada"
+
+msgid "Snapshots folder name"
+msgstr "Nombre de la carpeta de capturas"
+
+msgid "e.g. snapshots, assets/snapshots"
+msgstr "ej. snapshots, assets/snapshots"
+
+msgid "Snapshots folder: %1"
+msgstr "Carpeta de capturas: %1"
+
+msgid "Area snapshots: %1"
+msgstr "Capturas de área: %1"
+
+msgid "Manual only"
+msgstr "Solo manual"
+
+msgid "Auto (areas & equations)"
+msgstr "Automático (áreas y ecuaciones)"
+
+msgid "All PDF highlights"
+msgstr "Todos los resaltados PDF"
+
+msgid "Capture area snapshot"
+msgstr "Capturar área"
+
+msgid "Tomedown: Capture area snapshot"
+msgstr "Tomedown: Capturar área"
+
+msgid "Highlight marked as snapshot"
+msgstr "Resaltado marcado como captura"
+
+msgid "Snapshot mark removed"
+msgstr "Marca de captura eliminada"
+
+msgid "Remove Snapshot"
+msgstr "Quitar captura"
+
+msgid "Snapshot"
+msgstr "Captura"
+
+msgid "Capture"
+msgstr "Capturar"
+
+msgid "Capture + Note"
+msgstr "Capturar + Nota"
+
+msgid "Add note to area snapshot"
+msgstr "Añadir nota a la captura de área"
+
+msgid "Selection is outside the page area"
+msgstr "La selección está fuera del área de la página"
+
+msgid "Area snapshot"
+msgstr "Captura de área"
+
+msgid "Area snapshot saved"
+msgstr "Captura de área guardada"
+
+msgid "Could not locate sidecar folder for snapshot"
+msgstr "No se encontró la carpeta sidecar para la captura"
+
+msgid "Failed to capture area snapshot"
+msgstr "Error al capturar el área"

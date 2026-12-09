@@ -10,7 +10,7 @@ tomedown: "1.0"
 title: "The Three Impostors"
 author: "Arthur Machen"
 language: "en"
-pages: 210
+pages: 240
 exported: 2026-11-16
 highlights: 14
 special: 2
@@ -131,6 +131,7 @@ The sample above reflects an English interface. When running KOReader in Italian
 ### Frontmatter tag normalization & ledger
 
 Every keyword is normalized into a valid Markdown/Obsidian tag:
+- Compound keywords are split on Calibre/EPUB facet delimiters (`--`) and conjunctions (`and`, `&`), e.g. `"Detective and mystery stories"` becomes `Detective` and `Mystery-stories`.
 - Spaces become hyphens (`-`).
 - Punctuation characters (`;`, `'`, `=`, `[`, `]`, etc.) are stripped.
 - Letters, numbers, hyphens, underscores, forward slashes, and Unicode characters (accents, emoji) are preserved.
@@ -189,7 +190,7 @@ Marking standout passages with **Special Highlight** in KOReader differentiates 
 > The line you never want to forget.
 ```
 
-Obsidian, Notion, and GitHub natively render `> [!highlight]` (or `> [!IMPORTANT]`) as styled alert callouts. For plaintext editors or readers that do not support callouts, choose **Bold** (`> **quote**`) or **Star & Bold** (`> ⭐ **quote**`).
+Obsidian renders `> [!highlight]` (and `> [!IMPORTANT]`) as styled callouts. GitHub renders `> [!IMPORTANT]` as an alert callout only when you keep **Obsidian** Markdown style; in **Standard (GitHub / HTML)** and **CommonMark** modes, Callout, Alert, and Highlight markers are disabled and fall back to **Bold** (`**text**`). For plaintext editors or readers that do not support callouts, choose **Bold** (`> **quote**`) or **Star & Bold** (`> ⭐ **quote**`).
 
 ### Personal notes
 
@@ -512,7 +513,7 @@ cover: "covers/Arthur Machen - The Three Impostors.jpg"
 
 ## The index (`00 - Index.md`)
 
-`00 - Index.md` acts as your personal library catalog in Obsidian:
+`00 - Index.md` acts as your personal library catalog in Obsidian (the `Cover` column only appears when *Book cover image* is enabled, which is off by default):
 
 ```markdown
 | Cover | Book | Author | Series | Status | Last read | Highlights |
@@ -525,8 +526,8 @@ cover: "covers/Arthur Machen - The Three Impostors.jpg"
 Under *Settings → Index & library*, you can enable modular components in `00 - Index.md`:
 
 - **Completed books**: adds a `### Completed books` section listing every finished book in your library with its rating, completion date, and highlight count.
-- **Library dashboard**: inserts an overview summary table displaying total books, volumes in progress, finished books, and total highlight count.
-- **Tag cloud**: generates an alphabetical directory of all tags across your library with book count badges.
+- **Library dashboard**: inserts an overview block (a `> [!summary]` callout in **Obsidian** style, a `### Library dashboard` heading with bullet lines in **Standard** and **CommonMark**) showing total books, volumes in progress, finished books, total highlight count (and special highlight count plus a link to `00 - Reading Digest.md` when active).
+- **Tag cloud**: generates a directory of all tags across your library with book count badges, ordered by count (most used first, ties alphabetical) and placed above the books table.
 - **Tags display**: choose between **Show all**, **First 3 (+N)**, or **Collapsible (<details>)** to fold extensive tag lists behind an expandable HTML `<details>` summary.
 
 <figure class="doc-specimen is-fade-bottom">
@@ -571,6 +572,43 @@ For devices equipped with a stylus (Kindle Scribe, Kobo Sage/Elipsa, Onyx Boox, 
     </div>
   </div>
   <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
+</figure>
+
+## Area snapshots (PDF, DjVu, CBZ, and EPUB)
+
+**Area snapshots** export crisp, full-colour PNG crops of equations, figures, or any selected page region into `snapshots/` instead of raw or garbled text extractions:
+
+- **Capture area snapshot** (Zotero-style selector for **PDF, DjVu, CBZ, and EPUB**): open **Tomedown → Capture area snapshot** (or bind **Tomedown: Capture area snapshot** under *Gesture manager → Reader*). Draw a rectangle anywhere, drag inside to move, or drag corners/edges to resize, then tap **Capture** or **Capture + Note**.
+    - On **PDF, DjVu, and CBZ**, the region is saved as an annotation and rendered from the page at up to 4× DPI on export.
+    - On **EPUB**, the clean page region is captured into the book's `.sdr` sidecar folder and copied into `snapshots/` on export.
+- **Per-highlight `Snapshot` toggle (PDF, DjVu, and CBZ)**: tap **Snapshot** directly in the text selection menu (or in the quick edit popup on an existing highlight) to force any highlight to export as a PNG.
+- **Three modes** (configured globally under [Settings → Notes & highlights → Area snapshots](settings.md#notes-highlights), or per book under [Current book → Format & layout → Notes & highlights](current-book.md#format-layout-overrides)):
+    - **Manual only** (default): keeps standard text extraction for normal highlights (with no manual snapshots, the output is the same as before area snapshots existed) and exports PNGs only for **Capture area snapshot** rectangles and **Snapshot**-marked highlights.
+    - **Auto (areas & equations)**: also exports PNG crops for empty area selections and suspect math formulas (Unicode math symbols, replacement glyphs, TeX/subscript notation, high operator density, or short `=` equations).
+    - **All PDF highlights**: exports a PNG crop for every paged highlight in the book.
+- **Storage & cleanup**: images are saved as `snapshots/<Book>-p<page>-<id>.png` (customizable via *Settings → Export → File names & folders → Snapshots folder* with automatic migration), compatible with *Keep my notes* comment preservation and automatic local buffer cleanup after cloud upload.
+
+```markdown
+> ![Highlighted area · p. 6](snapshots/Author%20-%20Title-p6-b72e822b.png)
+
+- **p. 6** · 6 Dec 2026 | 09:08
+  - **Note** — *Note for PDF MATH*
+```
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · PDF equation snapshots</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/snapshots-clean.png" alt="PDF math equations exported as crisp PNG snapshots inside an Obsidian note" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Math equations exported as high-DPI PNG snapshots inside Obsidian, paired with page metadata and personal notes.</figcaption>
+</figure>
+
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-31-capture-snapshot-in-action.svg" alt="Zotero-style Capture area snapshot rectangle selector in KOReader" width="463" height="647" loading="lazy" decoding="async" />
 </figure>
 
 ## Reading Digest (`00 - Reading Digest.md`)

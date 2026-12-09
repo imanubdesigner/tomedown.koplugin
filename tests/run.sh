@@ -44,6 +44,8 @@ echo "=== test_metadata"
 "$LUA" test_metadata.lua
 echo "=== test_handwritten"
 "$LUA" test_handwritten.lua
+echo "=== test_snapshot"
+"$LUA" test_snapshot.lua
 echo "=== test_qr_pairing"
 "$LUA" test_qr_pairing.lua
 echo "=== test_main"

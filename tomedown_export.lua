@@ -27,6 +27,7 @@ local render = require("tomedown_render")
 local merge = require("tomedown_merge")
 local Cover = require("tomedown_cover")
 local Handwritten = require("tomedown_handwritten")
+local Snapshot = require("tomedown_snapshot")
 local shared = require("tomedown_shared")
 local metadata = require("tomedown_metadata")
 
@@ -333,7 +334,7 @@ end
 
 -- keeps only the highlights (drawer), drops page bookmarks
 -- and deleted entries, then sorts them by page
-function M:cleanAnnotations(raw)
+function M:cleanAnnotations(raw, snap_mode)
     local out = {}
     if type(raw) ~= "table" then
         return out
@@ -344,11 +345,13 @@ function M:cleanAnnotations(raw)
                 and not item.handwritten then
             local text = trim(item.text)
             local xy = pagedXY(item)
-            -- no text on a paged document: an area highlight (image
-            -- selection) or a text layer that returned nothing. Keep it
-            -- as a marker instead of dropping the entry without a trace.
+            local manual_snap = item.tomedown_snapshot == true or nil
+            local snap_file = (type(item.tomedown_snapshot_file) == "string"
+                and item.tomedown_snapshot_file ~= "") and item.tomedown_snapshot_file or nil
+            -- no text on a paged document (or a manual EPUB area snapshot):
+            -- keep it as a marker instead of dropping the entry without a trace.
             local area = false
-            if not text and xy then
+            if not text and (xy or (manual_snap and snap_file)) then
                 text = "*" .. _("Area highlight") .. "*"
                 area = true
             end
@@ -359,7 +362,10 @@ function M:cleanAnnotations(raw)
                     and item.page:sub(1, 1) == "/" then
                     pos = item.page
                 end
-                out[#out + 1] = {
+                local pageno = tonumber(item.pageno) or (type(item.page) == "number" and item.page) or nil
+                local pboxes = type(item.pboxes) == "table" and #item.pboxes > 0 and item.pboxes or nil
+                local snap_src = (pageno and pboxes) and { page = pageno, pboxes = pboxes } or nil
+                local entry = {
                     text = text,
                     note = trim(item.note),
                     chapter = trim(item.chapter),
@@ -371,6 +377,9 @@ function M:cleanAnnotations(raw)
                     sort_page = tonumber(item.pageno) or 0,
                     sort_time = tostring(datetime or ""),
                     area = area or nil,
+                    manual_snapshot = manual_snap,
+                    snap_file = snap_file,
+                    snap_src = snap_src,
                     special = item.tomedown_special or nil,
                     context = trim(item.tomedown_context or item.context),
                     context_prev = trim(item.tomedown_context_prev or item.context_prev),
@@ -383,6 +392,14 @@ function M:cleanAnnotations(raw)
                         tostring(item.pageno or ""), math.floor(xy[1]), math.floor(xy[2]))),
                     id_text = area and "area" or text,
                 }
+                if Snapshot.wanted(entry, snap_mode or "manual") then
+                    if snap_src then
+                        entry.snap_id = Snapshot.id(snap_src.page, Snapshot.unionRect(snap_src.pboxes))
+                    elseif snap_file then
+                        entry.snap_id = Snapshot.fileId(snap_file)
+                    end
+                end
+                out[#out + 1] = entry
             end
         end
     end
@@ -610,6 +627,9 @@ local function hashBook(title, author, annotations, meta, bookmarks)
                 entry = entry .. ":" .. tostring(a.drawing_digest)
             end
         end
+        if a.snap_id then
+            entry = entry .. "\31snap:" .. tostring(a.snap_id)
+        end
         parts[#parts + 1] = entry
     end
     for __, b in ipairs(bookmarks or {}) do
@@ -713,9 +733,11 @@ function M:bookSubdir(props, status)
     -- a nested folder ("assets/covers") occupies its first segment
     local covers_root = shared.folderRoot(getCoversFolder()):lower()
     local drawings_root = shared.folderRoot(getDrawingsFolder()):lower()
+    local snapshots_root = shared.folderRoot(shared.getSnapshotsFolder()):lower()
     local low = safe:lower()
     if safe == "" or low == "covers" or low == covers_root
-            or low == "drawings" or low == drawings_root then
+            or low == "drawings" or low == drawings_root
+            or low == "snapshots" or low == snapshots_root then
         return nil
     end
     return safe
@@ -745,22 +767,31 @@ end
 -- book has no cover at all; the markdown then simply omits it.
 function M:ensureCover(file, base, dir, opts)
     if not getBookCovers(file) then
-        return nil
+        return nil, false
     end
     local leaf = tostring(base or ""):match("([^/]+)$") or tostring(base or "")
     local rel = Cover.relPath(leaf, getCoversFolder())
+    local abs = dir .. "/" .. rel
     local is_cm = (getMarkdownStyle(file) == "commonmark")
     local rec = file and getSetting("exports", {})[file]
     local prev_cm = type(rec) == "table" and (rec.cover_cm == true) or false
     local force = (opts and opts.force) or (is_cm ~= prev_cm)
+    if not force and lfs.attributes(abs, "mode") ~= "file" then
+        local uploaded_assets = opts and opts.uploaded_assets
+        local pending = opts and opts.pending_uploads
+        if uploaded_assets and uploaded_assets[rel] ~= nil
+                and not (pending and pending[abs]) then
+            return rel, false
+        end
+    end
     local document
     if self.ui and self.ui.document and self.ui.document.file == file then
         document = self.ui.document
     end
-    if Cover.extract(document, file, dir .. "/" .. rel, { compact = is_cm, force = force }) then
-        return rel
+    if Cover.extract(document, file, abs, { compact = is_cm, force = force }) then
+        return rel, true
     end
-    return nil
+    return nil, false
 end
 
 --- The reader UI when `file` is the book currently open, else nil.
@@ -814,7 +845,7 @@ function M:buildBook(file, live_annotations)
                     pcall(open.doc_settings.saveSetting, open.doc_settings, "annotations", raw)
                 end
             end
-            local annotations = self:cleanAnnotations(raw)
+            local annotations = self:cleanAnnotations(raw, shared.getSnapshotMode(file))
             local include_hw = getIncludeHandwritten(file)
             local hw = include_hw
                 and self:cleanHandwritten(file, ds, raw, open and open.document, open and open.toc)
@@ -1001,11 +1032,14 @@ end
 
 -- index
 
-function M:buildIndexEntries(dir, export_records)
+function M:buildIndexEntries(dir, export_records, opts)
     local entries = {}
     local new_covers = {}
     local hidden = 0
     local with_covers = getSetting("covers", false)
+    local uploaded_assets = opts and opts.uploaded_assets or nil
+    local pending_uploads = opts and opts.pending_uploads or nil
+    local forced_files = opts and opts.forced_files or nil
     for __, file in ipairs(self:listBookFiles()) do
         -- same live data the export above writes into the book file:
         -- the .sdr still holds the previous flush while the book is open
@@ -1032,12 +1066,20 @@ function M:buildIndexEntries(dir, export_records)
                     and (lfs.attributes(dir .. "/" .. cover_rel, "mode") == "file")
                 if not has_cover and with_covers and wants_cover then
                     -- backfill (or resize when switching CommonMark <-> Standard/Obsidian)
-                    has_cover = self:ensureCover(file, book.base, dir, { force = stale_cover_size }) ~= nil
+                    local force_this = stale_cover_size or (forced_files and forced_files[file] == true) or false
+                    local ens_rel, on_disk = self:ensureCover(file, book.base, dir, {
+                        force = force_this,
+                        uploaded_assets = not force_this and uploaded_assets or nil,
+                        pending_uploads = pending_uploads,
+                    })
+                    has_cover = ens_rel ~= nil
                     if has_cover then
                         if type(rec_entry) == "table" then
                             rec_entry.cover_cm = is_cm_book or nil
                         end
-                        new_covers[#new_covers + 1] = dir .. "/" .. cover_rel
+                        if on_disk then
+                            new_covers[#new_covers + 1] = dir .. "/" .. cover_rel
+                        end
                     end
                 end
                 local special = 0
@@ -1098,12 +1140,16 @@ function M:buildIndexEntries(dir, export_records)
     return entries, new_covers, hidden
 end
 
-function M:buildDigestBooks()
+function M:buildDigestBooks(opts)
     local list = {}
     local drawings = {}
     local seen_drawings = {}
     local dir = self:getLocalDir()
     local drawings_folder = getDrawingsFolder()
+    local snapshots_folder = shared.getSnapshotsFolder()
+    local queued_paths = self.queuedUploadPaths and self:queuedUploadPaths() or nil
+    local uploaded_assets = opts and opts.uploaded_assets or nil
+    local pending_uploads = opts and opts.pending_uploads or nil
     for __, file in ipairs(self:listBookFiles()) do
         if getBookExclusion(file) == nil then
             local open = self:openReader(file)
@@ -1115,12 +1161,33 @@ function M:buildDigestBooks()
             end
             if book and book.annotations and #book.annotations > 0 then
                 if getIncludeHandwritten(file) then
-                    local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, { prune = true })
+                    local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, {
+                        prune = true,
+                        queued_paths = queued_paths,
+                        uploaded_assets = uploaded_assets,
+                        pending_uploads = pending_uploads,
+                    })
                     for __, p in ipairs(hw or {}) do
                         if not seen_drawings[p] then
                             seen_drawings[p] = true
                             drawings[#drawings + 1] = p
                         end
+                    end
+                end
+                local snap_mode = shared.getSnapshotMode(file)
+                local snaps = Snapshot.ensure(book, dir, snapshots_folder, {
+                    mode = snap_mode,
+                    document = open and open.document or nil,
+                    sdr_dir = Handwritten.getSidecarDir(file),
+                    prune = true,
+                    queued_paths = queued_paths,
+                    uploaded_assets = uploaded_assets,
+                    pending_uploads = pending_uploads,
+                })
+                for __, p in ipairs(snaps or {}) do
+                    if not seen_drawings[p] then
+                        seen_drawings[p] = true
+                        drawings[#drawings + 1] = p
                     end
                 end
                 list[#list + 1] = {
@@ -1249,6 +1316,25 @@ function M:runExport(files, opts)
     if current_drawings ~= "drawings" and lfs.attributes(dir .. "/drawings", "mode") == "directory" then
         if Handwritten.migrateFolder(dir, "drawings", current_drawings) then
             shared.remapPendingFolder(dir, "drawings", current_drawings)
+        end
+    end
+    local current_snapshots = shared.getSnapshotsFolder()
+    if current_snapshots ~= "snapshots" and lfs.attributes(dir .. "/snapshots", "mode") == "directory" then
+        if Snapshot.migrateFolder(dir, "snapshots", current_snapshots) then
+            shared.remapPendingFolder(dir, "snapshots", current_snapshots)
+        end
+    end
+    local queued_paths = self.queuedUploadPaths and self:queuedUploadPaths() or nil
+    local active_server = getSetting("upload", false) and self:getServer() or nil
+    local all_uploaded_assets = (active_server and self.cloudAssets)
+        and self:cloudAssets(active_server) or nil
+    local pending_uploads = getSetting("pending_uploads", {})
+    local book_uploaded_assets = (opts.only_updated and not opts.force)
+        and all_uploaded_assets or nil
+    local forced_files = {}
+    if not opts.only_updated or opts.force then
+        for __, f in ipairs(files or {}) do
+            forced_files[f] = true
         end
     end
     local with_index = getSetting("with_index", true)
@@ -1393,13 +1479,41 @@ function M:runExport(files, opts)
                     if md_dir and md_dir ~= dir then
                         util.makePath(md_dir)
                     end
-                    local cover_rel = write_md and self:ensureCover(file, book.base, dir) or nil
+                    local cover_rel, cover_on_disk = nil, false
+                    if write_md then
+                        cover_rel, cover_on_disk = self:ensureCover(file, book.base, dir, {
+                            force = opts.force,
+                            uploaded_assets = book_uploaded_assets,
+                            pending_uploads = pending_uploads,
+                        })
+                    end
                     local book_cover = cover_rel
                     if book_cover and book.base:find("/", 1, true) then
                         book_cover = "../" .. book_cover
                     end
                     local hw_written = (write_md and getIncludeHandwritten(file))
-                        and Handwritten.ensureDrawings(book, dir, current_drawings, { prune = true }) or {}
+                        and Handwritten.ensureDrawings(book, dir, current_drawings, {
+                            prune = true,
+                            force = opts.force,
+                            queued_paths = queued_paths,
+                            uploaded_assets = book_uploaded_assets,
+                            pending_uploads = pending_uploads,
+                        }) or {}
+                    local snap_mode = shared.getSnapshotMode(file)
+                    local snap_written, snap_failed = {}, false
+                    if write_md then
+                        local open = self:openReader(file)
+                        snap_written, snap_failed = Snapshot.ensure(book, dir, current_snapshots, {
+                            mode = snap_mode,
+                            document = open and open.document or nil,
+                            sdr_dir = Handwritten.getSidecarDir(file),
+                            prune = true,
+                            force = opts.force,
+                            queued_paths = queued_paths,
+                            uploaded_assets = book_uploaded_assets,
+                            pending_uploads = pending_uploads,
+                        })
+                    end
                     local is_std_book = (getMarkdownStyle(file) ~= "obsidian")
                     local raw_marker = shared.getSpecialMarker(file)
                     local render_opts = {
@@ -1623,14 +1737,17 @@ function M:runExport(files, opts)
                         if write_txt then
                             written[#written + 1] = txt_path
                         end
-                        if cover_rel and write_md then
+                        if cover_rel and cover_on_disk and write_md then
                             written[#written + 1] = dir .. "/" .. cover_rel
                         end
                         for __, hw_path in ipairs(hw_written) do
                             written[#written + 1] = hw_path
                         end
+                        for __, snap_path in ipairs(snap_written) do
+                            written[#written + 1] = snap_path
+                        end
                         export_records[file] = {
-                            hash = book.hash,
+                            hash = snap_failed and nil or book.hash,
                             base = book.base,
                             date = os.date("%Y-%m-%d"),
                             cover_cm = (cover_rel and getMarkdownStyle(file) == "commonmark") or nil,
@@ -1674,7 +1791,11 @@ function M:runExport(files, opts)
             -- what the last export left in the file, to tell our own
             -- output from anything the reader wrote in it
             local index_disk = getSetting("index_disk")
-            local entries, new_covers, hidden = self:buildIndexEntries(dir, export_records)
+            local entries, new_covers, hidden = self:buildIndexEntries(dir, export_records, {
+                uploaded_assets = all_uploaded_assets,
+                pending_uploads = pending_uploads,
+                forced_files = forced_files,
+            })
             local index_md = render.buildIndexMd(entries, {
                 title = _("Book index"),
                 exported = os.date("%Y-%m-%d"),
@@ -1796,7 +1917,10 @@ function M:runExport(files, opts)
         local digest_path = dir .. "/" .. DIGEST_FILENAME
         if exported > 0 or not lfs.attributes(digest_path)
                 or getSetting("digest_dirty", false) then
-            local digest_books, digest_drawings = self:buildDigestBooks()
+            local digest_books, digest_drawings = self:buildDigestBooks({
+                uploaded_assets = book_uploaded_assets,
+                pending_uploads = pending_uploads,
+            })
             local digest_is_std = (getMarkdownStyle() ~= "obsidian")
             local digest_raw_marker = getSetting("special_marker", "callout")
             local digest_md = render.buildDigestMd(digest_books, {

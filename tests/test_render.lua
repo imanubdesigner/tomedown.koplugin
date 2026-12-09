@@ -2548,4 +2548,83 @@ do
         "list_item_highlights keeps lone block ID on quote line when no metadata is shown")
 end
 
+-- ------------------------------------------------------------ PDF area snapshots
+do
+    local snap_book = {
+        title = "Physics Notes",
+        author = "Author",
+        exported = "2026-12-06",
+        count = 2,
+        annotations = {
+            {
+                text = "*Area highlight*",
+                area = true,
+                snapshot = "snapshots/Author - Physics Notes-p5-1234abcd.png",
+                page = "5",
+                date = "06/12/2026",
+            },
+            {
+                text = "E = mc2",
+                chapter = "2. Backgrounds",
+                special = true,
+                snapshot = "snapshots/Author - Physics Notes-p6-deadbeef.png",
+                page = "6",
+                date = "06/12/2026",
+            },
+        },
+    }
+
+    local md_norm = render.buildBookMd(snap_book, { special_marker = "bold" })
+    T.check(T.contains(md_norm, "> ![Highlighted area · p. 5](snapshots/Author%20-%20Physics%20Notes-p5-1234abcd.png)\n\n- **p. 5**"),
+        "snapshot normal: area emits only image line inside blockquote")
+    T.check(not T.contains(md_norm, "*Area highlight*"),
+        "snapshot normal: pure area highlight omits *Area highlight* placeholder")
+    T.check(T.contains(md_norm, "> ![Highlighted area · p. 6](snapshots/Author%20-%20Physics%20Notes-p6-deadbeef.png)\n\n- **p. 6**"),
+        "snapshot normal: equation emits only image line inside blockquote")
+    T.check(not T.contains(md_norm, "E = mc2") and not T.contains(md_norm, "*2. Backgrounds · p. 6*"),
+        "snapshot normal: no raw text or redundant label below image")
+
+    local md_call = render.buildBookMd(snap_book, { special_marker = "callout" })
+    T.check(T.contains(md_call, "> [!highlight]\n> ![Highlighted area · p. 6](snapshots/Author%20-%20Physics%20Notes-p6-deadbeef.png)\n\n- **p. 6**"),
+        "snapshot callout: [!highlight] wraps only image line")
+
+    local md_alert = render.buildBookMd(snap_book, { special_marker = "alert" })
+    T.check(T.contains(md_alert, "> [!IMPORTANT]\n> ![Highlighted area · p. 6](snapshots/Author%20-%20Physics%20Notes-p6-deadbeef.png)\n\n- **p. 6**"),
+        "snapshot alert: [!IMPORTANT] wraps only image line")
+
+    local md_li = render.buildBookMd(snap_book, {
+        list_item_highlights = true,
+        special_marker = "highlight",
+        highlight_details = "none",
+        highlight_color = false,
+    })
+    T.check(T.contains(md_li, "> - ![Highlighted area · p. 5](snapshots/Author%20-%20Physics%20Notes-p5-1234abcd.png)\n")
+            and T.contains(md_li, "> - ![Highlighted area · p. 6](snapshots/Author%20-%20Physics%20Notes-p6-deadbeef.png)\n")
+            and not T.contains(md_li, "*2. Backgrounds · p. 6*"),
+        "snapshot list-item: uses > - prefix with only image line")
+
+    local digest_md = render.buildDigestMd({
+        {
+            link = "Author - Physics Notes",
+            title = "Physics Notes",
+            author = "Author",
+            annotations = {
+                {
+                    text = "E = mc2",
+                    chapter = "2. Backgrounds",
+                    special = true,
+                    snapshot_vault_rel = "snapshots/Author - Physics Notes-p6-deadbeef.png",
+                    page = "6",
+                    date = "2026-12-06 08:00:00",
+                    sort_page = 6,
+                },
+            },
+        },
+    }, { title = "Reading digest", exported = "2026-12-06", special_marker = "bold" })
+    T.check(T.contains(digest_md, "> ![Highlighted area · p. 6](snapshots/Author%20-%20Physics%20Notes-p6-deadbeef.png)\n\n")
+            and not T.contains(digest_md, "E = mc2")
+            and not T.contains(digest_md, "*2. Backgrounds · p. 6*"),
+        "snapshot digest: forwards snapshot_vault_rel and emits only image line")
+end
+
 T.finish("test_render")

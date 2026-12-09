@@ -4,7 +4,7 @@ Tomedown is built around a simple principle: your reading life belongs to you. N
 
 ## No cookies, no tracking
 
-This website does **not** use cookies (neither first-party nor third-party), does **not** store tracking tokens in `localStorage` or `sessionStorage`, and does **not** load analytics scripts, advertising pixels, or fingerprinting tools.
+This website does **not** use cookies (neither first-party nor third-party), and does **not** load analytics scripts, advertising pixels, or fingerprinting tools. The only value it keeps in your browser is your light/dark theme choice, stored in `localStorage` under the key `tomedown-theme`. It stays on your device and is not a tracking identifier.
 
 ## Hosting & external requests
 
@@ -17,7 +17,8 @@ The plugin itself runs **100% locally** on your e-reader:
 
 - **Zero telemetry**: Tomedown never phones home, never collects usage statistics, and never sends crash reports.
 - **Local-first exports**: highlights, notes, covers, and `00 - Index.md` are written straight to your device storage.
-- **Optional network actions**: network traffic occurs only if you explicitly enable Cloud upload (to the WebDAV, Dropbox, FTP, or S3 destination you configured in KOReader) or manually tap **Check for updates**.
+- **Optional network actions**: network traffic occurs only if you explicitly enable Cloud upload (to the WebDAV, Dropbox, or FTP destination you configured in KOReader; Koofr and Nextcloud work through WebDAV), tap **Check for updates**, or turn on **Check for updates in background** (off by default).
+- **Phone pairing (optional)**: if you tap **Setup cloud via phone (QR)…**, Tomedown starts a temporary web server on your e-reader with a one-time link that your phone opens over your local Wi-Fi. It uses plain HTTP, so the credentials you type on the phone travel unencrypted on that network. Use it only on a network you trust, or enter the details on the e-reader instead.
 
 ## Questions
 

@@ -1425,3 +1425,69 @@ msgstr "La session d'appairage QR a expiré."
 
 msgid "Cloud storage configured: %1"
 msgstr "Stockage cloud configuré : %1"
+
+msgid "Highlighted area"
+msgstr "Zone surlignée"
+
+msgid "Snapshots folder name"
+msgstr "Nom du dossier des captures"
+
+msgid "e.g. snapshots, assets/snapshots"
+msgstr "ex. snapshots, assets/snapshots"
+
+msgid "Snapshots folder: %1"
+msgstr "Dossier des captures : %1"
+
+msgid "Area snapshots: %1"
+msgstr "Captures de zone : %1"
+
+msgid "Manual only"
+msgstr "Manuel uniquement"
+
+msgid "Auto (areas & equations)"
+msgstr "Automatique (zones et équations)"
+
+msgid "All PDF highlights"
+msgstr "Tous les surlignages PDF"
+
+msgid "Capture area snapshot"
+msgstr "Capturer une zone"
+
+msgid "Tomedown: Capture area snapshot"
+msgstr "Tomedown : Capturer une zone"
+
+msgid "Highlight marked as snapshot"
+msgstr "Surlignage marqué comme capture"
+
+msgid "Snapshot mark removed"
+msgstr "Marque de capture retirée"
+
+msgid "Remove Snapshot"
+msgstr "Retirer la capture"
+
+msgid "Snapshot"
+msgstr "Capture"
+
+msgid "Capture"
+msgstr "Capturer"
+
+msgid "Capture + Note"
+msgstr "Capturer + Note"
+
+msgid "Add note to area snapshot"
+msgstr "Ajouter une note à la capture"
+
+msgid "Selection is outside the page area"
+msgstr "La sélection est en dehors de la page"
+
+msgid "Area snapshot"
+msgstr "Capture de zone"
+
+msgid "Area snapshot saved"
+msgstr "Capture de zone enregistrée"
+
+msgid "Could not locate sidecar folder for snapshot"
+msgstr "Dossier sidecar introuvable pour la capture"
+
+msgid "Failed to capture area snapshot"
+msgstr "Échec de la capture de zone"

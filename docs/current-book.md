@@ -70,7 +70,7 @@ The card browser allows you to review and manage your annotations without leavin
 | **Short tap** | **Jump to passage**: Instantly navigates to the highlighted location in the book (`GotoXPointer` on reflowable EPUBs, `GotoPage` on PDFs) | **Jump to passage**: Navigates directly to the page and sentence where the note was recorded |
 | **Long-press** | **Toggle ★ Special**: Star or unstar the passage in place without leaving the card. The change is persisted immediately to KOReader's `.sdr` file | **Edit note**: Opens KOReader's `InputDialog` showing your existing note. You can edit the text, append thoughts, or clear it completely |
 
-<a id="style--format-overrides"></a>
+<a id="format-layout-overrides"></a>
 ## Format & layout overrides
 
 By default, every book follows your library-wide defaults configured in [Settings → Notes & highlights](settings.md#notes-highlights) and [Settings → Export](settings.md#export). Under **Current book → Format & layout**, you can customize settings for a single volume without affecting the rest of your library:
@@ -97,12 +97,19 @@ Every row inside **Current book → Format & layout** displays `Global` on the r
    - **Personal notes format**: **Inline**, **Callout ([!note])**, or **Footnotes** (`[^1]`).
    - **Chapter headings**: **Heading 1**, **Heading 2**, **Heading 3**, or **None (continuous list)**.
    - **Page bookmarks & Handwritten notes**: Enable or disable bookmarks and stylus vector SVG extraction (`drawings/*.svg`) for this book.
+   - **Area snapshots** *(paged documents only: PDF, DjVu, CBZ)*: Override snapshot mode (**Manual only**, **Auto (areas & equations)**, or **All PDF highlights**) for this book alone.
 4. **Book page ▸**: Full per-book parity with [Settings → Notes & highlights → Book page](settings.md#book-page-section-styles):
    - **Book title in body**, **Book cover**, and **Overview style** (`Inline / Heading`, `Classic blockquote`, `Callout ([!summary])`, or `Table`).
    - **Reading dashboard**, **Book synopsis** (revealing **Synopsis display** only while active—so you can disable the synopsis on an academic essay while keeping it on novels), **Tags in body**, and **Special highlights showcase**.
    - **Section styles ▸**: Override **Harmonize book styles** and **Book style** (*Minimal symbols*, *Emoji*, *Code badges*, or *Editorial*), or customize individual module styles for this book.
 5. **YAML frontmatter & Frontmatter fields ▸**: Enable or disable YAML frontmatter, hide individual YAML keys, add book-specific custom fields (e.g. `course: Philosophy`), or set a custom key order.
 6. **Reset to global style settings**: Removes all per-book overrides and restores global defaults with a single tap.
+
+While reading any PDF or EPUB, the main **Tomedown** menu also exposes **Capture area snapshot** right below **Export this book** to open the Zotero-style rectangle selector (**Capture** / **Capture + Note**) for figures, equations, or arbitrary regions:
+
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-32-current-book-capture-area-snapshot.svg" alt="Tomedown menu with Capture area snapshot in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+</figure>
 
 ### Selecting Markdown style for a book
 
@@ -112,12 +119,13 @@ When you select **Standard (GitHub / HTML)** or **CommonMark (no HTML)** for a b
 - Obsidian-specific style options (such as *Callout ([!summary])* in Overview style or *Callout ([!note])* in Personal notes format) automatically fall back to universal Markdown for that volume.
 - Choosing **CommonMark (no HTML)** additionally strips all inline HTML (`<details>`, `<img>`, `<br>`) and extracts a compact `260×390 px` cover image sized for pure `![Title](covers/...)` renderers; switching back to **Obsidian** or **Standard** automatically re-extracts the full `800×1200 px` cover on the next export.
 
+<a id="book-info-metadata"></a>
 ## Book info & Metadata
 
 Under **Current book → Book info**, you can enrich your book note with extended metadata tracked by KOReader:
 
 - **Import book info**: Reads the volume's rating (1–5 stars), personal review text, reading dates (`date_started`, `date_finished`), reading status (`reading`, `complete`, `abandoned`), and KOReader collections into the note's YAML frontmatter.
-- **Tags: %1**: Assign custom tags to this specific book. Assigned tags appear under the title in `00 - Index.md`, in frontmatter, and inside the book note.
+- **Tags: %1**: Assign custom tags to this specific book. Assigned tags appear in `00 - Index.md` (under the title in the default *Tags under the title* layout, or in their own column with the *Tags column* layouts), in frontmatter, and inside the book note.
 - **Delete tags…**: Delete obsolete tags across your library and clean up the suggestion cache.
 
 To automate metadata imports across all your books, see [Settings → Book info → Update book info automatically](settings.md#book-info).

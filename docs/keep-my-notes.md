@@ -197,6 +197,18 @@ If a copy cannot be written (a full card, a read-only folder) the file is
 **left as it is** and the export reports the error: a note is never traded
 for a rewrite. The next export tries again.
 
+Inside a book, **Current book → Backup copies** lists the copies that sit beside that book's file so you can inspect and delete them (and **Settings → Export → Backup copies** lists all backups across your library):
+
+```text
+Current book
+└── Backup copies
+    ├── Saved notes      → file .bak   (preserved personal notes)
+    ├── Latest snapshot  → file .bak.1 (latest emergency snapshot)
+    └── Snapshot 2       → file .bak.2 (previous snapshot in rotation)
+```
+
+Tapping any copy opens KOReader's confirmation dialog displaying its modification date, exact time, file size, and a warning if the saved notes copy is the only place those notes exist right now.
+
 ## Two devices on one folder
 
 With two readers on one cloud folder: while Keep my notes is off the export
@@ -239,23 +251,6 @@ A few things worth knowing:
   Obsidian in the meantime, that copy is folded into the file first, so the
   notes ride along with the new highlights instead of being overwritten;
 - the same guard runs while you are online. *Settings → Cloud upload → Re-upload all files…* runs the same comparison before pushing.
-
-## Backup copies
-
-Inside a book, **Backup copies** in the Tomedown menu (`Current book → Backup copies`) lists the copies that sit beside that book's file and allows you to inspect and delete them (and `Settings → Export → Backup copies` lists all backups across your entire library):
-
-```text
-Current book
-└── Backup copies
-    ├── Saved notes      → file .bak   (preserved personal notes)
-    ├── Latest snapshot  → file .bak.1 (latest emergency snapshot)
-    └── Snapshot 2       → file .bak.2 (previous snapshot in rotation)
-```
-
-- **Saved notes (`.bak`)**: the zoned file parked when you turned *Keep my notes* off for this book. It restores your personal notes automatically when *Keep my notes* is turned back on.
-- **Safety copies (`.bak.1`, `.bak.2`, `.bak.3`)**: automatic snapshots created before an external overwrite, when merging incoming edits from Obsidian, or when recovering hand edits made inside the generated block. Tomedown keeps up to three generations in FIFO rotation (`.bak.1` newest, `.bak.2` earlier, `.bak.3` oldest).
-
-Tapping any copy opens KOReader's confirmation dialog displaying its modification date, exact time, file size, and a warning if the saved notes copy is the only place those notes exist right now.
 
 ## Good to know
 

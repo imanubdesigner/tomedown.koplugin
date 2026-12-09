@@ -19,6 +19,7 @@ local SOURCES = {
     "tomedown_update.lua",
     "tomedown_metadata.lua",
     "tomedown_pubdate.lua",
+    "tomedown_areaselect.lua",
     "_meta.lua",
 }
 local LANGUAGES = { "it", "de", "fr", "es", "pt_BR" }

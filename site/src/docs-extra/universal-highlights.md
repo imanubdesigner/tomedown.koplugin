@@ -157,7 +157,7 @@ In **Settings → Notes & highlights → Book page**, you can configure the head
 - **Tags in body**: appends `#tag1 #tag2` clickable hashtags directly below the header.
 - **Special highlights showcase**: generates a collapsible `> [!highlight]- ★ Special highlights (N)` section showcasing your starred quotes at the top.
 - **Section styles ▸**: opens the dedicated visual style submenu:
-  - **Harmonize book styles**: master toggle to apply a single unified visual style (**Book style**: *Minimal symbols*, *Emoji*, *Code badges*, or *Editorial*) across your book modules, `00 - Index.md`, and `00 - Reading Digest.md`.
+  - **Harmonize book styles**: master toggle to apply a single unified visual style (**Book style**: *Minimal symbols*, *Emoji*, *Code badges*, or *Editorial*) across your book note header modules. `00 - Index.md` and `00 - Reading Digest.md` have their own **Follow book style** switches (both on by default).
   - When **Harmonize book styles** is off, you can configure **Dashboard style**, **Synopsis style**, **Tags style**, and **Showcase style** individually.
 
 <figure class="doc-device-figure doc-device-figure-wide">
@@ -168,7 +168,7 @@ In **Settings → Notes & highlights → Book page**, you can configure the head
 
 If your device supports a stylus (e.g. Kindle Scribe, Kobo Sage/Elipsa, Android e-ink, or via KOReader's `pencil.koplugin`), Tomedown extracts handwritten annotations from your `.sdr` directory when **Settings → Notes & highlights → Handwritten notes** is enabled:
 
-- Point-sequence pen strokes are converted to crisp **SVG** vector files.
+- Point-sequence pen strokes are converted to crisp **SVG** vector files. Raster drawings (for example pencil PNGs) are kept as PNG.
 - Drawings are saved into the `drawings/` folder inside your vault (customizable via **Settings → Export → File names & folders → Drawings folder**).
 - Drawings are embedded with standard Markdown syntax (`![Handwritten note · p. X](drawings/...)`) and receive permanent block IDs (`^hl-xxxxxxxx`).
 
@@ -178,10 +178,50 @@ If your device supports a stylus (e.g. Kindle Scribe, Kobo Sage/Elipsa, Android 
       <span class="doc-specimen-label">KOReader InkAway · Obsidian vector SVG</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/handwritten-note-inkaway.webp" alt="InkAway handwritten margin sketch in KOReader exported as a crisp vector SVG card in Obsidian with block ID and Handwritten note metadata" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/handwritten-note-inkaway.webp" alt="InkAway handwritten margin sketch in KOReader exported as a crisp vector SVG card in Obsidian with block ID and Handwritten note metadata" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
+</figure>
+
+## Area snapshots (equations, figures & regions)
+
+For equations, diagrams, or any region that does not extract cleanly as text, Tomedown exports crisp full-colour PNGs into `snapshots/` (customizable via **Settings → Export → File names & folders → Snapshots folder**):
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · PDF equation snapshots</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../../../assets/obsidian/snapshots-clean.png" alt="PDF math equations exported as crisp PNG snapshots inside an Obsidian note" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Math equations exported as high-DPI PNG snapshots inside Obsidian, paired with page metadata and personal notes.</figcaption>
+</figure>
+
+### Capture area snapshot
+
+Draw a selection rectangle directly on any **PDF, DjVu, CBZ, or EPUB** page, drag inside to move it, or drag corners and edges to resize, then tap **Capture** or **Capture + Note**. On PDF/DjVu/CBZ pages, regions are rendered at up to 4× DPI; on EPUBs, the clean page region is saved into `.sdr` and copied into `snapshots/` on export.
+
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-31-capture-snapshot-in-action.svg" alt="Zotero-style Capture area snapshot rectangle selector in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+</figure>
+
+### In-reader menu, gesture & per-highlight toggle
+
+Launch **Tomedown → Capture area snapshot** right below **Export this book**, or bind **Tomedown: Capture area snapshot** under *Gesture manager → Reader*. On PDF/DjVu/CBZ books, you can also tap **Snapshot** in the text selection menu or quick edit popup to force any individual highlight to export as a PNG.
+
+<figure class="doc-device-figure">
+  <img src="{{base}}/assets/img/docs-32-current-book-capture-area-snapshot.svg" alt="Tomedown menu with Capture area snapshot in KOReader" width="463" height="647" loading="lazy" decoding="async" />
+</figure>
+
+### Area snapshots modes
+
+Choose between **Manual only** *(default — normal highlights remain clean text)*, **Auto (areas & equations)**, or **All PDF highlights** globally under *Settings → Notes & highlights → Area snapshots*, or override per book under *Current book → Format & layout → Notes & highlights*.
+
+<figure class="doc-device-figure doc-device-figure-wide">
+  <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and Area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
 </figure>
 
 ## Personal notes format, details, chapters & context
@@ -205,7 +245,7 @@ In **Settings → Notes & highlights**:
       <span class="doc-specimen-label">Obsidian · Inline personal note</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/note-inline-context.webp" alt="Quote in Obsidian followed by an inline Note bullet with preserved nested sub-bullets and inline code" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/note-inline-context.webp" alt="Quote in Obsidian followed by an inline Note bullet with preserved nested sub-bullets and inline code" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Default <strong>Inline</strong> note format preserving nested bullets, bold text, and inline code right under the citation.</figcaption>
@@ -217,7 +257,7 @@ In **Settings → Notes & highlights**:
       <span class="doc-specimen-label">Obsidian · Personal note callout</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/note-callout.webp" alt="Quote in Obsidian followed by page and date metadata and a [!note] Personal note callout with nested bullets and inline code" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/note-callout.webp" alt="Quote in Obsidian followed by page and date metadata and a [!note] Personal note callout with nested bullets and inline code" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Multi-line personal note rendered with <strong>Callout ([!note])</strong> below the citation.</figcaption>
@@ -229,7 +269,7 @@ In **Settings → Notes & highlights**:
       <span class="doc-specimen-label">Obsidian · Footnotes format</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/footnote_obsidian.webp" alt="Obsidian note showing personal notes cleanly formatted as footnotes at the bottom of the file" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/footnote_obsidian.webp" alt="Obsidian note showing personal notes cleanly formatted as footnotes at the bottom of the file" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Personal notes grouped at the bottom of the document as clickable <code>[^1]</code> footnotes.</figcaption>
@@ -241,7 +281,7 @@ In **Settings → Notes & highlights**:
       <span class="doc-specimen-label">Obsidian · Sentence context</span>
     </div>
     <div class="doc-specimen-viewport">
-      <img src="../assets/obsidian/hightlights_context.webp" alt="Obsidian note showing sentence context extracted around the highlighted passage" loading="lazy" decoding="async" />
+      <img src="../../../assets/obsidian/hightlights_context.webp" alt="Obsidian note showing sentence context extracted around the highlighted passage" loading="lazy" decoding="async" />
     </div>
   </div>
   <figcaption>Surrounding words captured automatically via <code>- **Context:** *…*</code>.</figcaption>
