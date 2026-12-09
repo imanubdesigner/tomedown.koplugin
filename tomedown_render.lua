@@ -1658,6 +1658,14 @@ function render.buildBookMd(book, opts)
                 if tie.to_kind == "note" then return _("Sticky note") end
                 return _("Card")
             end
+            local hl_id_by_seed = {}
+            if opts.block_ids and not is_std then
+                for __, a in ipairs(annotations) do
+                    if a.id_seed and a.id and not hl_id_by_seed[a.id_seed] then
+                        hl_id_by_seed[a.id_seed] = a.id
+                    end
+                end
+            end
             local prev_was_list = false
             for __, c in ipairs(cards) do
                 if c.kind == "title" then
@@ -1672,6 +1680,41 @@ function render.buildBookMd(book, opts)
                     if type(c.ties) == "table" and #c.ties > 0 then
                         add("")
                         for ___, tie in ipairs(c.ties) do
+                            local suffix = tie.label and (": " .. tie.label) or ""
+                            add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
+                        end
+                        prev_was_list = true
+                    end
+                elseif c.kind == "quote" then
+                    if c.quote and tostring(c.quote) ~= "" then
+                        add("")
+                        local qtext = tostring(c.quote):gsub("\r\n", "\n"):gsub("\r", "\n")
+                        for line in (qtext .. "\n"):gmatch("(.-)\n") do
+                            add("> " .. line)
+                        end
+                        if opts.block_ids and not is_std and c.hl_id_seed then
+                            local hid = hl_id_by_seed[c.hl_id_seed] or render.blockId(c.hl_id_seed)
+                            add("> — [[#^" .. hid .. "]]")
+                        end
+                        prev_was_list = false
+                    end
+                    if c.drawing and tostring(c.drawing) ~= "" then
+                        add("")
+                        add("![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
+                        prev_was_list = false
+                    end
+                    local has_meta = (type(c.text) == "string" and c.text ~= "")
+                        or (type(c.ties) == "table" and #c.ties > 0)
+                    if has_meta then
+                        add("")
+                        if type(c.text) == "string" and c.text ~= "" then
+                            local first = true
+                            for line in (c.text:gsub("\r\n", "\n"):gsub("\r", "\n") .. "\n"):gmatch("(.-)\n") do
+                                add((first and "- " or "  ") .. line)
+                                first = false
+                            end
+                        end
+                        for ___, tie in ipairs(c.ties or {}) do
                             local suffix = tie.label and (": " .. tie.label) or ""
                             add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
                         end

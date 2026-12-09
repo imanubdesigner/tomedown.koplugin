@@ -542,6 +542,8 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             board = item.board,
             board_kind = item.board_kind,
             board_body = item_note,
+            board_quote = quote or trim(item.merge_quote),
+            board_dup_only = item.board_dup_only,
             board_title = item.board_title,
             board_images = item.board_images,
             board_order = item.board_order,
@@ -708,7 +710,9 @@ local function hashBook(title, author, annotations, meta, bookmarks, board)
             end
             parts[#parts + 1] = "bdc:" .. table.concat({
                 tostring(c.kind or ""),
+                tostring(c.quote or ""),
                 tostring(c.text or ""),
+                tostring(c.hl_id_seed or ""),
                 table.concat(tie_parts, "\30"),
                 tostring(c.drawing_id or ""),
                 tostring(c.drawing_digest or ""),
@@ -939,29 +943,40 @@ function M:buildBook(file, live_annotations)
                         if not board_title and h.board_title then board_title = h.board_title end
                         if not board_images and h.board_images then board_images = h.board_images end
                     end
-                    local merged = false
-                    if (h.merge_hl_dt or h.merge_hl_pos) and not h.drawing_strokes and not h.drawing_source and h.note then
-                        for ___, a in ipairs(annotations) do
-                            if (h.merge_hl_dt and a.id_seed == h.merge_hl_dt)
-                                    or (h.merge_hl_pos and a.id_pos == h.merge_hl_pos) then
-                                a.note = a.note and (a.note .. "\n" .. h.note) or h.note
-                                merged = true
-                                break
+                    if board_section and h.board then
+                        if (h.merge_hl_dt or h.merge_hl_pos) and not h.drawing_strokes and not h.drawing_source then
+                            for ___, a in ipairs(annotations) do
+                                if (h.merge_hl_dt and a.id_seed == h.merge_hl_dt)
+                                        or (h.merge_hl_pos and a.id_pos == h.merge_hl_pos) then
+                                    h.hl_id_seed = a.id_seed
+                                    break
+                                end
                             end
                         end
-                    end
-                    if not merged then
-                        if board_section and h.board
-                                and (h.board_kind == "note" or h.board_kind == "title" or h.board_kind == "ink") then
-                            board_raw[#board_raw + 1] = h
-                        else
+                        board_raw[#board_raw + 1] = h
+                    elseif not h.board_dup_only then
+                        local merged = false
+                        if (h.merge_hl_dt or h.merge_hl_pos) and not h.drawing_strokes and not h.drawing_source and h.note then
+                            for ___, a in ipairs(annotations) do
+                                if (h.merge_hl_dt and a.id_seed == h.merge_hl_dt)
+                                        or (h.merge_hl_pos and a.id_pos == h.merge_hl_pos) then
+                                    a.note = a.note and (a.note .. "\n" .. h.note) or h.note
+                                    merged = true
+                                    break
+                                end
+                            end
+                        end
+                        if not merged then
                             remaining_hw[#remaining_hw + 1] = h
                         end
                     end
                 end
                 if board_section and (#board_raw > 0 or (board_images and board_images > 0)) then
                     table.sort(board_raw, function(a, b)
-                        return (a.board_order or 1e9) < (b.board_order or 1e9)
+                        local oa, ob = a.board_order or 1e9, b.board_order or 1e9
+                        if oa ~= ob then return oa < ob end
+                        -- keep a card's text entry before its attached ink drawing
+                        return (not a.handwritten) and b.handwritten
                     end)
                     local cards, sketches = {}, {}
                     for __, h in ipairs(board_raw) do
@@ -970,8 +985,10 @@ function M:buildBook(file, live_annotations)
                         else
                             cards[#cards + 1] = {
                                 kind = h.board_kind,
+                                quote = h.board_quote,
                                 text = h.board_body,
                                 ties = h.board_ties,
+                                hl_id_seed = h.hl_id_seed,
                                 handwritten = h.handwritten,
                                 drawing_id = h.drawing_id,
                                 drawing_strokes = h.drawing_strokes,

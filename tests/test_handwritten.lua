@@ -1388,10 +1388,11 @@ do
         local built_sec = Export:buildBook(sec_book_path)
         T.check(built_sec and built_sec.board
             and built_sec.board.title == "Libro"
-            and #built_sec.board.cards == 2
+            and #built_sec.annotations == 1 and built_sec.annotations[1].note == nil
+            and #built_sec.board.cards == 5
             and #built_sec.board.sketches == 1
             and built_sec.board.images == 1,
-            "4h.29a: buildBook separates sticky notes, titles, sketches, and image count into book.board")
+            "4h.29a: buildBook puts all board items in book.board and keeps chapter highlights clean")
 
         local written_sec = Handwritten.ensureDrawings(built_sec, sec_vault, "drawings")
         T.check(#written_sec >= 2 and built_sec.board.sketches[1].drawing ~= nil,
@@ -1407,13 +1408,22 @@ do
         local pos_bm = md_sec:find("# Page bookmarks", 1, true)
         local pos_bd = md_sec:find("# 📌 Board: Libro", 1, true)
         local pos_end = md_sec:find("<!-- tomedown:end", 1, true)
+        local bd_chunk = pos_bd and pos_end and md_sec:sub(pos_bd, pos_end) or ""
+        local chap_chunk = pos_bd and md_sec:sub(1, pos_bd - 1) or ""
+        local expected_hid = render.blockId("2026-01-01 10:00:00")
         T.check(pos_bm and pos_bd and pos_end and pos_bm < pos_bd and pos_bd < pos_end
-            and md_sec:find("## Tema: tempo", 1, true) ~= nil
-            and md_sec:find("- 📌 idea sciolta", 1, true) ~= nil
-            and md_sec:find("board%-ink%.svg") ~= nil
-            and md_sec:find("> %[!note%] 1 image card not exported") ~= nil
+            and chap_chunk:find("↔", 1, true) == nil
+            and bd_chunk:find("> Passo duplicato", 1, true) ~= nil
+            and bd_chunk:find("[[#^" .. expected_hid .. "]]", 1, true) ~= nil
+            and bd_chunk:find("↔ “Un passo nuovo con due righe”: contraddice", 1, true) ~= nil
+            and bd_chunk:find("> Un passo nuovo", 1, true) ~= nil
+            and bd_chunk:find("- mia glossa", 1, true) ~= nil
+            and bd_chunk:find("## Tema: tempo", 1, true) ~= nil
+            and bd_chunk:find("- 📌 idea sciolta", 1, true) ~= nil
+            and bd_chunk:find("board%-ink%.svg") ~= nil
+            and bd_chunk:find("> %[!note%] 1 image card not exported") ~= nil
             and md_sec:find("No chapter", 1, true) == nil,
-            "4h.29c: # 📌 Board renders after Page bookmarks inside markers with no No chapter heading")
+            "4h.29c: # 📌 Board renders full board (passages, links, ties, notes, titles, sketches) inside markers")
 
         local md_empty_bd = render.buildBookMd({
             title = "NoBoard", author = "A", count = 0, annotations = {}, bookmarks = {},

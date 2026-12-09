@@ -1546,23 +1546,21 @@ local function collectInkAwayBoard(board, ctx)
             if #strokes > 0 then
                 ctx.emit(base("board-"), strokes)
             end
-        elseif note or card_ties or #strokes > 0 then
-            if is_dup and (note or card_ties) then
-                local e = base("board-")
-                e.note, e.board_ties = note, card_ties
-                e.merge_hl_dt = src.hl_dt or (matched_hl and matched_hl.datetime) or nil
-                e.merge_hl_pos = pos0
-                -- shown as a passage if the highlight is not in the export
-                e.merge_quote = trim(matched_hl.text) or quote
-                ctx.emit(e, nil)
-                if #strokes > 0 then
-                    ctx.emit(base("board-"), strokes)
-                end
-            else
-                local e = base("board-")
-                e.note, e.board_ties = note, card_ties
-                ctx.emit(e, #strokes > 0 and strokes or nil)
+        elseif is_dup then
+            local e = base("board-")
+            e.note, e.board_ties = note, card_ties
+            e.merge_hl_dt = src.hl_dt or (matched_hl and matched_hl.datetime) or nil
+            e.merge_hl_pos = pos0
+            e.merge_quote = trim(matched_hl.text) or quote
+            e.board_dup_only = (note == nil and card_ties == nil and #strokes == 0) or nil
+            ctx.emit(e, nil)
+            if #strokes > 0 then
+                ctx.emit(base("board-"), strokes)
             end
+        elseif note or card_ties or #strokes > 0 then
+            local e = base("board-")
+            e.note, e.board_ties = note, card_ties
+            ctx.emit(e, #strokes > 0 and strokes or nil)
         end
     end
 
@@ -2301,6 +2299,7 @@ function handwritten.collect(file, ds, raw, document, toc_module)
             merge_hl_dt = item.merge_hl_dt,
             merge_hl_pos = item.merge_hl_pos,
             merge_quote = item.merge_quote,
+            board_dup_only = item.board_dup_only,
             board_ties = item.board_ties,
             special = item.tomedown_special or nil,
             drawing_source = img_file and img_file.path or nil,
