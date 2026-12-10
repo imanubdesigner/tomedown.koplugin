@@ -1834,12 +1834,20 @@ do
         T.check(e_before.edges[2].id == "td-e-2-3-1" and e_after.edges[1].id == "td-e-2-3-1",
             "4h.62: edge IDs use per-pair counters and stay stable when earlier strings are removed")
 
-        -- 4h.63: default red string color (#c0392b) and facing attachment sides
-        local cv_def = Handwritten.buildCanvas(Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway"), {})
-        T.check(cv_def.edges[1].color == "#c0392b"
+        -- 4h.63: exact Ink Away default red (#c82630), facing sides default, top option, title min-width
+        local lb_def = Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway")
+        local cv_def = Handwritten.buildCanvas(lb_def, {})
+        local cv_top = Handwritten.buildCanvas(lb_def, { edge_anchor = "top" })
+        local cv_short_title = Handwritten.buildCanvas({
+            u = 1,
+            items = { { id = 1, kind = "title", x = 0, y = 0, w = 80, h = 60, text = "thanks" } },
+            strings = {},
+        }, {})
+        T.check(cv_def.edges[1].color == "#c82630"
             and cv_def.edges[1].fromSide == "right" and cv_def.edges[1].toSide == "left"
-            and cv_def.edges[2].fromSide == "left" and cv_def.edges[2].toSide == "right",
-            "4h.63: default string gets corkboard red color and facing horizontal/vertical sides")
+            and cv_top.edges[1].fromSide == "top" and cv_top.edges[1].toSide == "top"
+            and cv_short_title.nodes[1].width >= 160,
+            "4h.63: default red #c82630, facing/top edge anchor option, and title min-width prevent clipping")
 
         -- 4h.64-4h.69: Emir beta review fixes
         local emir_img = bd_lib .. "/.attachments/" .. DIGEST:sub(1, 20) .. "/tripod.png"
@@ -1847,7 +1855,10 @@ do
         local tripod_orig = STORED_OUTSIDE:gsub("Libro%.inkaway", "tripod.png")
         package.loaded["ffi/sha2"] = nil
         package.preload["ffi/sha2"] = function()
-            return { sha256 = function(s) return (s == STORED_OUTSIDE or s == photo_orig or s == tripod_orig) and DIGEST or ("00"):rep(32) end }
+            return {
+                md5 = saved_sha2_loaded and saved_sha2_loaded.md5,
+                sha256 = function(s) return (s == STORED_OUTSIDE or s == photo_orig or s == tripod_orig) and DIGEST or ("00"):rep(32) end,
+            }
         end
         local emir_path = bd_lib .. "/Boards/EmirBusy.inkaway"
         writeBytes(emir_path, [[return {
@@ -2050,6 +2061,80 @@ do
         end
         T.check(found_cv and #ready_r == 0 and #held_r == 1 and held_r[1] == up_cv,
             "4h.74: reuploadAll includes .canvas and reconcilePending holds back .canvas on failed fetch")
+
+        -- 4h.75a-f: 3-way canvas merge & cloud regression scenarios
+        ;(function()
+        local b_init = {
+            u = 1,
+            items = {
+                { id = 1, kind = "note", x = 0, y = 0, w = 200, h = 150, text = "A", color = "#ffec80" },
+                { id = 2, kind = "note", x = 300, y = 0, w = 200, h = 150, text = "B", color = "#ffec80" },
+                { id = 3, kind = "note", x = 600, y = 0, w = 200, h = 150, text = "C", color = "#ffec80" },
+            },
+            strings = {
+                { a = 1, b = 2, label = "e1", color = "#c82630" },
+                { a = 2, b = 3, label = "e2", color = "#c82630" },
+            },
+        }
+        local f0 = Handwritten.buildCanvas(b_init, {})
+        local m0, s0 = Handwritten.mergeCanvas(nil, f0, nil)
+        local e0 = Handwritten.encodeCanvas(m0)
+
+        -- 4h.75a: card moved on board, canvas untouched by user -> applies new position
+        b_init.items[1].x = 120
+        local f_a = Handwritten.buildCanvas(b_init, {})
+        local m_a, s_a = Handwritten.mergeCanvas(e0, f_a, s0)
+        T.check(m_a.nodes[1].x == 120,
+            "4h.75a: card moved on board updates untouched canvas node")
+
+        -- 4h.75b: node moved in Obsidian -> keeps user position even when board moves again
+        m_a.nodes[1].x = 999
+        local e_b = Handwritten.encodeCanvas(m_a)
+        b_init.items[1].x = 240
+        local f_b = Handwritten.buildCanvas(b_init, {})
+        local m_b, s_b = Handwritten.mergeCanvas(e_b, f_b, s_a)
+        T.check(m_b.nodes[1].x == 999,
+            "4h.75b: node moved in Obsidian keeps user coordinates when board moves")
+
+        -- 4h.75c: edge recolored by user (kept) + edge deleted by user (stays deleted)
+        m_b.edges[2].color = "#00aa00"
+        table.remove(m_b.edges, 1) -- user deletes td-e-1-2-1
+        local m_c, s_c = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_b), f_b, s_b)
+        T.check(#m_c.edges == 1 and m_c.edges[1].id == "td-e-2-3-1" and m_c.edges[1].color == "#00aa00",
+            "4h.75c: user edge recolor is preserved and user-deleted edge stays deleted")
+
+        -- 4h.75d: removing earlier string on board keeps surviving edge ID & user color intact
+        local b_rem = { u = 1, items = b_init.items, strings = { { a = 2, b = 3, label = "e2", color = "#c82630" } } }
+        local m_d = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_c), Handwritten.buildCanvas(b_rem, {}), s_c)
+        T.check(#m_d.edges == 1 and m_d.edges[1].id == "td-e-2-3-1" and m_d.edges[1].color == "#00aa00",
+            "4h.75d: removing earlier string preserves surviving edge ID and user color")
+
+        -- 4h.75e: canvas created by previous version (legacy string-only snapshot) upgrades cleanly
+        local legacy_snap = { nodes = { ["td-note-1"] = "old_md5" }, edges = { ["td-e-1-2-1"] = "old_edge_md5" } }
+        local m_e = Handwritten.mergeCanvas(e0, f_b, legacy_snap)
+        T.check(m_e.nodes[1].x == 240 and m_e.edges[1].color == "#c82630",
+            "4h.75e: legacy string-only snapshot upgrades geometry and colors cleanly")
+
+        -- 4h.75f: cloud copy older than local (matches cloudBase) -> local canvas wins in reconcilePending
+        local cl_dir = bd_root .. "/cloud_older_test"
+        util.makePath(cl_dir)
+        local cl_cv = cl_dir .. "/Book.canvas"
+        local stale_remote = '{"nodes":[],"edges":[]}\n'
+        local newer_local = '{"nodes":[{"id":"td-note-1","type":"text","x":10,"y":10,"width":200,"height":100,"text":"new"}],"edges":[]}\n'
+        writeBytes(cl_cv, newer_local)
+        local md5_fn = (saved_sha2_loaded and saved_sha2_loaded.md5) or require("ffi/sha2").md5
+        local cl_up = setmetatable({
+            cloudBase = function() return { ["Book.canvas"] = md5_fn(stale_remote) } end,
+            fetchRemote = function() return stale_remote, "ok" end,
+        }, { __index = Upload })
+        store.tomedown.cloud_merge = true
+        store.tomedown.preserve = true
+        local cl_ready, cl_held = cl_up:reconcilePending({ name = "dav" }, { cl_cv }, cl_dir)
+        store.tomedown.cloud_merge = saved_cm_flag
+        store.tomedown.preserve = saved_pr_flag
+        T.check(#cl_ready == 1 and #cl_held == 0 and T.readFile(cl_cv) == newer_local,
+            "4h.75f: stale cloud copy matching cloudBase does not overwrite newer local canvas")
+        end)()
 
         package.preload["ffi/sha2"] = prev_preload
         package.loaded["ffi/sha2"] = prev_loaded

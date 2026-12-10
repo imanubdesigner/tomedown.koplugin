@@ -1521,3 +1521,15 @@ msgstr "Exportar .canvas de Obsidian"
 
 msgid "Export Obsidian .canvas: %1"
 msgstr "Exportar .canvas de Obsidian: %1"
+
+msgid "Wait a few seconds or close the Ink Away board before exporting."
+msgstr "Espera unos segundos o cierra el tablero de Ink Away antes de exportar."
+
+msgid "Canvas connections: %1"
+msgstr "Conexiones del canvas: %1"
+
+msgid "Facing sides"
+msgstr "Lados enfrentados"
+
+msgid "Top pins"
+msgstr "Chinchetas arriba"

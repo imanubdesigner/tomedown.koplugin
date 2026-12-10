@@ -3266,6 +3266,7 @@ function M:genSettingsMenu()
                 end
                 return T(_("Board export: %1"), label)
             end,
+            help_text = _("Wait a few seconds or close the Ink Away board before exporting."),
             sub_item_table = {
                 {
                     text = _("Board section"),
@@ -3304,6 +3305,44 @@ function M:genSettingsMenu()
                         shared.setBoardCanvas(not shared.getBoardCanvas())
                         self:invalidateExportHashes()
                     end,
+                },
+                {
+                    text_func = function()
+                        local mode = shared.getBoardCanvasEdges()
+                        local lbl = mode == "top" and _("Top pins") or _("Facing sides")
+                        return T(_("Canvas connections: %1"), lbl)
+                    end,
+                    enabled_func = function()
+                        return shared.getBoardCanvas()
+                    end,
+                    sub_item_table = {
+                        {
+                            text = _("Facing sides"),
+                            radio = true,
+                            checked_func = function()
+                                return shared.getBoardCanvasEdges() == "facing"
+                            end,
+                            callback = function()
+                                if shared.getBoardCanvasEdges() ~= "facing" then
+                                    shared.setBoardCanvasEdges("facing")
+                                    self:invalidateExportHashes()
+                                end
+                            end,
+                        },
+                        {
+                            text = _("Top pins"),
+                            radio = true,
+                            checked_func = function()
+                                return shared.getBoardCanvasEdges() == "top"
+                            end,
+                            callback = function()
+                                if shared.getBoardCanvasEdges() ~= "top" then
+                                    shared.setBoardCanvasEdges("top")
+                                    self:invalidateExportHashes()
+                                end
+                            end,
+                        },
+                    },
                 },
             },
         },

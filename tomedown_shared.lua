@@ -1301,6 +1301,23 @@ local function getBoardCanvasScale(file)
     return s
 end
 
+local function getBoardCanvasEdges(file)
+    local override = file and getBookStyleOverride(file, "board_canvas_edges")
+    local mode = override or getSetting("board_canvas_edges", "facing")
+    if mode == "top" then
+        return "top"
+    end
+    return "facing"
+end
+
+local function setBoardCanvasEdges(mode)
+    if mode == "top" then
+        setSetting("board_canvas_edges", "top")
+    else
+        setSetting("board_canvas_edges", nil)
+    end
+end
+
 local function getSnapshotMode(file)
     local override = file and getBookStyleOverride(file, "snapshot_mode")
     local mode = override or getSetting("snapshot_mode", "manual")
@@ -2077,6 +2094,8 @@ return {
     getBoardCanvas = getBoardCanvas,
     setBoardCanvas = setBoardCanvas,
     getBoardCanvasScale = getBoardCanvasScale,
+    getBoardCanvasEdges = getBoardCanvasEdges,
+    setBoardCanvasEdges = setBoardCanvasEdges,
     getSnapshotMode = getSnapshotMode,
     setSnapshotMode = setSnapshotMode,
     getBookHeading = getBookHeading,

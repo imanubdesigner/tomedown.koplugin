@@ -1279,7 +1279,7 @@ local MAX_BOARD_ITEMS = 5000
 local MAX_BOARD_STRINGS = 10000
 local BOARD_KINDS = { quote = true, note = true, title = true, ink = true, image = true }
 local DEFAULT_NOTE_COLOR = "#ffec80" -- Ink Away default sticky yellow {255, 236, 128}
-local DEFAULT_STRING_COLOR = "#c0392b" -- Ink Away default corkboard red yarn
+local DEFAULT_STRING_COLOR = "#c82630" -- Ink Away exact default string red
 
 local function parseBoardColor(c)
     if type(c) ~= "table" then
@@ -2929,7 +2929,11 @@ function handwritten.buildCanvas(board, ctx)
             or draw_rel["board-" .. tostring(it.id) .. "-2"]
 
         if it.kind == "title" then
-            local t = "# " .. ((it.text and it.text ~= "") and it.text or "Title")
+            local raw_title = (it.text and it.text ~= "") and it.text or "Title"
+            local _, nchars = raw_title:gsub("[^\128-\191]", "")
+            local min_w = roundCoord(math.min(1200, math.max(120, nchars * 18 + 64)) * scale)
+            if w < min_w then w = min_w end
+            local t = "# " .. raw_title
             if card_svg then
                 t = t .. "\n\n![[" .. card_svg .. "]]"
             end
@@ -3047,7 +3051,12 @@ function handwritten.buildCanvas(board, ctx)
             local ka, kb = tostring(st.a), tostring(st.b)
             local pk = ka .. "\31" .. kb
             pair_count[pk] = (pair_count[pk] or 0) + 1
-            local fside, tside = facingEdgeSides(na, nb)
+            local fside, tside
+            if ctx.edge_anchor == "top" then
+                fside, tside = "top", "top"
+            else
+                fside, tside = facingEdgeSides(na, nb)
+            end
             edges[#edges + 1] = {
                 id = "td-e-" .. ka .. "-" .. kb .. "-" .. tostring(pair_count[pk]),
                 fromNode = fn,

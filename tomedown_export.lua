@@ -1935,6 +1935,7 @@ function M:runExport(files, opts)
                                 book_md_rel = book.base .. ".md",
                                 block_ids = render_opts.block_ids,
                                 scale = shared.getBoardCanvasScale(file),
+                                edge_anchor = shared.getBoardCanvasEdges(file),
                                 drawing_rel_by_id = draw_rel_by_id,
                                 hl_id_by_seed = hl_id_by_seed,
                                 hl_id_by_pos = hl_id_by_pos,
