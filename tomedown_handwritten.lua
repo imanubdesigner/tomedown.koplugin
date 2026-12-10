@@ -2841,27 +2841,23 @@ local function roundCoord(v)
     return math.floor(v + 0.5)
 end
 
-local function encodeCanvasMdPath(p)
-    return (tostring(p):gsub(" ", "%%20"):gsub("%(", "%%28"):gsub("%)", "%%29"))
-end
-
 local function itemStrokeBbox(it)
     if type(it.ops) ~= "table" then
         return nil
     end
-    local ox, oy = it.x or 0, it.y or 0
-    local min_x, min_y, max_x, max_y
+    local strokes = {}
     for __, op in ipairs(it.ops) do
-        if type(op) == "table" and not op.hidden and type(op.pts) == "table" then
-            for i = 1, #op.pts - 1, 2 do
-                local px, py = tonumber(op.pts[i]), tonumber(op.pts[i + 1])
-                if px and py then
-                    px, py = px + ox, py + oy
-                    if not min_x or px < min_x then min_x = px end
-                    if not min_y or py < min_y then min_y = py end
-                    if not max_x or px > max_x then max_x = px end
-                    if not max_y or py > max_y then max_y = py end
-                end
+        inkAwayAppendOp(strokes, {}, op, it.x or 0, it.y or 0, nil, nil)
+    end
+    local min_x, min_y, max_x, max_y
+    for __, s in ipairs(strokes) do
+        for ___, pt in ipairs(s.points or {}) do
+            local px, py = tonumber(pt.x), tonumber(pt.y)
+            if px and py then
+                if not min_x or px < min_x then min_x = px end
+                if not min_y or py < min_y then min_y = py end
+                if not max_x or px > max_x then max_x = px end
+                if not max_y or py > max_y then max_y = py end
             end
         end
     end
@@ -2902,11 +2898,7 @@ function handwritten.buildCanvas(board, ctx)
     local hl_pos = type(ctx.hl_id_by_pos) == "table" and ctx.hl_id_by_pos or {}
     local draw_rel = type(ctx.drawing_rel_by_id) == "table" and ctx.drawing_rel_by_id or {}
 
-    local ink_count = 0
-    for __, it in ipairs(type(board) == "table" and board.items or {}) do
-        if it.kind == "ink" then ink_count = ink_count + 1 end
-    end
-
+    local single_ink_used = false
     local nodes, edges = {}, {}
     local node_id_by_item, node_by_id = {}, {}
     local function pushNode(n, item_id)
@@ -2930,7 +2922,7 @@ function handwritten.buildCanvas(board, ctx)
         if it.kind == "title" then
             local t = "# " .. ((it.text and it.text ~= "") and it.text or "Title")
             if card_svg then
-                t = t .. "\n\n![](" .. encodeCanvasMdPath(card_svg) .. ")"
+                t = t .. "\n\n![[" .. card_svg .. "]]"
             end
             pushNode({
                 id = nid, type = "text", text = t,
@@ -2940,7 +2932,7 @@ function handwritten.buildCanvas(board, ctx)
         elseif it.kind == "note" then
             local t = it.text or ""
             if card_svg then
-                local img_md = "![](" .. encodeCanvasMdPath(card_svg) .. ")"
+                local img_md = "![[" .. card_svg .. "]]"
                 t = t ~= "" and (t .. "\n\n" .. img_md) or img_md
             end
             pushNode({
@@ -2974,7 +2966,7 @@ function handwritten.buildCanvas(board, ctx)
                 local q = (it.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
                 local quoted = q ~= "" and ("> " .. q:gsub("\n", "\n> ")) or ""
                 if card_svg then
-                    local img_md = "![](" .. encodeCanvasMdPath(card_svg) .. ")"
+                    local img_md = "![[" .. card_svg .. "]]"
                     quoted = quoted ~= "" and (quoted .. "\n\n" .. img_md) or img_md
                 end
                 pushNode({
@@ -2985,9 +2977,13 @@ function handwritten.buildCanvas(board, ctx)
             end
         elseif it.kind == "ink" then
             local ink_rel = draw_rel["board-ink-" .. tostring(it.id)]
-                or (ink_count == 1 and draw_rel["board-ink"] or nil)
+            local ink_id = "td-ink-" .. tostring(it.id)
+            if not ink_rel and not single_ink_used and draw_rel["board-ink"] then
+                ink_rel = draw_rel["board-ink"]
+                ink_id = "td-ink-board"
+                single_ink_used = true
+            end
             if ink_rel then
-                local ink_id = ink_count == 1 and "td-ink-board" or ("td-ink-" .. tostring(it.id))
                 local bx0, by0, bx1, by1 = itemStrokeBbox(it)
                 local ix = bx0 and roundCoord(bx0 * factor) or x
                 local iy = by0 and roundCoord(by0 * factor) or y

@@ -1917,7 +1917,7 @@ do
         local by_em = {}
         for __, n in ipairs(cv_emir.nodes) do by_em[n.id] = n end
         T.check(by_em["td-note-4"] and by_em["td-note-4"].color == "#ffec80"
-            and by_em["td-note-4"].text:find("War%%20%-%%20board%-4%.svg") ~= nil
+            and by_em["td-note-4"].text == "![[drawings/War - board-4.svg]]"
             and by_em["td-cardink-1"] and by_em["td-cardink-1"].type == "file"
             and by_em["td-cardink-1"].file == "drawings/War - board-1.svg",
             "4h.66: canvas embeds handwriting SVG inside colored sticky note and companion node for passage ink")
