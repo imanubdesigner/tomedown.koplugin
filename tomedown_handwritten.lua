@@ -2789,6 +2789,13 @@ local function jsonVal(v)
         for k in pairs(v) do
             if type(k) == "string" then keys[#keys + 1] = k end
         end
+        if #keys == 0 and #v > 0 then
+            local arr = {}
+            for i = 1, #v do
+                arr[#arr + 1] = jsonVal(v[i])
+            end
+            return "[" .. table.concat(arr, ",") .. "]"
+        end
         table.sort(keys)
         local parts = {}
         for __, k in ipairs(keys) do
@@ -2917,7 +2924,9 @@ function handwritten.buildCanvas(board, ctx)
         local w = math.max(40, roundCoord(it.w and (it.w * factor) or (def_w * scale)))
         local h = math.max(40, roundCoord(it.h and (it.h * factor) or (def_h * scale)))
         local nid = "td-" .. tostring(it.kind) .. "-" .. tostring(it.id)
+        -- duplicate-highlight passages emit text as `board-<id>` and ink as `board-<id>-2`
         local card_svg = draw_rel["board-" .. tostring(it.id)]
+            or draw_rel["board-" .. tostring(it.id) .. "-2"]
 
         if it.kind == "title" then
             local t = "# " .. ((it.text and it.text ~= "") and it.text or "Title")

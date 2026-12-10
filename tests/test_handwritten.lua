@@ -1899,28 +1899,45 @@ do
             and md_emir:find("- 📌 ![Handwritten note](drawings/War%20-%20board-4.svg)", 1, true) ~= nil,
             "4h.65: # headings escaped in notes, #tags kept, groups separated, handwritten sticky omits fake label")
 
-        -- 4h.66-4h.68: canvas handwriting SVGs, vertical facing sides, separate loose ink items
+        -- 4h.66-4h.68: end-to-end buildBook + ensureDrawings + buildCanvas (real drawing IDs incl. board-1-2)
+        local emir_vault = bd_root .. "/emir_vault"
+        util.makePath(emir_vault)
+        BookList.registry[emir_book] = {
+            partial_md5_checksum = "abc123",
+            doc_props = { display_title = "War", authors = "Wells" },
+            annotations = RAW,
+        }
+        Export.book_cache = nil
+        local built_emir = Export:buildBook(emir_book)
+        Handwritten.ensureDrawings(built_emir, emir_vault, "drawings")
+        local emir_draw_rel = {}
+        for __, c in ipairs(built_emir.board and built_emir.board.cards or {}) do
+            if c.drawing_id and (c.drawing_vault_rel or c.drawing) then
+                emir_draw_rel[c.drawing_id] = c.drawing_vault_rel or c.drawing
+            end
+        end
+        for __, sk in ipairs(built_emir.board and built_emir.board.sketches or {}) do
+            if sk.drawing_id and (sk.drawing_vault_rel or sk.drawing) then
+                emir_draw_rel[sk.drawing_id] = sk.drawing_vault_rel or sk.drawing
+            end
+        end
+        BookList.registry[emir_book] = nil
         local lb_emir = Handwritten.loadBoard(emir_path)
         local cv_emir = Handwritten.buildCanvas(lb_emir, {
             book_md_rel = "Wells - War.md",
             block_ids = true,
             scale = 1,
             hl_id_by_seed = { ["2026-01-01 10:00:00"] = render.blockId("2026-01-01 10:00:00") },
-            drawing_rel_by_id = {
-                ["board-1"] = "drawings/War - board-1.svg",
-                ["board-4"] = "drawings/War - board-4.svg",
-                ["board-img-5"] = "drawings/War - board-img-5.png",
-                ["board-ink-6"] = "drawings/War - board-ink-6.svg",
-                ["board-ink-7"] = "drawings/War - board-ink-7.svg",
-            },
+            drawing_rel_by_id = emir_draw_rel,
         })
         local by_em = {}
         for __, n in ipairs(cv_emir.nodes) do by_em[n.id] = n end
         T.check(by_em["td-note-4"] and by_em["td-note-4"].color == "#ffec80"
-            and by_em["td-note-4"].text == "![[drawings/War - board-4.svg]]"
+            and by_em["td-note-4"].text:find("![[drawings/", 1, true) == 1
+            and by_em["td-note-4"].text:find("board-4.svg]]", 1, true) ~= nil
             and by_em["td-cardink-1"] and by_em["td-cardink-1"].type == "file"
-            and by_em["td-cardink-1"].file == "drawings/War - board-1.svg",
-            "4h.66: canvas embeds handwriting SVG inside colored sticky note and companion node for passage ink")
+            and by_em["td-cardink-1"].file:find("board-1-2.svg", 1, true) ~= nil,
+            "4h.66: end-to-end canvas embeds handwriting SVG inside yellow sticky and companion node for dup-hl passage ink")
 
         T.check(cv_emir.edges[1] and cv_emir.edges[1].fromSide == "bottom" and cv_emir.edges[1].toSide == "top",
             "4h.67: vertical connection attaches bottom->top")
