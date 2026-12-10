@@ -1758,11 +1758,22 @@ function render.buildBookMd(book, opts)
                         for line in (c.text:gsub("\r\n", "\n"):gsub("\r", "\n") .. "\n"):gmatch("(.-)\n") do
                             lines[#lines + 1] = escapeBoardLine(line)
                         end
+                        -- Place ^hl- at the end of the first paragraph (before any blank line or
+                        -- nested bullet) so Obsidian recognizes it as a block ID, not plain text.
+                        local bid_idx = 1
+                        for idx = 2, #lines do
+                            local l = lines[idx]
+                            if l:match("^%s*$") or l:match("^%s*[-*+]%s") or l:match("^%s*%d+%.%s") then
+                                break
+                            end
+                            bid_idx = idx
+                        end
                         for idx, line in ipairs(lines) do
+                            local tail = (idx == bid_idx) and bid or ""
                             if idx == 1 then
-                                add("- 📌 " .. line .. bid)
+                                add("- 📌 " .. line .. tail)
                             else
-                                add("  " .. line)
+                                add("  " .. line .. tail)
                             end
                         end
                         if has_draw then
@@ -3253,6 +3264,49 @@ function render.buildBookTxt(book, opts)
             end
             if #bmeta > 0 then
                 add("[" .. table.concat(bmeta, " · ") .. "]")
+            end
+        end
+    end
+
+    local board = type(book.board) == "table" and book.board or nil
+    if board then
+        local cards = type(board.cards) == "table" and board.cards or {}
+        if #cards > 0 then
+            add("")
+            local bd_title = (type(board.title) == "string" and board.title ~= "")
+                and (_("Board") .. ": " .. board.title)
+                or _("Board")
+            add(bd_title)
+            add(string.rep("-", math.min(72, math.max(3, #bd_title))))
+            local function txtTieTarget(tie)
+                if tie.to_text and tie.to_text ~= "" then return tie.to_text end
+                if tie.to_handwritten then return _("Handwritten note") end
+                if tie.to_kind == "title" then return _("Title") end
+                if tie.to_kind == "note" then return _("Sticky note") end
+                return _("Card")
+            end
+            for __, c in ipairs(cards) do
+                if c.kind == "quote" then
+                    if c.quote and tostring(c.quote) ~= "" then
+                        add("")
+                        add(tostring(c.quote):gsub("\r\n", "\n"):gsub("\r", "\n"))
+                    end
+                    if type(c.text) == "string" and c.text ~= "" then
+                        add("NOTE: " .. c.text:gsub("\r\n", "\n"):gsub("\r", "\n"))
+                    end
+                elseif c.kind == "title" then
+                    add("")
+                    add((type(c.text) == "string" and c.text ~= "") and c.text or _("Title"))
+                elseif c.kind == "note" then
+                    if type(c.text) == "string" and c.text ~= "" then
+                        add("")
+                        add("- " .. c.text:gsub("\r\n", "\n"):gsub("\r", "\n"))
+                    end
+                end
+                for ___, tie in ipairs(c.ties or {}) do
+                    local suffix = tie.label and (": " .. tie.label) or ""
+                    add("  <-> \"" .. txtTieTarget(tie) .. "\"" .. suffix)
+                end
             end
         end
     end

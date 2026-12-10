@@ -1894,8 +1894,8 @@ do
             },
         }, { block_ids = true })
         T.check(md_emir:find("\\# not a heading", 1, true) ~= nil
-            and md_emir:find("#realtag", 1, true) ~= nil
-            and md_emir:find("---\n\n- 📌 Compare ^" .. id2, 1, true) ~= nil
+            and md_emir:find("  #realtag ^" .. id2, 1, true) ~= nil
+            and md_emir:find("---\n\n- 📌 Compare\n", 1, true) ~= nil
             and md_emir:find("- 📌 ![Handwritten note](drawings/War%20-%20board-4.svg)", 1, true) ~= nil,
             "4h.65: # headings escaped in notes, #tags kept, groups separated, handwritten sticky omits fake label")
 
@@ -1952,6 +1952,104 @@ do
         T.check(q1_note:find("“tripod.png”: illustration", 1, true) ~= nil
             and q1_note:find("“Handwritten note”: handwritten", 1, true) ~= nil,
             "4h.69: Markdown ties include resolved image filename and label handwritten sticky as Handwritten note")
+
+        -- 4h.70: mergeCanvas keeps ⚠ removed-modified node permanently across Export 2 AND Export 3
+        local base_cv = {
+            nodes = { { id = "td-note-1", type = "text", text = "orig", x = 0, y = 0, width = 200, height = 100 } },
+            edges = {},
+        }
+        local m_e1, s_e1 = Handwritten.mergeCanvas(nil, base_cv, nil)
+        m_e1.nodes[1].x = 500 -- user moves card in Obsidian
+        local m_e2, s_e2 = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_e1), base_cv, s_e1)
+        -- Now user deletes card in Ink Away; export twice (Export 3 and Export 4)
+        local empty_cv = { nodes = {}, edges = {} }
+        local m_e3, s_e3 = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_e2), empty_cv, s_e2)
+        local m_e4 = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_e3), empty_cv, s_e3)
+        T.check(#m_e3.nodes == 1 and m_e3.nodes[1].text == "⚠ orig"
+            and #m_e4.nodes == 1 and m_e4.nodes[1].text == "⚠ orig",
+            "4h.70: user-modified node deleted in Ink Away survives both Export 3 and Export 4 with ⚠")
+
+        -- 4h.71: multi-line sticky note places ^hl- at the end of the first paragraph (before nested bullets)
+        local md_ml = render.buildBookMd({
+            title = "ML", author = "A", count = 0, annotations = {}, bookmarks = {},
+            board = {
+                cards = {
+                    { kind = "note", text = "Compare with the\nheat-ray scene\n- page 40\n# not a heading", id_seed = "board:ml-1" },
+                },
+            },
+        }, { block_ids = true })
+        local ml_id = render.blockId("board:ml-1")
+        T.check(md_ml:find("- 📌 Compare with the\n  heat-ray scene ^" .. ml_id .. "\n  - page 40\n  \\# not a heading", 1, true) ~= nil,
+            "4h.71: multi-line sticky puts ^hl- at end of first paragraph before nested bullets")
+
+        -- 4h.72: td-cardink sits below td-quote without overlapping, and text-mode quote keeps typed ops gloss
+        local q_node, ci_node = by_em["td-quote-1"], by_em["td-cardink-1"]
+        local lb_libro = Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway")
+        local cv_gloss = Handwritten.buildCanvas(lb_libro, { block_ids = false, scale = 1 })
+        local q2_gloss
+        for __, n in ipairs(cv_gloss.nodes) do
+            if n.id == "td-quote-2" then q2_gloss = n end
+        end
+        T.check(q_node and ci_node and ci_node.y >= q_node.y + q_node.height
+            and q2_gloss and q2_gloss.text:find("mia glossa", 1, true) ~= nil,
+            "4h.72: td-cardink sits below passage card and text-mode quote keeps typed ops gloss")
+
+        -- 4h.73: buildBookTxt renders book.board content
+        local txt_bd = render.buildBookTxt({
+            title = "TxtBook", author = "A", count = 0, annotations = {}, bookmarks = {},
+            board = {
+                title = "My Board",
+                cards = {
+                    { kind = "title", text = "Theme" },
+                    { kind = "quote", quote = "A passage", text = "A gloss", ties = { { to_text = "Idea", label = "links" } } },
+                    { kind = "note", text = "Idea" },
+                },
+            },
+        }, {})
+        T.check(txt_bd:find("Board: My Board", 1, true) ~= nil
+            and txt_bd:find("A passage", 1, true) ~= nil
+            and txt_bd:find("NOTE: A gloss", 1, true) ~= nil
+            and txt_bd:find('<-> "Idea": links', 1, true) ~= nil,
+            "4h.73: buildBookTxt exports board title, passages, glosses, notes, and ties")
+
+        -- 4h.74: reuploadAll includes .canvas and reconcilePending holds back .canvas on failed fetch
+        local Upload = require("tomedown_upload")
+        local up_dir = bd_root .. "/up_all_test"
+        util.makePath(up_dir)
+        writeBytes(up_dir .. "/Book.md", "md")
+        local up_cv = up_dir .. "/Book.canvas"
+        writeBytes(up_cv, '{"nodes":[],"edges":[]}')
+        local captured_all = {}
+        local up_obj = setmetatable({
+            getLocalDir = function() return up_dir end,
+            getServer = function() return { name = "dav" } end,
+            showProgress = function() return {} end,
+            uploadPaths = function(_, _, paths) captured_all = paths or {} end,
+            markPendingUploads = function() end,
+            fetchRemote = function(_, _, p)
+                if p:sub(-7) == ".canvas" then return nil, "failed" end
+                return nil, "absent"
+            end,
+        }, { __index = Upload })
+        local saved_up_flag = store.tomedown and store.tomedown.upload
+        local saved_cm_flag = store.tomedown and store.tomedown.cloud_merge
+        local saved_pr_flag = store.tomedown and store.tomedown.preserve
+        store.tomedown = store.tomedown or {}
+        store.tomedown.upload = true
+        store.tomedown.cloud_merge = false
+        store.tomedown.preserve = true
+        up_obj:reuploadAll()
+        store.tomedown.cloud_merge = true
+        local ready_r, held_r = up_obj:reconcilePending({ name = "dav" }, { up_cv }, up_dir)
+        store.tomedown.upload = saved_up_flag
+        store.tomedown.cloud_merge = saved_cm_flag
+        store.tomedown.preserve = saved_pr_flag
+        local found_cv = false
+        for __, p in ipairs(captured_all) do
+            if p:sub(-7) == ".canvas" then found_cv = true end
+        end
+        T.check(found_cv and #ready_r == 0 and #held_r == 1 and held_r[1] == up_cv,
+            "4h.74: reuploadAll includes .canvas and reconcilePending holds back .canvas on failed fetch")
 
         package.preload["ffi/sha2"] = prev_preload
         package.loaded["ffi/sha2"] = prev_loaded
