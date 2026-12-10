@@ -1254,6 +1254,9 @@ end
 -- (the export names it by its kind, translated).
 local function inkAwayCardLabel(it)
     local t = trim(type(it.text) == "string" and (it.text:gsub("%s+", " ")) or nil)
+    if not t and it.kind == "image" and type(it.path) == "string" then
+        t = trim(it.path:match("([^/\\]+)$"))
+    end
     if not t then
         return nil
     end
@@ -1408,9 +1411,9 @@ end
 -- Order of the cards that may show a string: the card that comes first
 -- (passage, then title, then sticky note; the lower id on a draw) owns
 -- the string and is the only one that shows it.
-local TIE_RANK = { quote = 1, title = 2, note = 3 }
+local TIE_RANK = { quote = 1, title = 2, note = 3, image = 4 }
 local function ownsTie(a, b)
-    local ra, rb = TIE_RANK[a.kind], TIE_RANK[b.kind]
+    local ra, rb = TIE_RANK[a.kind] or 9, TIE_RANK[b.kind] or 9
     if ra ~= rb then
         return ra < rb
     end
@@ -1418,6 +1421,16 @@ local function ownsTie(a, b)
         return a.id < b.id
     end
     return tostring(a.id) < tostring(b.id)
+end
+
+local function cardHasInk(it)
+    for __, op in ipairs(it.ops or {}) do
+        if type(op) == "table" and not op.hidden and op.kind ~= "text"
+                and op.kind ~= "erase" and op.kind ~= "smudge" and op.kind ~= "link" then
+            return true
+        end
+    end
+    return false
 end
 
 --- Export a normalized Ink Away board (see normalizeBoard) as entries.
@@ -1462,6 +1475,7 @@ local function collectInkAwayBoard(board, ctx)
             local resolved = it.path and resolveInkAwayNotebookPath(it.path) or nil
             if resolved then
                 image_resolved[it.id] = resolved
+                exported[it.id] = true
             else
                 image_count = image_count + 1
             end
@@ -1484,6 +1498,7 @@ local function collectInkAwayBoard(board, ctx)
                 from = from.id, to = to.id, label = st.label,
                 from_text = inkAwayCardLabel(from), to_text = inkAwayCardLabel(to),
                 from_kind = from.kind, to_kind = to.kind,
+                to_handwritten = cardHasInk(to) or nil,
             }
         end
     end
@@ -1507,8 +1522,6 @@ local function collectInkAwayBoard(board, ctx)
             card_loc[it.id] = { pageno = pageno, pos0 = pos0, chapter = chapter }
         end
     end
-
-    local ink_strokes = {}
 
     local function handleCard(it)
         local kind = it.kind
@@ -1599,11 +1612,16 @@ local function collectInkAwayBoard(board, ctx)
         end
     end
 
+    local ink_entries = {}
     for __, it in ipairs(board.items) do
         if it.kind == "ink" then
             if owns_free then
+                local item_strokes = {}
                 for ___, op in ipairs(it.ops or {}) do
-                    inkAwayAppendOp(ink_strokes, {}, op, it.x or 0, it.y or 0, nil, nil)
+                    inkAwayAppendOp(item_strokes, {}, op, it.x or 0, it.y or 0, nil, nil)
+                end
+                if #item_strokes > 0 then
+                    ink_entries[#ink_entries + 1] = { id = it.id, z = it.z, strokes = item_strokes }
                 end
             end
         elseif it.kind == "image" then
@@ -1618,22 +1636,24 @@ local function collectInkAwayBoard(board, ctx)
                     board_title = board.title,
                     board_images = board_images,
                     board_order = it.z,
+                    board_ties = ties[it.id],
                 }, nil, { path = resolved, ext = ext })
             end
         elseif it.kind == "quote" or it.kind == "note" or it.kind == "title" then
             handleCard(it)
         end
     end
-    if #ink_strokes > 0 then
+    for __, ie in ipairs(ink_entries) do
+        local did = #ink_entries == 1 and "board-ink" or ("board-ink-" .. tostring(ie.id))
         ctx.emit({
-            drawing_id = ctx.uniqueId("board-ink"),
+            drawing_id = ctx.uniqueId(did),
             datetime = ctx.datetime,
             board = true,
             board_kind = "ink",
             board_title = board.title,
             board_images = board_images,
-            board_order = #board.items + 1,
-        }, ink_strokes)
+            board_order = ie.z,
+        }, ie.strokes)
     end
 end
 
@@ -2821,6 +2841,52 @@ local function roundCoord(v)
     return math.floor(v + 0.5)
 end
 
+local function encodeCanvasMdPath(p)
+    return (tostring(p):gsub(" ", "%%20"):gsub("%(", "%%28"):gsub("%)", "%%29"))
+end
+
+local function itemStrokeBbox(it)
+    if type(it.ops) ~= "table" then
+        return nil
+    end
+    local ox, oy = it.x or 0, it.y or 0
+    local min_x, min_y, max_x, max_y
+    for __, op in ipairs(it.ops) do
+        if type(op) == "table" and not op.hidden and type(op.pts) == "table" then
+            for i = 1, #op.pts - 1, 2 do
+                local px, py = tonumber(op.pts[i]), tonumber(op.pts[i + 1])
+                if px and py then
+                    px, py = px + ox, py + oy
+                    if not min_x or px < min_x then min_x = px end
+                    if not min_y or py < min_y then min_y = py end
+                    if not max_x or px > max_x then max_x = px end
+                    if not max_y or py > max_y then max_y = py end
+                end
+            end
+        end
+    end
+    if not min_x then
+        return nil
+    end
+    return min_x, min_y, max_x, max_y
+end
+
+local function facingEdgeSides(a, b)
+    local ax, ay = a.x + a.width * 0.5, a.y + a.height * 0.5
+    local bx, by = b.x + b.width * 0.5, b.y + b.height * 0.5
+    local dx, dy = bx - ax, by - ay
+    if math.abs(dx) >= math.abs(dy) then
+        if dx >= 0 then
+            return "right", "left"
+        end
+        return "left", "right"
+    end
+    if dy >= 0 then
+        return "bottom", "top"
+    end
+    return "top", "bottom"
+end
+
 --- Build a JSON Canvas 1.0 table from a normalized Ink Away board.
 -- Coordinates are divided by `board.u` (screen-independent units) and then
 -- multiplied by `ctx.scale` (default 1). Unknown item kinds are skipped.
@@ -2836,31 +2902,20 @@ function handwritten.buildCanvas(board, ctx)
     local hl_pos = type(ctx.hl_id_by_pos) == "table" and ctx.hl_id_by_pos or {}
     local draw_rel = type(ctx.drawing_rel_by_id) == "table" and ctx.drawing_rel_by_id or {}
 
-    -- Loose ink items have no w/h: derive bounding box from their stroke points
-    local ink_min_x, ink_min_y, ink_max_x, ink_max_y
+    local ink_count = 0
     for __, it in ipairs(type(board) == "table" and board.items or {}) do
-        if it.kind == "ink" and type(it.ops) == "table" then
-            local ox, oy = it.x or 0, it.y or 0
-            for ___, op in ipairs(it.ops) do
-                if type(op) == "table" and not op.hidden and type(op.pts) == "table" then
-                    for i = 1, #op.pts - 1, 2 do
-                        local px, py = tonumber(op.pts[i]), tonumber(op.pts[i + 1])
-                        if px and py then
-                            px, py = px + ox, py + oy
-                            if not ink_min_x or px < ink_min_x then ink_min_x = px end
-                            if not ink_min_y or py < ink_min_y then ink_min_y = py end
-                            if not ink_max_x or px > ink_max_x then ink_max_x = px end
-                            if not ink_max_y or py > ink_max_y then ink_max_y = py end
-                        end
-                    end
-                end
-            end
-        end
+        if it.kind == "ink" then ink_count = ink_count + 1 end
     end
 
     local nodes, edges = {}, {}
-    local node_id_by_item = {}
-    local ink_emitted = false
+    local node_id_by_item, node_by_id = {}, {}
+    local function pushNode(n, item_id)
+        nodes[#nodes + 1] = n
+        node_by_id[n.id] = n
+        if item_id ~= nil then
+            node_id_by_item[item_id] = n.id
+        end
+    end
 
     for __, it in ipairs(type(board) == "table" and board.items or {}) do
         local x = roundCoord((it.x or 0) * factor)
@@ -2870,81 +2925,97 @@ function handwritten.buildCanvas(board, ctx)
         local w = math.max(40, roundCoord(it.w and (it.w * factor) or (def_w * scale)))
         local h = math.max(40, roundCoord(it.h and (it.h * factor) or (def_h * scale)))
         local nid = "td-" .. tostring(it.kind) .. "-" .. tostring(it.id)
+        local card_svg = draw_rel["board-" .. tostring(it.id)]
 
         if it.kind == "title" then
-            nodes[#nodes + 1] = {
-                id = nid, type = "text",
-                text = "# " .. ((it.text and it.text ~= "") and it.text or "Title"),
+            local t = "# " .. ((it.text and it.text ~= "") and it.text or "Title")
+            if card_svg then
+                t = t .. "\n\n![](" .. encodeCanvasMdPath(card_svg) .. ")"
+            end
+            pushNode({
+                id = nid, type = "text", text = t,
                 x = x, y = y, width = w, height = h,
                 color = it.color,
-            }
-            node_id_by_item[it.id] = nid
+            }, it.id)
         elseif it.kind == "note" then
-            nodes[#nodes + 1] = {
-                id = nid, type = "text",
-                text = it.text or "",
+            local t = it.text or ""
+            if card_svg then
+                local img_md = "![](" .. encodeCanvasMdPath(card_svg) .. ")"
+                t = t ~= "" and (t .. "\n\n" .. img_md) or img_md
+            end
+            pushNode({
+                id = nid, type = "text", text = t,
                 x = x, y = y, width = w, height = h,
                 color = it.color,
-            }
-            node_id_by_item[it.id] = nid
+            }, it.id)
         elseif it.kind == "quote" then
             local src = it.src or {}
             local hid = (src.hl_dt and hl_seed[src.hl_dt])
                 or (src.pos0 and hl_pos[src.pos0]) or nil
             if ctx.block_ids and hid and type(ctx.book_md_rel) == "string" and ctx.book_md_rel ~= "" then
-                nodes[#nodes + 1] = {
+                pushNode({
                     id = nid, type = "file",
                     file = ctx.book_md_rel,
                     subpath = "#^" .. hid,
                     x = x, y = y, width = w, height = h,
                     color = it.color,
-                }
+                }, it.id)
+                if card_svg then
+                    local ih = math.max(60, roundCoord(h * 0.45))
+                    pushNode({
+                        id = "td-cardink-" .. tostring(it.id),
+                        type = "file",
+                        file = card_svg,
+                        x = x, y = y + roundCoord(h * 0.65),
+                        width = w, height = ih,
+                    }, nil)
+                end
             else
                 local q = (it.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
                 local quoted = q ~= "" and ("> " .. q:gsub("\n", "\n> ")) or ""
-                nodes[#nodes + 1] = {
-                    id = nid, type = "text",
-                    text = quoted,
+                if card_svg then
+                    local img_md = "![](" .. encodeCanvasMdPath(card_svg) .. ")"
+                    quoted = quoted ~= "" and (quoted .. "\n\n" .. img_md) or img_md
+                end
+                pushNode({
+                    id = nid, type = "text", text = quoted,
                     x = x, y = y, width = w, height = h,
                     color = it.color,
-                }
+                }, it.id)
             end
-            node_id_by_item[it.id] = nid
         elseif it.kind == "ink" then
-            if not ink_emitted and draw_rel["board-ink"] then
-                ink_emitted = true
-                local ink_id = "td-ink-board"
-                local ix = ink_min_x and roundCoord(ink_min_x * factor) or x
-                local iy = ink_min_y and roundCoord(ink_min_y * factor) or y
-                local iw = (ink_min_x and ink_max_x)
-                    and math.max(40, roundCoord((ink_max_x - ink_min_x) * factor)) or w
-                local ih = (ink_min_y and ink_max_y)
-                    and math.max(40, roundCoord((ink_max_y - ink_min_y) * factor)) or h
-                nodes[#nodes + 1] = {
+            local ink_rel = draw_rel["board-ink-" .. tostring(it.id)]
+                or (ink_count == 1 and draw_rel["board-ink"] or nil)
+            if ink_rel then
+                local ink_id = ink_count == 1 and "td-ink-board" or ("td-ink-" .. tostring(it.id))
+                local bx0, by0, bx1, by1 = itemStrokeBbox(it)
+                local ix = bx0 and roundCoord(bx0 * factor) or x
+                local iy = by0 and roundCoord(by0 * factor) or y
+                local iw = (bx0 and bx1) and math.max(40, roundCoord((bx1 - bx0) * factor)) or w
+                local ih = (by0 and by1) and math.max(40, roundCoord((by1 - by0) * factor)) or h
+                pushNode({
                     id = ink_id, type = "file",
-                    file = draw_rel["board-ink"],
+                    file = ink_rel,
                     x = ix, y = iy, width = iw, height = ih,
-                }
-                node_id_by_item[it.id] = ink_id
+                }, it.id)
             end
         elseif it.kind == "image" then
             local img_rel = draw_rel["board-img-" .. tostring(it.id)]
             if img_rel then
-                nodes[#nodes + 1] = {
+                pushNode({
                     id = nid, type = "file",
                     file = img_rel,
                     x = x, y = y, width = w, height = h,
                     color = it.color,
-                }
+                }, it.id)
             else
-                nodes[#nodes + 1] = {
+                pushNode({
                     id = nid, type = "text",
                     text = "🖼 " .. ((it.text and it.text ~= "") and it.text or "image"),
                     x = x, y = y, width = w, height = h,
                     color = it.color,
-                }
+                }, it.id)
             end
-            node_id_by_item[it.id] = nid
         end
         -- unknown kinds are skipped
     end
@@ -2953,17 +3024,19 @@ function handwritten.buildCanvas(board, ctx)
     for __, st in ipairs(type(board) == "table" and board.strings or {}) do
         local fn = node_id_by_item[st.a]
         local tn = node_id_by_item[st.b]
-        if fn and tn and fn ~= tn then
+        local na, nb = fn and node_by_id[fn], tn and node_by_id[tn]
+        if na and nb and fn ~= tn then
             local ka, kb = tostring(st.a), tostring(st.b)
             local pk = ka .. "\31" .. kb
             pair_count[pk] = (pair_count[pk] or 0) + 1
+            local fside, tside = facingEdgeSides(na, nb)
             edges[#edges + 1] = {
                 id = "td-e-" .. ka .. "-" .. kb .. "-" .. tostring(pair_count[pk]),
                 fromNode = fn,
-                fromSide = "top",
+                fromSide = fside,
                 fromEnd = "none",
                 toNode = tn,
-                toSide = "top",
+                toSide = tside,
                 toEnd = "none",
                 color = st.color,
                 label = st.label,

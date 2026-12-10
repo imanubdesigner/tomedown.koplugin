@@ -1418,7 +1418,7 @@ do
             and bd_chunk:find("↔ “Un passo nuovo con due righe”: contraddice", 1, true) ~= nil
             and bd_chunk:find("> Un passo nuovo", 1, true) ~= nil
             and bd_chunk:find("- mia glossa", 1, true) ~= nil
-            and bd_chunk:find("## Tema: tempo", 1, true) ~= nil
+            and bd_chunk:find("**Tema: tempo**", 1, true) ~= nil
             and bd_chunk:find("- 📌 idea sciolta", 1, true) ~= nil
             and bd_chunk:find("board%-ink%.svg") ~= nil
             and bd_chunk:find("> %[!note%] 1 image card not exported") ~= nil
@@ -1834,11 +1834,107 @@ do
         T.check(e_before.edges[2].id == "td-e-2-3-1" and e_after.edges[1].id == "td-e-2-3-1",
             "4h.62: edge IDs use per-pair counters and stay stable when earlier strings are removed")
 
-        -- 4h.63: default red string color (#c0392b), top attachment sides, and user side preservation
+        -- 4h.63: default red string color (#c0392b) and facing attachment sides
         local cv_def = Handwritten.buildCanvas(Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway"), {})
         T.check(cv_def.edges[1].color == "#c0392b"
-            and cv_def.edges[1].fromSide == "top" and cv_def.edges[1].toSide == "top",
-            "4h.63: default string gets corkboard red color and top/top pin sides")
+            and cv_def.edges[1].fromSide == "right" and cv_def.edges[1].toSide == "left"
+            and cv_def.edges[2].fromSide == "left" and cv_def.edges[2].toSide == "right",
+            "4h.63: default string gets corkboard red color and facing horizontal/vertical sides")
+
+        -- 4h.64-4h.69: Emir beta review fixes
+        local emir_img = bd_lib .. "/.attachments/" .. DIGEST:sub(1, 20) .. "/tripod.png"
+        writeBytes(emir_img, "\137PNG\13\10\26\10stub")
+        local tripod_orig = STORED_OUTSIDE:gsub("Libro%.inkaway", "tripod.png")
+        package.loaded["ffi/sha2"] = nil
+        package.preload["ffi/sha2"] = function()
+            return { sha256 = function(s) return (s == STORED_OUTSIDE or s == photo_orig or s == tripod_orig) and DIGEST or ("00"):rep(32) end }
+        end
+        local emir_path = bd_lib .. "/Boards/EmirBusy.inkaway"
+        writeBytes(emir_path, [[return {
+            ["kind"]="board", ["v"]=1,
+            ["book"]={["md5"]="abc123", ["title"]="War of the Worlds"},
+            ["board"]={["u"]=1, ["strings"]={
+                {["a"]=1, ["b"]=2, ["t"]="vertical"},
+                {["a"]=1, ["b"]=4, ["t"]="handwritten"},
+                {["a"]=1, ["b"]=5, ["t"]="illustration"}}},
+            ["items"]={
+                {["id"]=1, ["k"]="quote", ["x"]=0, ["y"]=0, ["w"]=300, ["h"]=200, ["t"]="And this Thing I saw!",
+                 ["src"]={["md5"]="abc123", ["hl"]={["dt"]="2026-01-01 10:00:00"}},
+                 ["ops"]={{["kind"]="ink", ["pts"]={10, 10, 80, 30}}}},
+                {["id"]=2, ["k"]="note", ["x"]=0, ["y"]=350, ["w"]=300, ["h"]=200, ["t"]="Compare\n# not a heading\n#realtag"},
+                {["id"]=3, ["k"]="note", ["x"]=400, ["y"]=350, ["w"]=300, ["h"]=200, ["t"]="Second sticky"},
+                {["id"]=4, ["k"]="note", ["x"]=-350, ["y"]=0, ["w"]=200, ["h"]=200, ["t"]="",
+                 ["ops"]={{["kind"]="ink", ["pts"]={5, 5, 50, 50}}}},
+                {["id"]=5, ["k"]="image", ["x"]=-350, ["y"]=300, ["w"]=200, ["h"]=200, ["path"]="]] .. tripod_orig .. [["},
+                {["id"]=6, ["k"]="ink", ["x"]=0, ["y"]=700, ["ops"]={{["kind"]="ink", ["pts"]={0, 0, 60, 60}}}},
+                {["id"]=7, ["k"]="ink", ["x"]=300, ["y"]=700, ["ops"]={{["kind"]="ink", ["pts"]={0, 0, 80, 40}}}}}
+        }]])
+        local emir_entries, emir_book = collectBoardWith(emir_path)
+        local emir_by_id = byId(emir_entries)
+        local emir_clean = byId(Export:cleanHandwritten(emir_book, DS, RAW, nil, nil))
+        -- 4h.64: unique id_seed -> unique block IDs on sticky notes
+        local id2 = render.blockId(emir_clean["board-2"].id_seed)
+        local id3 = render.blockId(emir_clean["board-3"].id_seed)
+        local id4 = render.blockId(emir_clean["board-4"].id_seed)
+        T.check(id2 ~= id3 and id2 ~= id4 and id3 ~= id4,
+            "4h.64: every board sticky note gets a unique block ID")
+
+        -- 4h.65: leading # escaped in Board section, #realtag preserved, groups separated by ---
+        local md_emir = render.buildBookMd({
+            title = "War", author = "Wells", count = 0, annotations = {}, bookmarks = {},
+            board = {
+                title = "War of the Worlds",
+                cards = {
+                    { kind = "quote", quote = "And this Thing I saw!", ties = emir_by_id["board-1"].board_ties },
+                    { kind = "note", text = "Compare\n# not a heading\n#realtag", id_seed = emir_clean["board-2"].id_seed },
+                    { kind = "note", text = "Second sticky", id_seed = emir_clean["board-3"].id_seed },
+                    { kind = "note", text = nil, drawing = "drawings/War - board-4.svg", id_seed = emir_clean["board-4"].id_seed },
+                },
+                sketches = {},
+            },
+        }, { block_ids = true })
+        T.check(md_emir:find("\\# not a heading", 1, true) ~= nil
+            and md_emir:find("#realtag", 1, true) ~= nil
+            and md_emir:find("---\n\n- 📌 Compare ^" .. id2, 1, true) ~= nil
+            and md_emir:find("- 📌 ![Handwritten note](drawings/War%20-%20board-4.svg)", 1, true) ~= nil,
+            "4h.65: # headings escaped in notes, #tags kept, groups separated, handwritten sticky omits fake label")
+
+        -- 4h.66-4h.68: canvas handwriting SVGs, vertical facing sides, separate loose ink items
+        local lb_emir = Handwritten.loadBoard(emir_path)
+        local cv_emir = Handwritten.buildCanvas(lb_emir, {
+            book_md_rel = "Wells - War.md",
+            block_ids = true,
+            scale = 1,
+            hl_id_by_seed = { ["2026-01-01 10:00:00"] = render.blockId("2026-01-01 10:00:00") },
+            drawing_rel_by_id = {
+                ["board-1"] = "drawings/War - board-1.svg",
+                ["board-4"] = "drawings/War - board-4.svg",
+                ["board-img-5"] = "drawings/War - board-img-5.png",
+                ["board-ink-6"] = "drawings/War - board-ink-6.svg",
+                ["board-ink-7"] = "drawings/War - board-ink-7.svg",
+            },
+        })
+        local by_em = {}
+        for __, n in ipairs(cv_emir.nodes) do by_em[n.id] = n end
+        T.check(by_em["td-note-4"] and by_em["td-note-4"].color == "#ffec80"
+            and by_em["td-note-4"].text:find("War%%20%-%%20board%-4%.svg") ~= nil
+            and by_em["td-cardink-1"] and by_em["td-cardink-1"].type == "file"
+            and by_em["td-cardink-1"].file == "drawings/War - board-1.svg",
+            "4h.66: canvas embeds handwriting SVG inside colored sticky note and companion node for passage ink")
+
+        T.check(cv_emir.edges[1] and cv_emir.edges[1].fromSide == "bottom" and cv_emir.edges[1].toSide == "top",
+            "4h.67: vertical connection attaches bottom->top")
+
+        T.check(emir_by_id["board-ink-6"] ~= nil and emir_by_id["board-ink-7"] ~= nil
+            and by_em["td-ink-6"] and by_em["td-ink-6"].x == 0 and by_em["td-ink-6"].width == 60
+            and by_em["td-ink-7"] and by_em["td-ink-7"].x == 300 and by_em["td-ink-7"].width == 80,
+            "4h.68: multiple ink items export as separate SVGs and separate canvas nodes at their own bboxes")
+
+        -- 4h.69: ties to resolved image and handwritten-only sticky note in Markdown
+        local q1_note = emir_clean["board-1"] and emir_clean["board-1"].note or ""
+        T.check(q1_note:find("“tripod.png”: illustration", 1, true) ~= nil
+            and q1_note:find("“Handwritten note”: handwritten", 1, true) ~= nil,
+            "4h.69: Markdown ties include resolved image filename and label handwritten sticky as Handwritten note")
 
         package.preload["ffi/sha2"] = prev_preload
         package.loaded["ffi/sha2"] = prev_loaded

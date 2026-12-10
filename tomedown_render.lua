@@ -1654,9 +1654,13 @@ function render.buildBookMd(book, opts)
             heading(btitle)
             local function tieTarget(tie)
                 if tie.to_text and tie.to_text ~= "" then return tie.to_text end
+                if tie.to_handwritten then return _("Handwritten note") end
                 if tie.to_kind == "title" then return _("Title") end
                 if tie.to_kind == "note" then return _("Sticky note") end
                 return _("Card")
+            end
+            local function escapeBoardLine(line)
+                return (line:gsub("^(%s*)(#+)(%s)", "%1\\%2%3"):gsub("^(%s*)(#+)$", "%1\\%2"))
             end
             local hl_id_by_seed = {}
             if opts.block_ids and not is_std then
@@ -1666,26 +1670,29 @@ function render.buildBookMd(book, opts)
                     end
                 end
             end
-            local prev_was_list = false
+            local b_quotes, b_titles, b_notes, b_images = {}, {}, {}, {}
             for __, c in ipairs(cards) do
-                if c.kind == "title" then
+                if c.kind == "quote" then
+                    b_quotes[#b_quotes + 1] = c
+                elseif c.kind == "title" then
+                    b_titles[#b_titles + 1] = c
+                elseif c.kind == "image" then
+                    b_images[#b_images + 1] = c
+                else
+                    b_notes[#b_notes + 1] = c
+                end
+            end
+            local has_group = false
+            local function startGroup()
+                if has_group then
                     add("")
-                    local ttext = (type(c.text) == "string" and c.text ~= "") and c.text or _("Title")
-                    add("## " .. ttext:gsub("\r\n", " "):gsub("[\r\n]", " "))
-                    prev_was_list = false
-                    if c.drawing and tostring(c.drawing) ~= "" then
-                        add("")
-                        add("![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
-                    end
-                    if type(c.ties) == "table" and #c.ties > 0 then
-                        add("")
-                        for ___, tie in ipairs(c.ties) do
-                            local suffix = tie.label and (": " .. tie.label) or ""
-                            add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
-                        end
-                        prev_was_list = true
-                    end
-                elseif c.kind == "quote" then
+                    add("---")
+                end
+                has_group = true
+            end
+            if #b_quotes > 0 then
+                startGroup()
+                for __, c in ipairs(b_quotes) do
                     if c.quote and tostring(c.quote) ~= "" then
                         add("")
                         local qtext = tostring(c.quote):gsub("\r\n", "\n"):gsub("\r", "\n")
@@ -1696,12 +1703,10 @@ function render.buildBookMd(book, opts)
                             local hid = hl_id_by_seed[c.hl_id_seed] or render.blockId(c.hl_id_seed)
                             add("> — [[#^" .. hid .. "]]")
                         end
-                        prev_was_list = false
                     end
                     if c.drawing and tostring(c.drawing) ~= "" then
                         add("")
                         add("![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
-                        prev_was_list = false
                     end
                     local has_meta = (type(c.text) == "string" and c.text ~= "")
                         or (type(c.ties) == "table" and #c.ties > 0)
@@ -1710,7 +1715,7 @@ function render.buildBookMd(book, opts)
                         if type(c.text) == "string" and c.text ~= "" then
                             local first = true
                             for line in (c.text:gsub("\r\n", "\n"):gsub("\r", "\n") .. "\n"):gmatch("(.-)\n") do
-                                add((first and "- " or "  ") .. line)
+                                add((first and "- " or "  ") .. escapeBoardLine(line))
                                 first = false
                             end
                         end
@@ -1718,45 +1723,85 @@ function render.buildBookMd(book, opts)
                             local suffix = tie.label and (": " .. tie.label) or ""
                             add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
                         end
-                        prev_was_list = true
                     end
-                elseif c.kind == "image" then
+                end
+            end
+            if #b_titles > 0 then
+                startGroup()
+                for __, c in ipairs(b_titles) do
+                    add("")
+                    local ttext = (type(c.text) == "string" and c.text ~= "") and c.text or _("Title")
+                    add("**" .. ttext:gsub("\r\n", " "):gsub("[\r\n]", " ") .. "**")
                     if c.drawing and tostring(c.drawing) ~= "" then
                         add("")
-                        add("![" .. _("Card") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
-                        prev_was_list = false
+                        add("![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
                     end
-                else
-                    if not prev_was_list then
+                    if type(c.ties) == "table" and #c.ties > 0 then
                         add("")
-                    end
-                    local bid = (opts.block_ids and not is_std and c.id_seed)
-                        and (" ^" .. render.blockId(c.id_seed)) or ""
-                    local body = (type(c.text) == "string" and c.text ~= "") and c.text or _("Sticky note")
-                    local lines = {}
-                    for line in (body:gsub("\r\n", "\n"):gsub("\r", "\n") .. "\n"):gmatch("(.-)\n") do
-                        lines[#lines + 1] = line
-                    end
-                    for idx, line in ipairs(lines) do
-                        local tail = (idx == #lines) and bid or ""
-                        if idx == 1 then
-                            add("- 📌 " .. line .. tail)
-                        else
-                            add("  " .. line .. tail)
+                        for ___, tie in ipairs(c.ties) do
+                            local suffix = tie.label and (": " .. tie.label) or ""
+                            add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
                         end
                     end
-                    if c.drawing and tostring(c.drawing) ~= "" then
-                        add("  ![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
+                end
+            end
+            if #b_notes > 0 then
+                startGroup()
+                add("")
+                for __, c in ipairs(b_notes) do
+                    local bid = (opts.block_ids and not is_std and c.id_seed)
+                        and (" ^" .. render.blockId(c.id_seed)) or ""
+                    local has_text = type(c.text) == "string" and c.text ~= ""
+                    local has_draw = c.drawing and tostring(c.drawing) ~= ""
+                    if has_text then
+                        local lines = {}
+                        for line in (c.text:gsub("\r\n", "\n"):gsub("\r", "\n") .. "\n"):gmatch("(.-)\n") do
+                            lines[#lines + 1] = escapeBoardLine(line)
+                        end
+                        for idx, line in ipairs(lines) do
+                            if idx == 1 then
+                                add("- 📌 " .. line .. bid)
+                            else
+                                add("  " .. line)
+                            end
+                        end
+                        if has_draw then
+                            add("  ![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
+                        end
+                    elseif has_draw then
+                        add("- 📌 ![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")" .. bid)
+                    else
+                        add("- 📌 " .. _("Sticky note") .. bid)
                     end
                     for ___, tie in ipairs(c.ties or {}) do
                         local suffix = tie.label and (": " .. tie.label) or ""
                         add("  - ↔ “" .. tieTarget(tie) .. "”" .. suffix)
                     end
-                    prev_was_list = true
                 end
             end
+            if #b_images > 0 then
+                startGroup()
+                for __, c in ipairs(b_images) do
+                    if c.drawing and tostring(c.drawing) ~= "" then
+                        add("")
+                        add("![" .. _("Card") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
+                    end
+                    if type(c.ties) == "table" and #c.ties > 0 then
+                        add("")
+                        for ___, tie in ipairs(c.ties) do
+                            local suffix = tie.label and (": " .. tie.label) or ""
+                            add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
+                        end
+                    end
+                end
+            end
+            local has_sketches = false
             for __, sk in ipairs(sketches) do
                 if sk.drawing and tostring(sk.drawing) ~= "" then
+                    if not has_sketches then
+                        startGroup()
+                        has_sketches = true
+                    end
                     add("")
                     add("![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(sk.drawing) .. ")")
                 end

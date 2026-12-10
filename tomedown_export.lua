@@ -475,7 +475,9 @@ local function formatBoardTies(ties)
     end
     local lines = {}
     for __, tie in ipairs(ties) do
-        local target = tie.to_text or boardKindLabel(tie.to_kind)
+        local target = tie.to_text
+            or (tie.to_handwritten and _("Handwritten note"))
+            or boardKindLabel(tie.to_kind)
         local suffix = tie.label and (": " .. tie.label) or ""
         lines[#lines + 1] = "↔ “" .. target .. "”" .. suffix
     end
@@ -557,7 +559,8 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             drawing_ext = item.drawing_ext or "png",
             drawing_id = drawing_id,
             drawing_digest = item.drawing_digest,
-            id_seed = item.datetime or ("hw:" .. tostring(drawing_id)),
+            id_seed = item.board and ("board:" .. tostring(drawing_id))
+                or item.datetime or ("hw:" .. tostring(drawing_id)),
             id_pos = pos or ("p:" .. tostring(pageno)),
             id_text = "handwritten:" .. tostring(drawing_id),
         }
