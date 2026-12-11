@@ -333,6 +333,22 @@ function M:markUploaded(server, path, dir)
     local store = ensureCloudStore(server)
     if rel:sub(-3) == ".md" or rel:sub(-7) == ".canvas" then
         store.files[rel] = md5(content)
+        if rel:sub(-7) == ".canvas" then
+            -- The snapshot matching these bytes is the ancestor of any later
+            -- cloud edit. Note: stored on exports[file] (not per server in
+            -- cloud_base), so switching cloud servers keeps the previous
+            -- server's snapshot until the next upload completes.
+            local exports = getSetting("exports", {})
+            for __, rec in pairs(exports) do
+                if type(rec) == "table" and rec.base
+                        and rec.base .. ".canvas" == rel
+                        and rec.canvas_disk == store.files[rel] then
+                    rec.canvas_cloud_snap = util.tableDeepCopy(rec.canvas_snap)
+                    setSetting("exports", exports)
+                    break
+                end
+            end
+        end
     elseif rel:sub(-4) ~= ".txt" then
         store.assets[rel] = md5(content)
     end
@@ -1174,16 +1190,20 @@ function M:reconcilePending(server, paths, dir)
                 ready[#ready + 1] = path
             else
                 local ok_j, json = pcall(require, "json")
-                local ok_d, dec_local = ok_j and type(json) == "table" and pcall(json.decode, local_md)
+                local ok_d, dec_local = false, nil
+                if ok_j and type(json) == "table" and type(json.decode) == "function" then
+                    ok_d, dec_local = pcall(json.decode, local_md)
+                end
                 if ok_d and type(dec_local) == "table" then
                     local file = bookFor(rel)
                     local exports = getSetting("exports", {})
                     local rec = file and exports[file]
                     local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
-                        path, remote, dec_local, rec and rec.canvas_snap)
+                        path, remote, dec_local,
+                        rec and (rec.canvas_cloud_snap or rec.canvas_snap))
                     if cok and not (cinfo and cinfo.invalid_json) then
                         if type(rec) == "table" then
-                            rec.canvas_snap = new_snap
+                            rec.canvas_snap = Handwritten.carryCanvasFlags(new_snap, rec.canvas_snap)
                             rec.canvas_disk = encoded and md5(encoded) or rec.canvas_disk
                             setSetting("exports", exports)
                         end

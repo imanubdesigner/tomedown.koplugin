@@ -2134,6 +2134,295 @@ do
         store.tomedown.preserve = saved_pr_flag
         T.check(#cl_ready == 1 and #cl_held == 0 and T.readFile(cl_cv) == newer_local,
             "4h.75f: stale cloud copy matching cloudBase does not overwrite newer local canvas")
+
+        -- 4h.76a-c: Obsidian edge defaults, sticky/label edits, and offline merge (ported from canvas_merge_test.lua)
+        local json_mod = require("json")
+        local function mkNote(id, x, text)
+            return { id = id, kind = "note", text = text or ("t" .. id), x = x, y = 0, w = 200, h = 100 }
+        end
+        local nA, nB, nC = mkNote(1, 0), mkNote(2, 400), mkNote(3, 800)
+        local function mkBuild(items, strings)
+            return Handwritten.buildCanvas({ u = 1, items = items, strings = strings or {} }, {})
+        end
+        local function mkMerge(existing, fresh, snap)
+            local m, s = Handwritten.mergeCanvas(existing, fresh, snap)
+            return Handwritten.encodeCanvas(m), s, m
+        end
+        local link12 = { { a = 1, b = 2 } }
+        local f1, s1 = mkMerge(nil, mkBuild({ nA, nB }, link12))
+
+        -- 4h.76a: removed string goes away even after Obsidian drops default fromEnd="none"
+        local d1 = json_mod.decode(f1)
+        d1.edges[1].fromEnd = nil
+        local _, _, m_drop = mkMerge(Handwritten.encodeCanvas(d1), mkBuild({ nA, nB }), s1)
+        T.check(#m_drop.edges == 0,
+            "4h.76a: removed string disappears after Obsidian drops default fromEnd")
+
+        -- 4h.76b: user-edited edge label and sticky text persist across exports and removal; untouched text follows device
+        local d2 = json_mod.decode(f1)
+        d2.edges[1].label = "mine"
+        d2.nodes[1].text = "edited"
+        local f2, s2, m2_lbl = mkMerge(Handwritten.encodeCanvas(d2), mkBuild({ nA, nB }, link12), s1)
+        local _, _, m2_next = mkMerge(f2, mkBuild({ nA, nB }, link12), s2)
+        local _, _, m2_rem = mkMerge(f2, mkBuild({ nB }), s2)
+        local _, _, m2_dev = mkMerge(f1, mkBuild({ mkNote(1, 0, "new"), nB }, link12), s1)
+        T.check(m2_lbl.edges[1].label == "mine" and m2_lbl.nodes[1].text == "edited"
+            and m2_next.edges[1].label == "mine" and m2_next.nodes[1].text == "edited"
+            and #m2_rem.nodes == 2 and m2_rem.nodes[1].text == "⚠ edited"
+            and m2_dev.nodes[1].text == "new",
+            "4h.76b: user edge label & sticky text persist across exports/removal; untouched text follows device")
+
+        -- 4h.76c: offline added & moved cards survive merge against last uploaded snapshot s1 without false ug
+        local off_add = mkMerge(f1, mkBuild({ nA, nB, nC }, link12), s1)
+        local _, _, m_off_add = mkMerge(f1, json_mod.decode(off_add), s1)
+        local off_mv = mkMerge(f1, mkBuild({ mkNote(1, 50), nB }, link12), s1)
+        local _, s_off_mv, m_off_mv = mkMerge(f1, json_mod.decode(off_mv), s1)
+        T.check(#m_off_add.nodes == 3 and m_off_mv.nodes[1].x == 50
+            and s_off_mv.nodes["td-note-1"].ug == nil,
+            "4h.76c: offline added & moved cards survive sync against cloud snap without ug flag")
+
+        -- 4h.77: carryCanvasFlags preserves local user flags without copying kept or clobbering new flags
+        local new_fl = {
+            nodes = {
+                ["td-note-1"] = { d = "n1", g = "0,0,1,1", c = "", ug = true },
+                ["td-note-2"] = { d = "n2", g = "0,0,1,1", c = "" },
+            },
+            edges = {
+                ["td-e-1-2-1"] = { d = "e1", c = "", s = "right:left" },
+            },
+        }
+        local loc_fl = {
+            nodes = {
+                ["td-note-1"] = { d = "o1", uc = true, ut = true, kept = true },
+                ["td-note-2"] = { d = "o2", ug = true, kept = true },
+            },
+            edges = {
+                ["td-e-1-2-1"] = { d = "oe1", uc = true, us = true, ul = true, kept = true },
+            },
+        }
+        Handwritten.carryCanvasFlags(new_fl, loc_fl)
+        T.check(new_fl.nodes["td-note-1"].ug == true and new_fl.nodes["td-note-1"].uc == true
+            and new_fl.nodes["td-note-1"].ut == true and new_fl.nodes["td-note-1"].kept == nil
+            and new_fl.nodes["td-note-2"].ug == true and new_fl.nodes["td-note-2"].kept == nil
+            and new_fl.edges["td-e-1-2-1"].uc == true and new_fl.edges["td-e-1-2-1"].us == true
+            and new_fl.edges["td-e-1-2-1"].ul == true and new_fl.edges["td-e-1-2-1"].kept == nil
+            and Handwritten.carryCanvasFlags(nil, loc_fl) == nil,
+            "4h.77: carryCanvasFlags copies ug/uc/ut and uc/us/ul without copying kept")
+
+        -- 4h.78: markUploaded updates canvas_cloud_snap only when canvas_disk matches uploaded bytes
+        local mu_dir = bd_root .. "/mark_uploaded_test"
+        util.makePath(mu_dir)
+        local mu_cv = mu_dir .. "/BookMU.canvas"
+        writeBytes(mu_cv, f1)
+        local saved_ex_mu = store.tomedown.exports
+        local saved_cb_mu = store.tomedown.cloud_base
+        local mu_srv = { name = "dav-mu", url = "https://example.invalid/dav", type = "webdav" }
+        store.tomedown.exports = {
+            ["/books/BookMU.epub"] = {
+                base = "BookMU",
+                canvas_disk = md5_fn(f1),
+                canvas_snap = { nodes = { ["td-note-1"] = { d = "v1", g = "0,0,200,100" } }, edges = {} },
+            },
+        }
+        local mu_up = setmetatable({}, { __index = Upload })
+        mu_up:markUploaded(mu_srv, mu_cv, mu_dir)
+        local rec_mu = store.tomedown.exports["/books/BookMU.epub"]
+        local snap_after_match = rec_mu.canvas_cloud_snap
+        -- Mutate canvas_snap to verify deep copy
+        rec_mu.canvas_snap.nodes["td-note-1"].d = "v2-mutated"
+        local deep_ok = snap_after_match ~= nil and snap_after_match.nodes["td-note-1"].d == "v1"
+        -- Now write different bytes on disk without updating canvas_disk: canvas_cloud_snap must NOT update
+        writeBytes(mu_cv, off_add)
+        mu_up:markUploaded(mu_srv, mu_cv, mu_dir)
+        local no_overwrite_ok = store.tomedown.exports["/books/BookMU.epub"].canvas_cloud_snap.nodes["td-note-1"].d == "v1"
+        store.tomedown.exports = saved_ex_mu
+        store.tomedown.cloud_base = saved_cb_mu
+        T.check(deep_ok and no_overwrite_ok,
+            "4h.78: markUploaded deep-copies canvas_cloud_snap only when canvas_disk matches uploaded file")
+
+        -- 4h.79: runExport after offline export uses canvas_cloud_snap when pulled=true and keeps it across exports
+        local ex_dir = bd_root .. "/export_offline_test"
+        util.makePath(ex_dir)
+        local off_book_path = bd_root .. "/OfflineBook.epub"
+        writeBytes(off_book_path, "dummy epub")
+        local off_bd_path = bd_lib .. "/Boards/OfflineBook.inkaway"
+        writeBytes(off_book_path .. ".sdr/inkaway.lua",
+            'return {["items"]={},["board"]="' .. off_bd_path .. '"}\n')
+        local function writeOffBoard(items_lua)
+            writeBytes(off_bd_path, 'return {\n  kind = "board", v = 1,\n'
+                .. '  book = { md5 = "offmd5", title = "Offline Book", author = "Tester", file = "OfflineBook.epub" },\n'
+                .. '  board = { u = 1, strings = {} },\n'
+                .. '  items = ' .. items_lua .. ',\n}\n')
+        end
+        writeOffBoard('{ { id = 1, k = "note", x = 0, y = 0, w = 200, h = 100, t = "Note A" },'
+            .. ' { id = 2, k = "note", x = 400, y = 0, w = 200, h = 100, t = "Note B" } }')
+        BookList.registry[off_book_path] = {
+            partial_md5_checksum = "offmd5",
+            doc_props = { display_title = "Offline Book", authors = "Tester" },
+            annotations = {
+                { datetime = "2026-01-01 10:00:00", drawer = "lighten", text = "Highlight 1", pageno = 1 },
+            },
+        }
+        local saved_ex_dir = store.tomedown.dir
+        local saved_ex_rec = store.tomedown.exports
+        local saved_ex_cb = store.tomedown.cloud_base
+        local saved_ex_up = store.tomedown.upload
+        local saved_ex_pr = store.tomedown.preserve
+        local saved_ex_cm = store.tomedown.cloud_merge
+        local saved_ex_cv = shared.getBoardCanvas()
+        local saved_e_getdir = Export.getLocalDir
+        local saved_e_getsrv = Export.getServer
+        local saved_e_fetch = Export.fetchRemote
+        local saved_e_cbase = Export.cloudBase
+        local saved_e_showp = Export.showProgress
+        local saved_e_closep = Export.closeProgress
+        local saved_e_fin = Export.finishDeferredFlush
+        local saved_e_mpend = Export.markPendingUploads
+        local saved_e_upaths = Export.uploadPaths
+
+        local off_srv = { name = "dav-off", url = "https://example.invalid/dav-off", type = "webdav" }
+        store.tomedown.dir = ex_dir
+        store.tomedown.exports = {}
+        store.tomedown.cloud_base = nil
+        store.tomedown.upload = true
+        store.tomedown.preserve = true
+        store.tomedown.cloud_merge = true
+        shared.setBoardCanvas(true)
+        Export.getLocalDir = function() return ex_dir end
+        Export.getServer = function() return off_srv end
+        Export.cloudBase = function(self_e, s) return Upload.cloudBase(self_e, s) end
+        Export.showProgress = function() end
+        Export.closeProgress = function() end
+        Export.finishDeferredFlush = function() end
+        Export.markPendingUploads = function() end
+        Export.uploadPaths = function() end
+        Export.fetchRemote = function() return nil, "absent" end
+
+        -- Step 1: online export + markUploaded -> records canvas_cloud_snap
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local off_rec1 = store.tomedown.exports[off_book_path]
+        local off_cpath = ex_dir .. "/" .. off_rec1.base .. ".canvas"
+        local cloud_v1_str = T.readFile(off_cpath)
+        local up_helper = setmetatable({}, { __index = Upload })
+        up_helper:markUploaded(off_srv, off_cpath, ex_dir)
+        local cloud_snap_v1_d = store.tomedown.exports[off_book_path].canvas_cloud_snap
+            and store.tomedown.exports[off_book_path].canvas_cloud_snap.nodes["td-note-1"]
+            and store.tomedown.exports[off_book_path].canvas_cloud_snap.nodes["td-note-1"].g
+
+        -- Step 2: offline export (move A to x=60, add C) without markUploaded
+        writeOffBoard('{ { id = 1, k = "note", x = 60, y = 0, w = 200, h = 100, t = "Note A" },'
+            .. ' { id = 2, k = "note", x = 400, y = 0, w = 200, h = 100, t = "Note B" },'
+            .. ' { id = 3, k = "note", x = 800, y = 0, w = 200, h = 100, t = "Note C" } }')
+        store.tomedown.upload = false
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local snap_after_offline_has_c = store.tomedown.exports[off_book_path].canvas_snap.nodes["td-note-3"] ~= nil
+        local cloud_snap_still_no_c = store.tomedown.exports[off_book_path].canvas_cloud_snap
+            and store.tomedown.exports[off_book_path].canvas_cloud_snap.nodes["td-note-3"] == nil
+
+        -- Step 3: Obsidian edited cloud copy (descended from v1: B edited, no C, A still at x=0)
+        local cloud_ed = json_mod.decode(cloud_v1_str)
+        for __, n in ipairs(cloud_ed.nodes) do
+            if n.id == "td-note-2" then n.text = "Obsidian B" end
+        end
+        local cloud_ed_str = Handwritten.encodeCanvas(cloud_ed)
+        store.tomedown.upload = true
+        Export.fetchRemote = function(_, _, p)
+            if p:sub(-7) == ".canvas" then return cloud_ed_str, nil end
+            return nil, "absent"
+        end
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local merged_after_pull = json_mod.decode(T.readFile(off_cpath))
+        local by_pull = {}
+        for __, n in ipairs(merged_after_pull.nodes) do by_pull[n.id] = n end
+        local rec_after_pull = store.tomedown.exports[off_book_path]
+        local cloud_snap_survived_pull = rec_after_pull.canvas_cloud_snap ~= nil
+            and rec_after_pull.canvas_cloud_snap.nodes["td-note-1"] ~= nil
+            and rec_after_pull.canvas_cloud_snap.nodes["td-note-1"].g == cloud_snap_v1_d
+
+        -- Step 4: another export (no markUploaded) still preserves canvas_cloud_snap
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local cloud_snap_survived_next = store.tomedown.exports[off_book_path].canvas_cloud_snap ~= nil
+            and store.tomedown.exports[off_book_path].canvas_cloud_snap.nodes["td-note-1"].g == cloud_snap_v1_d
+
+        Export.getLocalDir = saved_e_getdir
+        Export.getServer = saved_e_getsrv
+        Export.fetchRemote = saved_e_fetch
+        Export.cloudBase = saved_e_cbase
+        Export.showProgress = saved_e_showp
+        Export.closeProgress = saved_e_closep
+        Export.finishDeferredFlush = saved_e_fin
+        Export.markPendingUploads = saved_e_mpend
+        Export.uploadPaths = saved_e_upaths
+        store.tomedown.dir = saved_ex_dir
+        store.tomedown.exports = saved_ex_rec
+        store.tomedown.cloud_base = saved_ex_cb
+        store.tomedown.upload = saved_ex_up
+        store.tomedown.preserve = saved_ex_pr
+        store.tomedown.cloud_merge = saved_ex_cm
+        shared.setBoardCanvas(saved_ex_cv)
+
+        T.check(snap_after_offline_has_c and cloud_snap_still_no_c
+            and by_pull["td-note-3"] ~= nil
+            and by_pull["td-note-1"] and by_pull["td-note-1"].x == 60
+            and rec_after_pull.canvas_snap.nodes["td-note-1"].ug == nil
+            and by_pull["td-note-2"] and by_pull["td-note-2"].text == "Obsidian B"
+            and cloud_snap_survived_pull and cloud_snap_survived_next,
+            "4h.79: runExport with pulled=true uses canvas_cloud_snap as base and preserves it across subsequent exports")
+
+        -- 4h.80: reconcilePending keeps cards added & moved offline and carries local flags
+        local rp_dir = bd_root .. "/reconcile_offline_test"
+        util.makePath(rp_dir)
+        local rp_cv = rp_dir .. "/BookRP.canvas"
+        -- Online v1: A(0), B(400) -> s1
+        -- Offline local: A(50), B(400), C(800) -> soff (with a pre-existing local uc flag on B)
+        local rp_off_str, rp_soff = mkMerge(f1, mkBuild({ mkNote(1, 50), nB, nC }, link12), s1)
+        rp_soff.nodes["td-note-2"].uc = true
+        writeBytes(rp_cv, rp_off_str)
+        -- Cloud edited in Obsidian (descended from f1): B moved to x=900, custom node added
+        local rp_remote_tbl = json_mod.decode(f1)
+        rp_remote_tbl.nodes[2].x = 900
+        rp_remote_tbl.nodes[#rp_remote_tbl.nodes + 1] = {
+            id = "obsidian-custom-1", type = "text", text = "from obsidian",
+            x = 1200, y = 0, width = 200, height = 100,
+        }
+        local rp_remote_str = Handwritten.encodeCanvas(rp_remote_tbl)
+        local saved_rp_ex = store.tomedown.exports
+        store.tomedown.exports = {
+            ["/books/BookRP.epub"] = {
+                base = "BookRP",
+                canvas_snap = rp_soff,
+                canvas_cloud_snap = util.tableDeepCopy(s1),
+                canvas_disk = md5_fn(rp_off_str),
+            },
+        }
+        local rp_up = setmetatable({
+            cloudBase = function() return { ["BookRP.canvas"] = md5_fn(f1) } end,
+            fetchRemote = function() return rp_remote_str, nil end,
+        }, { __index = Upload })
+        store.tomedown.cloud_merge = true
+        store.tomedown.preserve = true
+        local rp_ready, rp_held = rp_up:reconcilePending({ name = "dav-rp" }, { rp_cv }, rp_dir)
+        local rp_merged = json_mod.decode(T.readFile(rp_cv))
+        local by_rp = {}
+        for __, n in ipairs(rp_merged.nodes) do by_rp[n.id] = n end
+        local rp_rec = store.tomedown.exports["/books/BookRP.epub"]
+        local rp_ok = #rp_ready == 1 and #rp_held == 0
+            and by_rp["td-note-3"] ~= nil
+            and by_rp["td-note-1"] and by_rp["td-note-1"].x == 50
+            and rp_rec.canvas_snap.nodes["td-note-1"].ug == nil
+            and by_rp["td-note-2"] and by_rp["td-note-2"].x == 900
+            and rp_rec.canvas_snap.nodes["td-note-2"].ug == true
+            and rp_rec.canvas_snap.nodes["td-note-2"].uc == true
+            and by_rp["obsidian-custom-1"] ~= nil
+        store.tomedown.exports = saved_rp_ex
+        store.tomedown.cloud_merge = saved_cm_flag
+        store.tomedown.preserve = saved_pr_flag
+        T.check(rp_ok,
+            "4h.80: reconcilePending keeps offline added & moved cards, preserves cloud edits, and carries local flags")
         end)()
 
         package.preload["ffi/sha2"] = prev_preload

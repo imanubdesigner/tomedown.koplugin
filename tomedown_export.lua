@@ -1940,11 +1940,14 @@ function M:runExport(files, opts)
                                 hl_id_by_seed = hl_id_by_seed,
                                 hl_id_by_pos = hl_id_by_pos,
                             })
-                            local existing_canvas, snap_in = nil, nil
+                            local existing_canvas, snap_in, pulled = nil, nil, false
                             if preserve then
                                 local local_canvas = readIfExists(cpath)
-                                existing_canvas = mergeBase(book.base .. ".canvas", cpath, local_canvas, true)
-                                snap_in = canvas_snap
+                                existing_canvas, pulled = mergeBase(book.base .. ".canvas", cpath, local_canvas, true)
+                                -- a cloud copy descends from the last upload,
+                                -- not from what was written here since
+                                snap_in = pulled and record and record.canvas_cloud_snap
+                                    or canvas_snap
                             end
                             if not unread[cpath] then
                                 local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
@@ -1953,6 +1956,9 @@ function M:runExport(files, opts)
                                     backups = backups + 1
                                 elseif cok and encoded then
                                     local new_digest = md5(encoded)
+                                    if pulled then
+                                        Handwritten.carryCanvasFlags(new_snap, canvas_snap)
+                                    end
                                     canvas_snap = new_snap
                                     canvas_src = canvas_bd_sig
                                     if opts.force or not canvas_disk or canvas_disk ~= new_digest then
@@ -1999,6 +2005,7 @@ function M:runExport(files, opts)
                             -- next run needs no copy of it (ownCopy above)
                             disk = md5(content),
                             canvas_snap = canvas_snap,
+                            canvas_cloud_snap = record and record.canvas_cloud_snap or nil,
                             canvas_disk = canvas_disk,
                             canvas_src = canvas_src,
                         }

@@ -3094,7 +3094,8 @@ local function canvasEdgeDigest(e)
     return md5(table.concat({
         tostring(e.fromNode or ""), tostring(e.toNode or ""),
         tostring(e.fromSide or ""), tostring(e.toSide or ""),
-        tostring(e.fromEnd or ""), tostring(e.toEnd or ""),
+        -- JSON Canvas defaults: Obsidian drops them when it saves
+        tostring(e.fromEnd or "none"), tostring(e.toEnd or "arrow"),
         tostring(e.color or ""), tostring(e.label or ""),
     }, "\31"))
 end
@@ -3104,13 +3105,15 @@ local function canvasNodeGeom(n)
         .. "," .. tostring(n.width or 0) .. "," .. tostring(n.height or 0)
 end
 
-local function canvasNodeSnap(n, user_moved, user_recolored, kept)
+local function canvasNodeSnap(n, user_moved, user_recolored, kept, user_text)
     return {
         d = canvasNodeDigest(n),
         g = canvasNodeGeom(n),
         c = tostring(n.color or ""),
         ug = user_moved and true or nil,
         uc = user_recolored and true or nil,
+        t = md5(tostring(n.text or "")),
+        ut = user_text and true or nil,
         kept = kept and true or nil,
     }
 end
@@ -3119,13 +3122,15 @@ local function canvasEdgeSides(e)
     return tostring(e.fromSide or "") .. ":" .. tostring(e.toSide or "")
 end
 
-local function canvasEdgeSnap(e, user_recolored, user_sided, kept)
+local function canvasEdgeSnap(e, user_recolored, user_sided, kept, user_labeled)
     return {
         d = canvasEdgeDigest(e),
         c = tostring(e.color or ""),
         s = canvasEdgeSides(e),
         uc = user_recolored and true or nil,
         us = user_sided and true or nil,
+        l = tostring(e.label or ""),
+        ul = user_labeled and true or nil,
         kept = kept and true or nil,
     }
 end
@@ -3201,9 +3206,17 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap)
                         or (prev.g ~= nil and canvasNodeGeom(ex) ~= prev.g))
                     local user_recolored = type(prev) == "table" and (prev.uc == true
                         or (prev.c ~= nil and tostring(ex.color or "") ~= prev.c))
+                    -- same rule for the text of stickies and titles
+                    local user_text = type(prev) == "table"
+                        and ex.type == "text" and fn.type == "text"
+                        and (prev.ut == true or (prev.t ~= nil
+                            and md5(tostring(ex.text or "")) ~= prev.t))
+                        and ex.text ~= fn.text
                     local m = shallowCopy(ex)
                     m.type = fn.type
-                    m.text = fn.text
+                    if not user_text then
+                        m.text = fn.text
+                    end
                     m.file = fn.file
                     m.subpath = fn.subpath
                     if not user_moved then
@@ -3215,12 +3228,12 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap)
                     merged_nodes[#merged_nodes + 1] = m
                     placed_nodes[ex.id] = true
                     kept_node_ids[ex.id] = true
-                    new_snap.nodes[ex.id] = canvasNodeSnap(m, user_moved, user_recolored)
+                    new_snap.nodes[ex.id] = canvasNodeSnap(m, user_moved, user_recolored, false, user_text)
                 else
                     -- removed from board: keep permanently if the user ever modified it
                     local prev = snap_nodes[ex.id]
                     local prev_d = snapDigest(prev)
-                    local user_touched = (type(prev) == "table" and (prev.ug or prev.uc or prev.kept))
+                    local user_touched = (type(prev) == "table" and (prev.ug or prev.uc or prev.ut or prev.kept))
                         or (prev_d and canvasNodeDigest(ex) ~= prev_d)
                     if user_touched then
                         local m = shallowCopy(ex)
@@ -3232,7 +3245,7 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap)
                         new_snap.nodes[ex.id] = canvasNodeSnap(m,
                             type(prev) == "table" and prev.ug,
                             type(prev) == "table" and prev.uc,
-                            true)
+                            true, type(prev) == "table" and prev.ut)
                     end
                 end
             end
@@ -3265,12 +3278,17 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap)
                         or (prev.c ~= nil and tostring(ex.color or "") ~= prev.c))
                     local user_sided = type(prev) == "table" and (prev.us == true
                         or (prev.s ~= nil and canvasEdgeSides(ex) ~= prev.s))
+                    local user_labeled = type(prev) == "table" and (prev.ul == true
+                        or (prev.l ~= nil and tostring(ex.label or "") ~= prev.l))
+                        and tostring(ex.label or "") ~= tostring(fe.label or "")
                     local m = shallowCopy(ex)
                     m.fromNode = fe.fromNode
                     m.toNode = fe.toNode
                     m.fromEnd = fe.fromEnd
                     m.toEnd = fe.toEnd
-                    m.label = fe.label
+                    if not user_labeled then
+                        m.label = fe.label
+                    end
                     if not user_recolored then
                         m.color = fe.color
                     end
@@ -3280,18 +3298,18 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap)
                     end
                     merged_edges[#merged_edges + 1] = m
                     placed_edges[ex.id] = true
-                    new_snap.edges[ex.id] = canvasEdgeSnap(m, user_recolored, user_sided)
+                    new_snap.edges[ex.id] = canvasEdgeSnap(m, user_recolored, user_sided, false, user_labeled)
                 else
                     local prev = snap_edges[ex.id]
                     local prev_d = snapDigest(prev)
-                    local user_touched = (type(prev) == "table" and (prev.uc or prev.us or prev.kept))
+                    local user_touched = (type(prev) == "table" and (prev.uc or prev.us or prev.ul or prev.kept))
                         or (prev_d and canvasEdgeDigest(ex) ~= prev_d)
                     if user_touched then
                         merged_edges[#merged_edges + 1] = ex
                         new_snap.edges[ex.id] = canvasEdgeSnap(ex,
                             type(prev) == "table" and prev.uc,
                             type(prev) == "table" and prev.us,
-                            true)
+                            true, type(prev) == "table" and prev.ul)
                     end
                 end
             end
@@ -3310,6 +3328,24 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap)
     end
 
     return { nodes = merged_nodes, edges = merged_edges }, new_snap, { invalid_json = false }
+end
+
+--- After a merge based on the last uploaded snapshot, keep the "edited by
+-- the user" flags this device already knew about.
+function handwritten.carryCanvasFlags(snap, local_snap)
+    if type(snap) ~= "table" or type(local_snap) ~= "table" then return snap end
+    for section, flags in pairs({ nodes = { "ug", "uc", "ut" }, edges = { "uc", "us", "ul" } }) do
+        local from = type(local_snap[section]) == "table" and local_snap[section] or {}
+        for id, entry in pairs(type(snap[section]) == "table" and snap[section] or {}) do
+            local old = from[id]
+            if type(entry) == "table" and type(old) == "table" then
+                for __, k in ipairs(flags) do
+                    entry[k] = entry[k] or old[k]
+                end
+            end
+        end
+    end
+    return snap
 end
 
 --- Merge and atomically write a `.canvas` file. On invalid existing JSON, backs
