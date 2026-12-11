@@ -1933,6 +1933,7 @@ function M:runExport(files, opts)
                             local cpath = dir .. "/" .. book.base .. ".canvas"
                             local fresh_canvas = Handwritten.buildCanvas(bd, {
                                 book_md_rel = book.base .. ".md",
+                                vault_prefix = shared.resolveBoardCanvasVaultFolder(dir),
                                 block_ids = render_opts.block_ids,
                                 scale = shared.getBoardCanvasScale(file),
                                 edge_anchor = shared.getBoardCanvasEdges(file),

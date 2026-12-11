@@ -1533,3 +1533,12 @@ msgstr "Zugewandte Seiten"
 
 msgid "Top pins"
 msgstr "Obere Pins"
+
+msgid "Folder inside the vault"
+msgstr "Ordner im Vault"
+
+msgid "Folder inside the vault: %1"
+msgstr "Ordner im Vault: %1"
+
+msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
+msgstr "z. B. Books/KOReader; leer lassen für automatische Erkennung über .obsidian"

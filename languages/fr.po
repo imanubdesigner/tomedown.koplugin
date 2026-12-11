@@ -1533,3 +1533,12 @@ msgstr "Côtés en face"
 
 msgid "Top pins"
 msgstr "Épingles en haut"
+
+msgid "Folder inside the vault"
+msgstr "Dossier dans le coffre"
+
+msgid "Folder inside the vault: %1"
+msgstr "Dossier dans le coffre : %1"
+
+msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
+msgstr "ex. Books/KOReader ; laisser vide pour détecter depuis .obsidian"

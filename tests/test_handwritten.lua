@@ -2423,6 +2423,116 @@ do
         store.tomedown.preserve = saved_pr_flag
         T.check(rp_ok,
             "4h.80: reconcilePending keeps offline added & moved cards, preserves cloud edits, and carries local flags")
+
+        -- 4h.81a: buildCanvas vault_prefix prefixes all type="file" nodes (.md, cardink, ink, image) and leaves text wikilinks alone
+        local vp_board = {
+            u = 1,
+            items = {
+                { id = 1, kind = "quote", x = 0, y = 0, w = 300, h = 200, text = "Passage",
+                  src = { hl_dt = "2026-01-01 10:00:00" } },
+                { id = 2, kind = "note", x = 400, y = 0, w = 200, h = 100, text = "Sticky" },
+                { id = 3, kind = "ink", x = 0, y = 300, strokes = { { points = { { x = 0, y = 0 }, { x = 50, y = 50 } } } } },
+                { id = 4, kind = "image", x = 400, y = 300, w = 200, h = 150, text = "pic" },
+            },
+            strings = {},
+        }
+        local vp_ctx_base = {
+            book_md_rel = "Author/Book.md",
+            block_ids = true,
+            hl_id_by_seed = { ["2026-01-01 10:00:00"] = "hl-abc123" },
+            drawing_rel_by_id = {
+                ["board-1"] = "drawings/Book/board-1.svg",
+                ["board-2"] = "drawings/Book/board-2.svg",
+                ["board-ink-3"] = "drawings/Book/board-ink-3.svg",
+                ["board-img-4"] = "drawings/Book/board-img-4.png",
+            },
+        }
+        local vp_ctx_pref = util.tableDeepCopy(vp_ctx_base)
+        vp_ctx_pref.vault_prefix = " /Books/KOReader/ "
+        local vp_cv = Handwritten.buildCanvas(vp_board, vp_ctx_pref)
+        local by_vp = {}
+        for __, n in ipairs(vp_cv.nodes) do by_vp[n.id] = n end
+        T.check(by_vp["td-quote-1"] and by_vp["td-quote-1"].file == "Books/KOReader/Author/Book.md"
+            and by_vp["td-quote-1"].subpath == "#^hl-abc123"
+            and by_vp["td-cardink-1"] and by_vp["td-cardink-1"].file == "Books/KOReader/drawings/Book/board-1.svg"
+            and by_vp["td-ink-3"] and by_vp["td-ink-3"].file == "Books/KOReader/drawings/Book/board-ink-3.svg"
+            and by_vp["td-image-4"] and by_vp["td-image-4"].file == "Books/KOReader/drawings/Book/board-img-4.png"
+            and by_vp["td-note-2"] and by_vp["td-note-2"].text == "Sticky\n\n![[drawings/Book/board-2.svg]]",
+            "4h.81a: buildCanvas vault_prefix prefixes all type=file nodes and leaves text wikilinks unchanged")
+
+        -- 4h.81b: detectVaultFolder walks up to .obsidian; manual setting wins over auto and strips slashes
+        local obs_root = bd_root .. "/obs_vault"
+        util.makePath(obs_root .. "/.obsidian")
+        util.makePath(obs_root .. "/Books/KOReader")
+        local no_obs_dir = bd_root .. "/plain_dir/sub"
+        util.makePath(no_obs_dir)
+        local saved_vf = store.tomedown.board_canvas_vault_folder
+        shared.setBoardCanvasVaultFolder("")
+        local det_root = shared.detectVaultFolder(obs_root)
+        local det_1 = shared.detectVaultFolder(obs_root .. "/Books")
+        local det_2 = shared.detectVaultFolder(obs_root .. "/Books/KOReader/")
+        local det_none = shared.detectVaultFolder(no_obs_dir)
+        local res_auto = shared.resolveBoardCanvasVaultFolder(obs_root .. "/Books/KOReader")
+        shared.setBoardCanvasVaultFolder(" /Custom/Sub/ ")
+        local manual_clean = shared.getBoardCanvasVaultFolder()
+        local res_manual = shared.resolveBoardCanvasVaultFolder(obs_root .. "/Books/KOReader")
+        shared.setBoardCanvasVaultFolder(saved_vf or "")
+        T.check(det_root == "" and det_1 == "Books" and det_2 == "Books/KOReader"
+            and det_none == "" and res_auto == "Books/KOReader"
+            and manual_clean == "Custom/Sub" and res_manual == "Custom/Sub",
+            "4h.81b: detectVaultFolder finds .obsidian ancestor and manual setting overrides auto with trimmed slashes")
+
+        -- 4h.81c: mergeCanvas updates file paths on existing canvas without losing user positions or colors
+        local vp_old = Handwritten.buildCanvas(vp_board, vp_ctx_base)
+        local vp_m1, vp_s1 = Handwritten.mergeCanvas(nil, vp_old, nil)
+        -- User moves quote node and recolors image node in Obsidian
+        for __, n in ipairs(vp_m1.nodes) do
+            if n.id == "td-quote-1" then n.x = 777; n.y = 888; n.color = "#112233" end
+            if n.id == "td-image-4" then n.x = 555; n.color = "#445566" end
+        end
+        local vp_m2, vp_s2 = Handwritten.mergeCanvas(Handwritten.encodeCanvas(vp_m1), vp_cv, vp_s1)
+        local by_vp2 = {}
+        for __, n in ipairs(vp_m2.nodes) do by_vp2[n.id] = n end
+        T.check(by_vp2["td-quote-1"].file == "Books/KOReader/Author/Book.md"
+            and by_vp2["td-quote-1"].x == 777 and by_vp2["td-quote-1"].y == 888
+            and by_vp2["td-quote-1"].color == "#112233"
+            and by_vp2["td-image-4"].file == "Books/KOReader/drawings/Book/board-img-4.png"
+            and by_vp2["td-image-4"].x == 555 and by_vp2["td-image-4"].color == "#445566"
+            and by_vp2["td-ink-3"].file == "Books/KOReader/drawings/Book/board-ink-3.svg"
+            and vp_s2.nodes["td-quote-1"].ug == true and vp_s2.nodes["td-quote-1"].uc == true,
+            "4h.81c: mergeCanvas updates file paths while preserving user positions and colors")
+
+        -- 4h.81d: changing Folder inside the vault invalidates export hashes; saving same normalized value does not
+        local Menu = require("tomedown_menu")
+        local UIManager = require("ui/uimanager")
+        local saved_show_ui = UIManager.show
+        local saved_close_ui = UIManager.close
+        local saved_ex_inv = store.tomedown.exports
+        local saved_vf_d = store.tomedown.board_canvas_vault_folder
+        shared.setBoardCanvasVaultFolder("")
+        store.tomedown.exports = { ["/books/B.epub"] = { hash = "h1", base = "B" } }
+        local shown_dlg
+        UIManager.show = function(_, d) shown_dlg = d end
+        UIManager.close = function() end
+        local menu_obj = setmetatable({}, { __index = Menu })
+        menu_obj:editBoardCanvasVaultFolder()
+        -- Simulate typing " /Reading/Notes/ " and clicking Save
+        shown_dlg.getInputText = function() return " /Reading/Notes/ " end
+        shown_dlg.buttons[2][1].callback()
+        local changed_ok = shared.getBoardCanvasVaultFolder() == "Reading/Notes"
+            and store.tomedown.exports["/books/B.epub"].hash == nil
+        -- Reset hash and save equivalent value with slashes: must NOT invalidate
+        store.tomedown.exports["/books/B.epub"].hash = "h2"
+        menu_obj:editBoardCanvasVaultFolder()
+        shown_dlg.getInputText = function() return "/Reading/Notes/" end
+        shown_dlg.buttons[2][1].callback()
+        local unchanged_ok = store.tomedown.exports["/books/B.epub"].hash == "h2"
+        UIManager.show = saved_show_ui
+        UIManager.close = saved_close_ui
+        store.tomedown.exports = saved_ex_inv
+        shared.setBoardCanvasVaultFolder(saved_vf_d or "")
+        T.check(changed_ok and unchanged_ok,
+            "4h.81d: editBoardCanvasVaultFolder trims slashes and invalidates export hashes only on change")
         end)()
 
         package.preload["ffi/sha2"] = prev_preload

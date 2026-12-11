@@ -1533,3 +1533,12 @@ msgstr "Lados opostos"
 
 msgid "Top pins"
 msgstr "Pinos no topo"
+
+msgid "Folder inside the vault"
+msgstr "Pasta dentro do vault"
+
+msgid "Folder inside the vault: %1"
+msgstr "Pasta dentro do vault: %1"
+
+msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
+msgstr "ex. Books/KOReader; deixe vazio para detectar de .obsidian"

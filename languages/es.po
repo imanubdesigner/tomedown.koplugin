@@ -1533,3 +1533,12 @@ msgstr "Lados enfrentados"
 
 msgid "Top pins"
 msgstr "Chinchetas arriba"
+
+msgid "Folder inside the vault"
+msgstr "Carpeta dentro del vault"
+
+msgid "Folder inside the vault: %1"
+msgstr "Carpeta dentro del vault: %1"
+
+msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
+msgstr "p. ej. Books/KOReader; deja vacío para detectar desde .obsidian"

@@ -2893,7 +2893,7 @@ end
 --- Build a JSON Canvas 1.0 table from a normalized Ink Away board.
 -- Coordinates are divided by `board.u` (screen-independent units) and then
 -- multiplied by `ctx.scale` (default 1). Unknown item kinds are skipped.
--- ctx = { book_md_rel, block_ids, scale, drawing_rel_by_id, hl_id_by_seed, hl_id_by_pos }
+-- ctx = { book_md_rel, vault_prefix, block_ids, scale, drawing_rel_by_id, hl_id_by_seed, hl_id_by_pos }
 function handwritten.buildCanvas(board, ctx)
     ctx = type(ctx) == "table" and ctx or {}
     local scale = tonumber(ctx.scale) or 1
@@ -2904,6 +2904,17 @@ function handwritten.buildCanvas(board, ctx)
     local hl_seed = type(ctx.hl_id_by_seed) == "table" and ctx.hl_id_by_seed or {}
     local hl_pos = type(ctx.hl_id_by_pos) == "table" and ctx.hl_id_by_pos or {}
     local draw_rel = type(ctx.drawing_rel_by_id) == "table" and ctx.drawing_rel_by_id or {}
+    local vault_prefix = ""
+    if type(ctx.vault_prefix) == "string" then
+        vault_prefix = ctx.vault_prefix:gsub("\\", "/"):gsub("^%s+", ""):gsub("%s+$", "")
+            :gsub("^/+", ""):gsub("/+$", "")
+    end
+    local function withVaultPrefix(rel)
+        if type(rel) ~= "string" or rel == "" or vault_prefix == "" then
+            return rel
+        end
+        return vault_prefix .. "/" .. rel:gsub("^/+", "")
+    end
 
     local single_ink_used = false
     local nodes, edges = {}, {}
@@ -2960,7 +2971,7 @@ function handwritten.buildCanvas(board, ctx)
             if ctx.block_ids and hid and type(ctx.book_md_rel) == "string" and ctx.book_md_rel ~= "" then
                 pushNode({
                     id = nid, type = "file",
-                    file = ctx.book_md_rel,
+                    file = withVaultPrefix(ctx.book_md_rel),
                     subpath = "#^" .. hid,
                     x = x, y = y, width = w, height = h,
                     color = it.color,
@@ -2970,7 +2981,7 @@ function handwritten.buildCanvas(board, ctx)
                     pushNode({
                         id = "td-cardink-" .. tostring(it.id),
                         type = "file",
-                        file = card_svg,
+                        file = withVaultPrefix(card_svg),
                         x = x, y = y + h + 8,
                         width = w, height = ih,
                     }, nil)
@@ -3017,7 +3028,7 @@ function handwritten.buildCanvas(board, ctx)
                 local ih = (by0 and by1) and math.max(40, roundCoord((by1 - by0) * factor)) or h
                 pushNode({
                     id = ink_id, type = "file",
-                    file = ink_rel,
+                    file = withVaultPrefix(ink_rel),
                     x = ix, y = iy, width = iw, height = ih,
                 }, it.id)
             end
@@ -3026,7 +3037,7 @@ function handwritten.buildCanvas(board, ctx)
             if img_rel then
                 pushNode({
                     id = nid, type = "file",
-                    file = img_rel,
+                    file = withVaultPrefix(img_rel),
                     x = x, y = y, width = w, height = h,
                     color = it.color,
                 }, it.id)

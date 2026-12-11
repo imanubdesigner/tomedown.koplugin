@@ -1532,3 +1532,12 @@ msgstr "Lati affacciati"
 
 msgid "Top pins"
 msgstr "Puntine in alto"
+
+msgid "Folder inside the vault"
+msgstr "Cartella nel vault"
+
+msgid "Folder inside the vault: %1"
+msgstr "Cartella nel vault: %1"
+
+msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
+msgstr "es. Libri/KOReader; lascia vuoto per rilevare da .obsidian"

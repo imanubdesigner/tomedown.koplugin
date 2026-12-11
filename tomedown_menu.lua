@@ -111,6 +111,44 @@ function M:chooseCloudFolder(touchmenu)
     end)
 end
 
+function M:editBoardCanvasVaultFolder(touchmenu)
+    local prev = shared.getBoardCanvasVaultFolder()
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Folder inside the vault"),
+        input = prev,
+        hint = _("e.g. Books/KOReader; leave empty to detect from .obsidian"),
+        buttons = {
+            {
+                {
+                    text = _("Cancel"),
+                    id = "close",
+                    callback = function()
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+            {
+                {
+                    text = _("Save"),
+                    callback = function()
+                        local value = dialog:getInputText() or ""
+                        shared.setBoardCanvasVaultFolder(value)
+                        if shared.getBoardCanvasVaultFolder() ~= prev then
+                            self:invalidateExportHashes()
+                        end
+                        UIManager:close(dialog)
+                        if touchmenu and touchmenu.updateItems then
+                            touchmenu:updateItems()
+                        end
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+end
+
 function M:editRemoteFolder(touchmenu)
     local dialog
     dialog = InputDialog:new{
@@ -3343,6 +3381,26 @@ function M:genSettingsMenu()
                             end,
                         },
                     },
+                },
+                {
+                    text_func = function()
+                        local folder = shared.getBoardCanvasVaultFolder()
+                        if folder ~= "" then
+                            return T(_("Folder inside the vault: %1"), folder)
+                        end
+                        local auto = shared.detectVaultFolder(self:getLocalDir())
+                        if auto ~= "" then
+                            return T(_("Folder inside the vault: %1"), auto)
+                        end
+                        return _("Folder inside the vault")
+                    end,
+                    enabled_func = function()
+                        return shared.getBoardCanvas()
+                    end,
+                    keep_menu_open = true,
+                    callback = function(touchmenu_instance)
+                        self:editBoardCanvasVaultFolder(touchmenu_instance)
+                    end,
                 },
             },
         },
