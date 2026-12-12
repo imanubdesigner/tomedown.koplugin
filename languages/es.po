@@ -1507,9 +1507,6 @@ msgstr "1 tarjeta de imagen no exportada"
 msgid "%1 image cards not exported"
 msgstr "%1 tarjetas de imagen no exportadas"
 
-msgid "Board export: %1"
-msgstr "Exportación de tablero: %1"
-
 msgid "Board section"
 msgstr "Sección tablero"
 
@@ -1518,9 +1515,6 @@ msgstr "En línea con los subrayados"
 
 msgid "Export Obsidian .canvas"
 msgstr "Exportar .canvas de Obsidian"
-
-msgid "Export Obsidian .canvas: %1"
-msgstr "Exportar .canvas de Obsidian: %1"
 
 msgid "Wait a few seconds or close the Ink Away board before exporting."
 msgstr "Espera unos segundos o cierra el tablero de Ink Away antes de exportar."
@@ -1542,3 +1536,15 @@ msgstr "Carpeta dentro del vault: %1"
 
 msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
 msgstr "p. ej. Books/KOReader; deja vacío para detectar desde .obsidian"
+
+msgid "Board in note: %1"
+msgstr "Tablero en la nota: %1"
+
+msgid "Off"
+msgstr "Desactivado"
+
+msgid "Off (Canvas only)"
+msgstr "Desactivada (solo canvas)"
+
+msgid "Canvas scale: %1"
+msgstr "Escala del canvas: %1"

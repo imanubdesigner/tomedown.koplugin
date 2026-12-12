@@ -2786,4 +2786,121 @@ do
     T.rmrf(INK_WORK)
 end
 
+-- 4h.90: board in note "off", "Handwritten notes" off with a board, canvas scale
+do
+    local BookList = require("ui/widget/booklist")
+    local root = DataStorage:getSettingsDir() .. "/test_board_modes"
+    T.rmrf(root)
+    local out_dir, book = root .. "/vault", root .. "/Modes.epub"
+    local board_path = root .. "/lib/Boards/Modes.inkaway"
+    local image_path = root .. "/lib/photo.png"
+    util.makePath(out_dir)
+    writeBytes(book, "dummy epub")
+    writeBytes(image_path, "\137PNG\r\n\26\nphoto")
+    writeBytes(book .. ".sdr/inkaway.lua",
+        'return {["items"]={},["board"]="' .. board_path .. '"}\n')
+    writeBytes(board_path, 'return { kind="board", v=1,\n'
+        .. ' book={ md5="modesmd5", title="Modes" }, board={ u=1, strings={} }, items={\n'
+        .. ' { id=1, k="quote", x=0, y=0, w=300, h=200, t="Board only passage",\n'
+        .. '   src={ md5="modesmd5" }, ops={ { kind="ink", pts={10,10,80,30} } } },\n'
+        .. ' { id=2, k="note", x=400, y=0, w=300, h=200, t="Sticky typed",\n'
+        .. '   ops={ { kind="ink", pts={5,5,50,50} } } },\n'
+        .. ' { id=3, k="image", x=0, y=300, w=200, h=200, path="' .. image_path .. '" },\n'
+        .. ' { id=4, k="ink", x=0, y=700, ops={ { kind="ink", pts={0,0,60,60} } } },\n'
+        .. '} }\n')
+    BookList.registry[book] = {
+        partial_md5_checksum = "modesmd5",
+        doc_props = { display_title = "Modes", authors = "Tester" },
+        annotations = {
+            { datetime = "2026-01-01 10:00:00", drawer = "lighten", text = "Plain highlight", pageno = 1 },
+            { datetime = "2026-01-01 11:00:00", drawer = "pencil", pageno = 2, note = "Loose scribble",
+              strokes = { { points = { { x = 1, y = 1 }, { x = 9, y = 9 } } } } },
+        },
+    }
+
+    local saved_store = store.tomedown
+    local names = { "getLocalDir", "getServer", "showProgress", "closeProgress", "finishDeferredFlush" }
+    local saved = {}
+    for __, n in ipairs(names) do saved[n] = Export[n] end
+    Export.getLocalDir = function() return out_dir end
+    Export.getServer = function() return nil end
+    Export.showProgress = function() end
+    Export.closeProgress = function() end
+    Export.finishDeferredFlush = function() end
+
+    -- every scenario starts from an empty vault
+    local function export(settings)
+        T.rmrf(out_dir)
+        util.makePath(out_dir)
+        store.tomedown = { dir = out_dir, exports = {}, upload = false,
+            inkaway_library_dir = saved_store and saved_store.inkaway_library_dir }
+        for k, v in pairs(settings) do store.tomedown[k] = v end
+        Export.book_cache = nil
+        local built = Export:buildBook(book)
+        Export.book_cache = nil
+        Export:runExport({ book }, { force = true, silent = true })
+        local rec = store.tomedown.exports[book]
+        local base = out_dir .. "/" .. rec.base
+        return built, T.readFile(base .. ".md") or "", T.readFile(base .. ".canvas")
+    end
+    local function has(s, needle) return s ~= nil and s:find(needle, 1, true) ~= nil end
+
+    local built, md, canvas = export({ board_export = "off", board_canvas = true })
+    T.check(built.board and built.board.hidden == true
+            and not has(md, "# 📌") and not has(md, "Board only passage")
+            and not has(md, "Sticky typed") and has(md, "Plain highlight")
+            and has(canvas, "td-quote-1") and has(canvas, "td-note-2") and has(canvas, "td-image-3"),
+        "4h.90a: board off + canvas keeps the board out of the note and in the .canvas")
+
+    built, md, canvas = export({ board_export = "off" })
+    T.check(built.board ~= nil and built.board.hidden ~= true and canvas == nil
+            and has(md, "# 📌") and has(md, "Board only passage")
+            and has(md, "Plain highlight"),
+        "4h.90b: Off needs the .canvas, so without it the board section comes back")
+
+    built, md = export({ include_handwritten = false })
+    local drawings = {}
+    for __, c in ipairs(built.board and built.board.cards or {}) do
+        if c.kind == "image" then
+            Handwritten.ensureDrawings(built, out_dir, "drawings", {})
+            drawings[#drawings + 1] = c.drawing_vault_rel
+        end
+    end
+    local svg_count = 0
+    for entry in lfs.dir(out_dir .. "/drawings") do
+        if entry:match("%.svg$") then svg_count = svg_count + 1 end
+    end
+    T.check(has(md, "# 📌") and has(md, "Board only passage") and has(md, "Sticky typed")
+            and not has(md, ".svg") and svg_count == 0 and not has(md, "Loose scribble")
+            and #drawings == 1 and has(md, ".png")
+            and lfs.attributes(out_dir .. "/" .. drawings[1], "mode") == "file",
+        "4h.90c: Handwritten notes off keeps board text and images, drops the ink")
+
+    local function noteGeometry(scale)
+        store.tomedown.board_canvas = true
+        shared.setBookStyleOverride(book, "board_canvas_scale", scale)
+        Export.book_cache = nil
+        Export:runExport({ book }, { force = true, silent = true })
+        local path = out_dir .. "/" .. store.tomedown.exports[book].base .. ".canvas"
+        local data = require("json").decode(T.readFile(path))
+        for __, n in ipairs(data.nodes) do
+            if n.id == "td-note-2" then
+                return table.concat({ n.x, n.y, n.width, n.height }, ",")
+            end
+        end
+    end
+    export({ board_canvas = true })
+    local half, double = noteGeometry(0.5), noteGeometry(2)
+    local global = noteGeometry(nil)
+    T.check(half == "200,0,150,100" and double == "800,0,600,400" and global == "400,0,300,200",
+        "4h.90d: per-book canvas scale changes node geometry, following global restores it: "
+            .. tostring(half) .. " / " .. tostring(double) .. " / " .. tostring(global))
+
+    for __, n in ipairs(names) do Export[n] = saved[n] end
+    BookList.registry[book] = nil
+    store.tomedown = saved_store
+    Export.book_cache = nil
+    T.rmrf(root)
+end
+
 T.finish("test_handwritten")

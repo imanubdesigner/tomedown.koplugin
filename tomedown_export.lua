@@ -484,9 +484,43 @@ local function formatBoardTies(ties)
     return table.concat(lines, "\n")
 end
 
-function M:cleanHandwritten(file, ds, raw, document, toc_module)
+-- "Handwritten notes" off: the drawings go, the Ink Away board stays.
+-- Image cards are kept whole; a card with ink keeps its typed text, quote
+-- and strings; loose handwriting and ink-only entries are dropped. The
+-- items are copied because Handwritten.collect may serve them from a cache.
+local function withoutInk(items)
+    local out = {}
+    for __, item in ipairs(items) do
+        if item.board and item.board_kind == "image" then
+            out[#out + 1] = item
+        elseif item.board and item.board_kind ~= "ink" then
+            if not (item.drawing_strokes or item.drawing_source) then
+                out[#out + 1] = item
+            else
+                local has_text = trim(item.quote) or trim(item.note)
+                    or (item.board_ties and #item.board_ties > 0)
+                local is_merge = item.merge_hl_dt or item.merge_hl_pos
+                if has_text or is_merge then
+                    local copy = {}
+                    for k, v in pairs(item) do copy[k] = v end
+                    copy.drawing_strokes, copy.drawing_source, copy.drawing_digest = nil, nil, nil
+                    if is_merge and not has_text then
+                        copy.board_dup_only = true
+                    end
+                    out[#out + 1] = copy
+                end
+            end
+        end
+    end
+    return out
+end
+
+function M:cleanHandwritten(file, ds, raw, document, toc_module, opts)
     local out = {}
     local items = Handwritten.collect(file, ds, raw, document, toc_module)
+    if opts and opts.no_ink and type(items) == "table" then
+        items = withoutInk(items)
+    end
     if type(items) ~= "table" or #items == 0 then
         return out
     end
@@ -706,6 +740,9 @@ local function hashBook(title, author, annotations, meta, bookmarks, board)
     end
     if type(board) == "table" then
         parts[#parts + 1] = "bd:" .. tostring(board.title or "") .. "\31" .. tostring(board.images or 0)
+        if board.hidden then
+            parts[#parts + 1] = "bdh"
+        end
         for __, c in ipairs(board.cards or {}) do
             local tie_parts = {}
             for ___, t in ipairs(c.ties or {}) do
@@ -934,13 +971,20 @@ function M:buildBook(file, live_annotations)
             end
             local annotations = self:cleanAnnotations(raw, shared.getSnapshotMode(file))
             local include_hw = getIncludeHandwritten(file)
-            local hw = include_hw
-                and self:cleanHandwritten(file, ds, raw, open and open.document, open and open.toc)
+            -- the board does not depend on "Handwritten notes": a linked
+            -- board is collected even with the ink switched off
+            local hw = (include_hw or Handwritten.findBoardPath(file))
+                and self:cleanHandwritten(file, ds, raw, open and open.document, open and open.toc,
+                    { no_ink = not include_hw })
                 or {}
             local board
             if #hw > 0 then
                 self:assignHandwrittenChapters(hw, annotations)
-                local board_section = shared.getBoardExport(file) == "section"
+                local board_mode = shared.getBoardExport(file)
+                -- "off" keeps the board out of the note; its cards are still
+                -- gathered for the .canvas and its drawings
+                local board_section = board_mode ~= "inline"
+                local board_wanted = board_mode ~= "off" or shared.getBoardCanvas(file)
                 local board_raw, board_title, board_images = {}, nil, nil
                 local remaining_hw = {}
                 for __, h in ipairs(hw) do
@@ -976,7 +1020,8 @@ function M:buildBook(file, live_annotations)
                         end
                     end
                 end
-                if board_section and (#board_raw > 0 or (board_images and board_images > 0)) then
+                if board_section and board_wanted
+                        and (#board_raw > 0 or (board_images and board_images > 0)) then
                     table.sort(board_raw, function(a, b)
                         local oa, ob = a.board_order or 1e9, b.board_order or 1e9
                         if oa ~= ob then return oa < ob end
@@ -1012,6 +1057,7 @@ function M:buildBook(file, live_annotations)
                         cards = cards,
                         sketches = sketches,
                         images = board_images,
+                        hidden = board_mode == "off" or nil,
                     }
                 end
                 for __, h in ipairs(remaining_hw) do
@@ -1020,7 +1066,7 @@ function M:buildBook(file, live_annotations)
                 sortAnnotationItems(annotations)
             end
             local bookmarks = getIncludeBookmarks(file)
-                and self:cleanBookmarks(raw, #hw > 0) or {}
+                and self:cleanBookmarks(raw, include_hw and #hw > 0) or {}
             if #annotations > 0 or #bookmarks > 0 or board ~= nil then
                 -- the open book's props are the ones KOReader read from
                 -- the file; the .sdr copy is the last flush and may not
@@ -1323,18 +1369,18 @@ function M:buildDigestBooks(opts)
                 book = nil
             end
             if book and book.annotations and #book.annotations > 0 then
-                if getIncludeHandwritten(file) then
-                    local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, {
-                        prune = true,
-                        queued_paths = queued_paths,
-                        uploaded_assets = uploaded_assets,
-                        pending_uploads = pending_uploads,
-                    })
-                    for __, p in ipairs(hw or {}) do
-                        if not seen_drawings[p] then
-                            seen_drawings[p] = true
-                            drawings[#drawings + 1] = p
-                        end
+                -- board images are not ink, so they are written either way;
+                -- with "Handwritten notes" off nothing old is pruned
+                local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, {
+                    prune = getIncludeHandwritten(file),
+                    queued_paths = queued_paths,
+                    uploaded_assets = uploaded_assets,
+                    pending_uploads = pending_uploads,
+                })
+                for __, p in ipairs(hw or {}) do
+                    if not seen_drawings[p] then
+                        seen_drawings[p] = true
+                        drawings[#drawings + 1] = p
                     end
                 end
                 local snap_mode = shared.getSnapshotMode(file)
@@ -1633,7 +1679,7 @@ function M:runExport(files, opts)
                 local write_md = export_fmt ~= "txt"
                 local write_txt = export_fmt == "txt" or export_fmt == "both"
                 local txt_path = dir .. "/" .. book.base .. ".txt"
-                local canvas_bd_path = (write_md and getIncludeHandwritten(file) and shared.getBoardCanvas(file))
+                local canvas_bd_path = (write_md and shared.getBoardCanvas(file))
                     and Handwritten.findBoardPath(file) or nil
                 local canvas_bd_sig
                 if canvas_bd_path then
@@ -1666,9 +1712,9 @@ function M:runExport(files, opts)
                     if book_cover and book.base:find("/", 1, true) then
                         book_cover = "../" .. book_cover
                     end
-                    local hw_written = (write_md and getIncludeHandwritten(file))
+                    local hw_written = write_md
                         and Handwritten.ensureDrawings(book, dir, current_drawings, {
-                            prune = true,
+                            prune = getIncludeHandwritten(file),
                             force = opts.force,
                             queued_paths = queued_paths,
                             uploaded_assets = book_uploaded_assets,

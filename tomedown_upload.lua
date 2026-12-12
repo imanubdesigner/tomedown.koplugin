@@ -184,12 +184,11 @@ function M:cleanupUploadedAssets(ok_paths, dir, include_covers)
             Cover.deleteUploaded(deletable, dir, "covers")
         end
     end
-    if getSetting("include_handwritten", true) ~= false then
-        local df = getDrawingsFolder()
-        Handwritten.deleteUploaded(deletable, dir, df)
-        if df ~= "drawings" then
-            Handwritten.deleteUploaded(deletable, dir, "drawings")
-        end
+    -- not gated on "Handwritten notes": board images land here too
+    local df = getDrawingsFolder()
+    Handwritten.deleteUploaded(deletable, dir, df)
+    if df ~= "drawings" then
+        Handwritten.deleteUploaded(deletable, dir, "drawings")
     end
     local sf = getSnapshotsFolder()
     Snapshot.deleteUploaded(deletable, dir, sf)

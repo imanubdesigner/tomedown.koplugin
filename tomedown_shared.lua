@@ -1261,23 +1261,6 @@ local function getIncludeHandwritten(file)
     return getSetting("include_handwritten", true) ~= false
 end
 
-local function getBoardExport(file)
-    local override = file and getBookStyleOverride(file, "board_export")
-    local mode = override or getSetting("board_export", "section")
-    if mode == "inline" then
-        return "inline"
-    end
-    return "section"
-end
-
-local function setBoardExport(mode)
-    if mode == "inline" then
-        setSetting("board_export", "inline")
-    else
-        setSetting("board_export", nil)
-    end
-end
-
 local function getBoardCanvas(file)
     if file then
         local override = getBookStyleOverride(file, "board_canvas")
@@ -1288,8 +1271,46 @@ local function getBoardCanvas(file)
     return getSetting("board_canvas", false) == true
 end
 
-local function setBoardCanvas(enabled)
-    setSetting("board_canvas", enabled == true and true or nil)
+local function getBoardExport(file)
+    local override = file and getBookStyleOverride(file, "board_export")
+    local mode = override or getSetting("board_export", "section")
+    if mode == "inline" then
+        return mode
+    end
+    -- Off only exists while the .canvas is on: the board leaving the note
+    -- only makes sense when the canvas still carries it.
+    if mode == "off" and getBoardCanvas(file) then
+        return "off"
+    end
+    return "section"
+end
+
+local function setBoardExport(mode)
+    if mode == "inline" or mode == "off" then
+        setSetting("board_export", mode)
+    else
+        setSetting("board_export", nil)
+    end
+end
+
+-- enabled: on/off. file set: write the per-book override instead.
+-- A stored Off never survives a canvas toggle: Off reappearing already
+-- selected after ticking the box is the bug this prevents.
+local function setBoardCanvas(enabled, file)
+    local raw = file and getBookStyleOverride(file, "board_export")
+    raw = raw or getSetting("board_export", "section")
+    if raw == "off" then
+        if file then
+            setBookStyleOverride(file, "board_export", "section")
+        else
+            setSetting("board_export", "section")
+        end
+    end
+    if file then
+        setBookStyleOverride(file, "board_canvas", enabled == true)
+    else
+        setSetting("board_canvas", enabled == true and true or nil)
+    end
 end
 
 local function getBoardCanvasScale(file)
@@ -1299,6 +1320,11 @@ local function getBoardCanvasScale(file)
         return 1
     end
     return s
+end
+
+local function setBoardCanvasScale(scale)
+    local s = tonumber(scale)
+    setSetting("board_canvas_scale", s and s > 0 and s ~= 1 and s or nil)
 end
 
 local function getBoardCanvasEdges(file)
@@ -2163,6 +2189,7 @@ return {
     getBoardCanvas = getBoardCanvas,
     setBoardCanvas = setBoardCanvas,
     getBoardCanvasScale = getBoardCanvasScale,
+    setBoardCanvasScale = setBoardCanvasScale,
     getBoardCanvasEdges = getBoardCanvasEdges,
     setBoardCanvasEdges = setBoardCanvasEdges,
     normalizeVaultFolder = normalizeVaultFolder,

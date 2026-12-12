@@ -1642,7 +1642,7 @@ function render.buildBookMd(book, opts)
         end
     end
 
-    local board = type(book.board) == "table" and book.board or nil
+    local board = type(book.board) == "table" and not book.board.hidden and book.board or nil
     if board then
         local cards = type(board.cards) == "table" and board.cards or {}
         local sketches = type(board.sketches) == "table" and board.sketches or {}
@@ -3285,7 +3285,7 @@ function render.buildBookTxt(book, opts)
         end
     end
 
-    local board = type(book.board) == "table" and book.board or nil
+    local board = type(book.board) == "table" and not book.board.hidden and book.board or nil
     if board then
         local cards = type(board.cards) == "table" and board.cards or {}
         if #cards > 0 then
