@@ -1627,9 +1627,21 @@ function M:runExport(files, opts)
                 local write_md = export_fmt ~= "txt"
                 local write_txt = export_fmt == "txt" or export_fmt == "both"
                 local txt_path = dir .. "/" .. book.base .. ".txt"
+                local canvas_bd_path = (write_md and getIncludeHandwritten(file) and shared.getBoardCanvas(file))
+                    and Handwritten.findBoardPath(file) or nil
+                local canvas_bd_sig
+                if canvas_bd_path then
+                    local attr = lfs.attributes(canvas_bd_path)
+                    if type(attr) == "table" then
+                        canvas_bd_sig = tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)
+                    end
+                end
+                local want_canvas_path = canvas_bd_path and (dir .. "/" .. book.base .. ".canvas") or nil
                 if opts.only_updated and record and record.hash == book.hash
                     and (not write_md or lfs.attributes(md_path))
-                    and (not write_txt or lfs.attributes(txt_path)) then
+                    and (not write_txt or lfs.attributes(txt_path))
+                    and (not want_canvas_path
+                        or (lfs.attributes(want_canvas_path) and record.canvas_src == canvas_bd_sig)) then
                     skipped = skipped + 1
                 else
                     local md_dir = md_path:match("^(.*)/[^/]+$")
@@ -1883,6 +1895,71 @@ function M:runExport(files, opts)
                             end
                         end
                     end
+                    local canvas_path
+                    local canvas_queue = false
+                    local canvas_snap = record and record.canvas_snap or nil
+                    local canvas_disk = record and record.canvas_disk or nil
+                    local canvas_src = record and record.canvas_src or nil
+                    if written_ok and canvas_bd_path then
+                        local bd = Handwritten.loadBoard(canvas_bd_path)
+                        if bd then
+                            local hl_id_by_seed, hl_id_by_pos, draw_rel_by_id = {}, {}, {}
+                            for __, a in ipairs(book.annotations or {}) do
+                                if a.id_seed and a.id and not hl_id_by_seed[a.id_seed] then
+                                    hl_id_by_seed[a.id_seed] = a.id
+                                end
+                                if a.id_pos and a.id and not hl_id_by_pos[a.id_pos] then
+                                    hl_id_by_pos[a.id_pos] = a.id
+                                end
+                                if a.drawing_id and (a.drawing_vault_rel or a.drawing) then
+                                    draw_rel_by_id[a.drawing_id] = a.drawing_vault_rel or a.drawing
+                                end
+                            end
+                            if type(book.board) == "table" then
+                                for __, c in ipairs(book.board.cards or {}) do
+                                    if c.drawing_id and (c.drawing_vault_rel or c.drawing) then
+                                        draw_rel_by_id[c.drawing_id] = c.drawing_vault_rel or c.drawing
+                                    end
+                                end
+                                for __, sk in ipairs(book.board.sketches or {}) do
+                                    if sk.drawing_id and (sk.drawing_vault_rel or sk.drawing) then
+                                        draw_rel_by_id[sk.drawing_id] = sk.drawing_vault_rel or sk.drawing
+                                    end
+                                end
+                            end
+                            local cpath = dir .. "/" .. book.base .. ".canvas"
+                            local fresh_canvas = Handwritten.buildCanvas(bd, {
+                                book_md_rel = book.base .. ".md",
+                                block_ids = render_opts.block_ids,
+                                scale = shared.getBoardCanvasScale(file),
+                                drawing_rel_by_id = draw_rel_by_id,
+                                hl_id_by_seed = hl_id_by_seed,
+                                hl_id_by_pos = hl_id_by_pos,
+                            })
+                            local existing_canvas, snap_in = nil, nil
+                            if preserve then
+                                local local_canvas = readIfExists(cpath)
+                                existing_canvas = mergeBase(book.base .. ".canvas", cpath, local_canvas, true)
+                                snap_in = canvas_snap
+                            end
+                            if not unread[cpath] then
+                                local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
+                                    cpath, existing_canvas, fresh_canvas, snap_in)
+                                if cinfo and cinfo.invalid_json then
+                                    backups = backups + 1
+                                elseif cok and encoded then
+                                    local new_digest = md5(encoded)
+                                    canvas_snap = new_snap
+                                    canvas_src = canvas_bd_sig
+                                    if opts.force or not canvas_disk or canvas_disk ~= new_digest then
+                                        canvas_path = cpath
+                                        canvas_queue = true
+                                    end
+                                    canvas_disk = new_digest
+                                end
+                            end
+                        end
+                    end
                     if written_ok then
                         exported = exported + 1
                         if #exported_titles < 10 and book.title and tostring(book.title) ~= "" then
@@ -1890,6 +1967,9 @@ function M:runExport(files, opts)
                         end
                         if write_md then
                             written[#written + 1] = md_path
+                        end
+                        if canvas_queue and canvas_path then
+                            written[#written + 1] = canvas_path
                         end
                         if write_txt then
                             written[#written + 1] = txt_path
@@ -1914,6 +1994,9 @@ function M:runExport(files, opts)
                             -- the file as it left our hands: proof that the
                             -- next run needs no copy of it (ownCopy above)
                             disk = md5(content),
+                            canvas_snap = canvas_snap,
+                            canvas_disk = canvas_disk,
+                            canvas_src = canvas_src,
                         }
                         if shared.getBookInfoRemoval(file) then
                             -- the fields are gone from the note: the book

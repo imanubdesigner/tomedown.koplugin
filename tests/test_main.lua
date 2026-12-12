@@ -1312,6 +1312,10 @@ do
     T.check(style_group[12].text == "Page bookmarks", "page bookmarks entry")
     T.check(style_group[12].checked_func() == false, "page bookmarks off by default")
     T.check(style_group[14].text_func() == "Board export: Board section", "board export entry")
+    style_group[14].sub_item_table[3].callback()
+    T.check(style_group[14].text_func() == "Board export: Board section + .canvas",
+        "board export entry reflects active .canvas toggle")
+    style_group[14].sub_item_table[3].callback()
     T.check(style_group[15].text_func() == "Area snapshots: Manual only", "area snapshots entry")
     T.check(style_group[16].text == "Book page", "book page submenu")
     local book_page = style_group[16].sub_item_table
@@ -5284,7 +5288,7 @@ do
         "28: Reset to global style settings disabled when no overrides exist")
 
     local bnh = bstyle[3].sub_item_table_func()
-    T.check(#bnh == 14
+    T.check(#bnh == 15
             and bnh[1].key == "special_marker"
             and bnh[2].key == "highlight_details"
             and bnh[3].key == "highlight_context"
@@ -5297,12 +5301,13 @@ do
             and bnh[10].key == "include_bookmarks"
             and bnh[11].key == "highlight_color"
             and bnh[13].key == "include_handwritten"
-            and bnh[14].key == "board_export",
+            and bnh[14].key == "board_export"
+            and bnh[15].key == "board_canvas",
         "28: Current book -> Notes & highlights hides snapshot_mode on reflowable books")
     ui.paging = {}
     local paged_bstyle = plugin:genBookStyleMenu(FILE)
     local paged_bnh = paged_bstyle[3].sub_item_table_func()
-    T.check(#paged_bnh == 15 and paged_bnh[15].key == "snapshot_mode",
+    T.check(#paged_bnh == 16 and paged_bnh[16].key == "snapshot_mode",
         "28: Current book -> Notes & highlights shows snapshot_mode on paged books")
     ui.paging = nil
 

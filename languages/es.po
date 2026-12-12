@@ -1515,3 +1515,9 @@ msgstr "Sección tablero"
 
 msgid "Inline with highlights"
 msgstr "En línea con los subrayados"
+
+msgid "Export Obsidian .canvas"
+msgstr "Exportar .canvas de Obsidian"
+
+msgid "Export Obsidian .canvas: %1"
+msgstr "Exportar .canvas de Obsidian: %1"
