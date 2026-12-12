@@ -1491,3 +1491,9 @@ msgstr "Pasta sidecar não encontrada para a captura"
 
 msgid "Failed to capture area snapshot"
 msgstr "Falha ao capturar a área"
+
+msgid "Sticky note"
+msgstr "Nota adesiva"
+
+msgid "Card"
+msgstr "Cartão"

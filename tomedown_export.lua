@@ -463,6 +463,25 @@ function M:assignHandwrittenChapters(hw, annotations)
 end
 
 -- collects handwritten/stylus annotations from .sdr and DocSettings
+local function boardKindLabel(kind)
+    if kind == "title" then return _("Title") end
+    if kind == "note" then return _("Sticky note") end
+    return _("Card")
+end
+
+local function formatBoardTies(ties)
+    if type(ties) ~= "table" or #ties == 0 then
+        return nil
+    end
+    local lines = {}
+    for __, tie in ipairs(ties) do
+        local target = tie.to_text or boardKindLabel(tie.to_kind)
+        local suffix = tie.label and (": " .. tie.label) or ""
+        lines[#lines + 1] = "↔ “" .. target .. "”" .. suffix
+    end
+    return table.concat(lines, "\n")
+end
+
 function M:cleanHandwritten(file, ds, raw, document, toc_module)
     local out = {}
     local items = Handwritten.collect(file, ds, raw, document, toc_module)
@@ -478,9 +497,40 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
         end
         local pageno = tonumber(item.pageno) or 0
         local drawing_id = item.drawing_id or ("note-" .. tostring(idx))
+        -- a board passage is a quote, not a drawing: it reads like a highlight;
+        -- text-only board sticky notes/titles also render as text with a pin
+        local quote = trim(item.quote)
+        local item_note = trim(item.note)
+        local tie_text = formatBoardTies(item.board_ties)
+        local combined_note
+        if item_note and tie_text then
+            combined_note = item_note .. "\n" .. tie_text
+        else
+            combined_note = item_note or tie_text
+        end
+        local is_board_text = item.board and not quote
+            and not item.drawing_source and not item.drawing_strokes
+            and not item.merge_hl_dt and not item.merge_hl_pos
+        local is_board_merge = item.board and not quote
+            and not item.drawing_source and not item.drawing_strokes
+            and (item.merge_hl_dt ~= nil or item.merge_hl_pos ~= nil)
+        local out_text = quote
+        local out_note = combined_note
+        if is_board_text then
+            if item_note then
+                out_text = "📌 " .. item_note
+                out_note = tie_text
+            else
+                out_text = "📌 " .. (item.board_kind == "title" and _("Title") or _("Sticky note"))
+                out_note = tie_text
+            end
+        elseif is_board_merge then
+            out_text = trim(item.merge_quote) or ("📌 " .. _("Sticky note"))
+            out_note = combined_note
+        end
         out[#out + 1] = {
-            text = _("Handwritten note"),
-            note = trim(item.note),
+            text = out_text or _("Handwritten note"),
+            note = out_note,
             chapter = trim(item.chapter),
             page = pageLabel(item),
             date = render.fmtDateTime(datetime),
@@ -488,7 +538,12 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             sort_page = pageno,
             sort_time = tostring(datetime or ""),
             special = item.special or nil,
-            handwritten = true,
+            handwritten = (quote == nil and not is_board_text and not is_board_merge),
+            board = item.board,
+            board_kind = item.board_kind,
+            board_ties = item.board_ties,
+            merge_hl_dt = item.merge_hl_dt,
+            merge_hl_pos = item.merge_hl_pos,
             drawing_source = item.drawing_source,
             drawing_strokes = item.drawing_strokes,
             drawing_width = item.drawing_width,
@@ -852,7 +907,24 @@ function M:buildBook(file, live_annotations)
                 or {}
             if #hw > 0 then
                 self:assignHandwrittenChapters(hw, annotations)
+                local remaining_hw = {}
                 for __, h in ipairs(hw) do
+                    local merged = false
+                    if (h.merge_hl_dt or h.merge_hl_pos) and not h.drawing_strokes and not h.drawing_source and h.note then
+                        for ___, a in ipairs(annotations) do
+                            if (h.merge_hl_dt and a.id_seed == h.merge_hl_dt)
+                                    or (h.merge_hl_pos and a.id_pos == h.merge_hl_pos) then
+                                a.note = a.note and (a.note .. "\n" .. h.note) or h.note
+                                merged = true
+                                break
+                            end
+                        end
+                    end
+                    if not merged then
+                        remaining_hw[#remaining_hw + 1] = h
+                    end
+                end
+                for __, h in ipairs(remaining_hw) do
                     annotations[#annotations + 1] = h
                 end
                 sortAnnotationItems(annotations)

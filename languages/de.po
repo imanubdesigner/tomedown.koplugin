@@ -1491,3 +1491,9 @@ msgstr "Sidecar-Ordner für Snapshot nicht gefunden"
 
 msgid "Failed to capture area snapshot"
 msgstr "Aufnahme des Bereichs-Snapshots fehlgeschlagen"
+
+msgid "Sticky note"
+msgstr "Haftnotiz"
+
+msgid "Card"
+msgstr "Karte"

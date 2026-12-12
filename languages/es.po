@@ -1491,3 +1491,9 @@ msgstr "No se encontró la carpeta sidecar para la captura"
 
 msgid "Failed to capture area snapshot"
 msgstr "Error al capturar el área"
+
+msgid "Sticky note"
+msgstr "Nota adhesiva"
+
+msgid "Card"
+msgstr "Tarjeta"
