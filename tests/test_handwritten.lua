@@ -1364,6 +1364,130 @@ do
         T.check(c1["board-q1"] ~= nil and c2["board-q1"] == nil and c2["board-1"] ~= nil,
             "4h.54: inkaway cache invalidates when raw highlights change")
 
+        -- 4h.29-4h.34: # 📌 Board section (PR 2), inline toggle, digest stability, preserve idempotence
+        local BookList = require("ui/widget/booklist")
+        local saved_board_export = shared.getBoardExport()
+        shared.setBoardExport("section")
+        local sec_book_path = bd_books .. "/SectionBook.epub"
+        writeBytes(sec_book_path, "x")
+        writeBytes(sec_book_path .. ".sdr/inkaway.lua",
+            'return {["items"]={},["board"]="' .. STORED .. '"}\n')
+        BookList.registry[sec_book_path] = {
+            partial_md5_checksum = "abc123",
+            doc_props = { display_title = "Section Book", authors = "Tester" },
+            annotations = {
+                { datetime = "2026-01-01 10:00:00", drawer = "lighten", text = "Passo duplicato",
+                  pageno = 12, chapter = "Capitolo 3",
+                  pos0 = "/body/DocFragment[3]/body/p[2]/text().10",
+                  pos1 = "/body/DocFragment[3]/body/p[2]/text().40" },
+            },
+        }
+
+        local sec_vault = bd_root .. "/sec_vault"
+        util.makePath(sec_vault)
+        local built_sec = Export:buildBook(sec_book_path)
+        T.check(built_sec and built_sec.board
+            and built_sec.board.title == "Libro"
+            and #built_sec.annotations == 1 and built_sec.annotations[1].note == nil
+            and #built_sec.board.cards == 5
+            and #built_sec.board.sketches == 1
+            and built_sec.board.images == 1,
+            "4h.29a: buildBook puts all board items in book.board and keeps chapter highlights clean")
+
+        local written_sec = Handwritten.ensureDrawings(built_sec, sec_vault, "drawings")
+        T.check(#written_sec >= 2 and built_sec.board.sketches[1].drawing ~= nil,
+            "4h.29b: ensureDrawings writes board-ink SVG and sets sketch.drawing")
+
+        built_sec.bookmarks = { { text = "A bookmark", page = "5", date = "2026-01-01" } }
+        local md_sec = render.buildBookMd(built_sec, {
+            markers = true,
+            notes_title = "Notes",
+            block_ids = true,
+            no_chapter_label = "No chapter",
+        })
+        local pos_bm = md_sec:find("# Page bookmarks", 1, true)
+        local pos_bd = md_sec:find("# 📌 Board: Libro", 1, true)
+        local pos_end = md_sec:find("<!-- tomedown:end", 1, true)
+        local bd_chunk = pos_bd and pos_end and md_sec:sub(pos_bd, pos_end) or ""
+        local chap_chunk = pos_bd and md_sec:sub(1, pos_bd - 1) or ""
+        local expected_hid = render.blockId("2026-01-01 10:00:00")
+        T.check(pos_bm and pos_bd and pos_end and pos_bm < pos_bd and pos_bd < pos_end
+            and chap_chunk:find("↔", 1, true) == nil
+            and bd_chunk:find("> Passo duplicato", 1, true) ~= nil
+            and bd_chunk:find("[[#^" .. expected_hid .. "]]", 1, true) ~= nil
+            and bd_chunk:find("↔ “Un passo nuovo con due righe”: contraddice", 1, true) ~= nil
+            and bd_chunk:find("> Un passo nuovo", 1, true) ~= nil
+            and bd_chunk:find("- mia glossa", 1, true) ~= nil
+            and bd_chunk:find("## Tema: tempo", 1, true) ~= nil
+            and bd_chunk:find("- 📌 idea sciolta", 1, true) ~= nil
+            and bd_chunk:find("board%-ink%.svg") ~= nil
+            and bd_chunk:find("> %[!note%] 1 image card not exported") ~= nil
+            and md_sec:find("No chapter", 1, true) == nil,
+            "4h.29c: # 📌 Board renders full board (passages, links, ties, notes, titles, sketches) inside markers")
+
+        local md_empty_bd = render.buildBookMd({
+            title = "NoBoard", author = "A", count = 0, annotations = {}, bookmarks = {},
+            board = { title = "Empty", cards = {}, sketches = {}, images = 0 },
+        }, { markers = true, notes_title = "Notes" })
+        T.check(md_empty_bd:find("# 📌 Board", 1, true) == nil,
+            "4h.30: empty board produces no # 📌 Board section")
+
+        shared.setBoardExport("inline")
+        Export.book_cache = nil
+        local built_inline = Export:buildBook(sec_book_path)
+        T.check(built_inline and built_inline.board == nil and #built_inline.annotations >= 4,
+            "4h.31: board_export=inline keeps board items inline with no book.board section")
+        shared.setBoardExport("section")
+        Export.book_cache = nil
+
+        local md_sec2 = render.buildBookMd(built_sec, {
+            markers = true,
+            notes_title = "Notes",
+            block_ids = true,
+            no_chapter_label = "No chapter",
+        })
+        local dig1 = md_sec:match("<!%-%- tomedown:begin body hash=([0-9a-f]+)")
+        local dig2 = md_sec2:match("<!%-%- tomedown:begin body hash=([0-9a-f]+)")
+        T.check(dig1 ~= nil and dig1 == dig2,
+            "4h.32: body digest is stable across identical exports with # 📌 Board")
+
+        -- 4h.33: idempotence with preserve on (manual edit in user zone survives, no duplicates)
+        local user_edited = md_sec:gsub("(## Notes <!%-%- tomedown:notes %-%->\n)", "%1\nMy personal reflection.\n", 1)
+        local merged1 = merge.apply(user_edited, md_sec2, nil, { mode = "preserve", notes_title = "Notes" })
+        local merged2 = merge.apply(merged1, md_sec2, nil, { mode = "preserve", notes_title = "Notes" })
+        local function countSub(s, pat)
+            local n = 0
+            for __ in s:gmatch(pat) do n = n + 1 end
+            return n
+        end
+        T.check(merged2:find("My personal reflection.", 1, true) ~= nil
+            and countSub(merged2, "📌") == countSub(md_sec, "📌")
+            and countSub(merged2, "↔") == countSub(md_sec, "↔")
+            and merged1 == merged2,
+            "4h.33: preserve re-export keeps user zone intact with zero duplicate 📌 or ↔")
+
+        -- 4h.34: preserve on/off/on/off/on cycles (deleted user note does not return)
+        local md_plain = render.buildBookMd(built_sec, {
+            markers = false,
+            block_ids = true,
+            no_chapter_label = "No chapter",
+        })
+        -- on -> user deletes their reflection -> re-export on -> off -> on
+        local user_deleted = merged2:gsub("My personal reflection%.\n", "", 1)
+        local m_on1 = merge.apply(user_deleted, md_sec2, nil, { mode = "preserve", notes_title = "Notes" })
+        local m_off = merge.apply(m_on1, md_plain, nil, { mode = "overwrite", notes_title = "Notes" })
+        -- restoring parked zoned file (m_on1) when preserve turns back on
+        local m_on2 = merge.apply(m_on1, md_sec2, nil, { mode = "preserve", notes_title = "Notes" })
+        T.check(m_on1:find("My personal reflection.", 1, true) == nil
+            and m_off:find("<!-- tomedown:begin", 1, true) == nil
+            and m_off:find("# 📌 Board: Libro", 1, true) ~= nil
+            and m_on2:find("My personal reflection.", 1, true) == nil
+            and m_on2:find("# 📌 Board: Libro", 1, true) ~= nil,
+            "4h.34: preserve on/off/on cycles keep # 📌 Board updated and never resurrect deleted user notes")
+
+        BookList.registry[sec_book_path] = nil
+        shared.setBoardExport(saved_board_export)
+
         store["inkaway_library_dir"] = saved_lib_dir
         package.preload["ffi/sha2"] = saved_sha2_preload
         package.loaded["ffi/sha2"] = saved_sha2_loaded

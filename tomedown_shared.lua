@@ -1261,6 +1261,23 @@ local function getIncludeHandwritten(file)
     return getSetting("include_handwritten", true) ~= false
 end
 
+local function getBoardExport(file)
+    local override = file and getBookStyleOverride(file, "board_export")
+    local mode = override or getSetting("board_export", "section")
+    if mode == "inline" then
+        return "inline"
+    end
+    return "section"
+end
+
+local function setBoardExport(mode)
+    if mode == "inline" then
+        setSetting("board_export", "inline")
+    else
+        setSetting("board_export", nil)
+    end
+end
+
 local function getSnapshotMode(file)
     local override = file and getBookStyleOverride(file, "snapshot_mode")
     local mode = override or getSetting("snapshot_mode", "manual")
@@ -2032,6 +2049,8 @@ return {
     getBookCovers = getBookCovers,
     getIncludeBookmarks = getIncludeBookmarks,
     getIncludeHandwritten = getIncludeHandwritten,
+    getBoardExport = getBoardExport,
+    setBoardExport = setBoardExport,
     getSnapshotMode = getSnapshotMode,
     setSnapshotMode = setSnapshotMode,
     getBookHeading = getBookHeading,

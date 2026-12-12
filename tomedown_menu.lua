@@ -3257,6 +3257,44 @@ function M:genSettingsMenu()
         {
             text_func = function()
                 local labels = {
+                    section = _("Board section"),
+                    inline = _("Inline with highlights"),
+                }
+                local current = shared.getBoardExport()
+                return T(_("Board export: %1"), labels[current] or labels.section)
+            end,
+            sub_item_table = {
+                {
+                    text = _("Board section"),
+                    radio = true,
+                    checked_func = function()
+                        return shared.getBoardExport() == "section"
+                    end,
+                    callback = function()
+                        if shared.getBoardExport() ~= "section" then
+                            shared.setBoardExport("section")
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+                {
+                    text = _("Inline with highlights"),
+                    radio = true,
+                    checked_func = function()
+                        return shared.getBoardExport() == "inline"
+                    end,
+                    callback = function()
+                        if shared.getBoardExport() ~= "inline" then
+                            shared.setBoardExport("inline")
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+            },
+        },
+        {
+            text_func = function()
+                local labels = {
                     manual = _("Manual only"),
                     auto = _("Auto (areas & equations)"),
                     all = _("All PDF highlights"),
@@ -5698,7 +5736,7 @@ function M:genBookStyleMenu(file, target_table)
     local nh_keys = {
         "special_marker", "highlight_details", "highlight_context",
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
-        "chapter_headings", "include_bookmarks", "include_handwritten",
+        "chapter_headings", "include_bookmarks", "include_handwritten", "board_export",
     }
     if is_paged then
         nh_keys[#nh_keys + 1] = "snapshot_mode"
@@ -6090,6 +6128,21 @@ function M:genBookStyleMenu(file, target_table)
             function()
                 setSetting("digest_dirty", true)
             end
+        )
+
+        nh_rows[#nh_rows + 1] = choiceRow(
+            _("Board export: %1"),
+            "board_export",
+            shared.getBoardExport,
+            {
+                section = _("Board section"),
+                inline  = _("Inline with highlights"),
+            },
+            {
+                { val = "section", text = _("Board section") },
+                { val = "inline",  text = _("Inline with highlights") },
+            },
+            false
         )
 
         if is_paged then

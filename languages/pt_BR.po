@@ -1497,3 +1497,21 @@ msgstr "Nota adesiva"
 
 msgid "Card"
 msgstr "Cartão"
+
+msgid "Board"
+msgstr "Quadro"
+
+msgid "1 image card not exported"
+msgstr "1 cartão de imagem não exportado"
+
+msgid "%1 image cards not exported"
+msgstr "%1 cartões de imagem não exportados"
+
+msgid "Board export: %1"
+msgstr "Exportação do quadro: %1"
+
+msgid "Board section"
+msgstr "Seção do quadro"
+
+msgid "Inline with highlights"
+msgstr "Em linha com os destaques"

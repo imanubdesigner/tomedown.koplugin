@@ -1497,3 +1497,21 @@ msgstr "Haftnotiz"
 
 msgid "Card"
 msgstr "Karte"
+
+msgid "Board"
+msgstr "Board"
+
+msgid "1 image card not exported"
+msgstr "1 Bildkarte nicht exportiert"
+
+msgid "%1 image cards not exported"
+msgstr "%1 Bildkarten nicht exportiert"
+
+msgid "Board export: %1"
+msgstr "Board-Export: %1"
+
+msgid "Board section"
+msgstr "Board-Abschnitt"
+
+msgid "Inline with highlights"
+msgstr "Inline bei Markierungen"

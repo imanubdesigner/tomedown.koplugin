@@ -1294,7 +1294,7 @@ end
 -- Notes & highlights: 15 static rows
 do
     local style_group = settings[3].sub_item_table
-    T.check(#style_group == 15, "notes & highlights rows: " .. #style_group)
+    T.check(#style_group == 16, "notes & highlights rows: " .. #style_group)
     T.check(type(style_group[1].text_func) == "function", "special marker row present")
     T.check(T.contains(style_group[1].text_func(), "Callout"),
         "special marker default Callout")
@@ -1311,9 +1311,10 @@ do
     T.check(style_group[10].checked_func() == false, "list-item highlights off by default")
     T.check(style_group[12].text == "Page bookmarks", "page bookmarks entry")
     T.check(style_group[12].checked_func() == false, "page bookmarks off by default")
-    T.check(style_group[14].text_func() == "Area snapshots: Manual only", "area snapshots entry")
-    T.check(style_group[15].text == "Book page", "book page submenu")
-    local book_page = style_group[15].sub_item_table
+    T.check(style_group[14].text_func() == "Board export: Board section", "board export entry")
+    T.check(style_group[15].text_func() == "Area snapshots: Manual only", "area snapshots entry")
+    T.check(style_group[16].text == "Book page", "book page submenu")
+    local book_page = style_group[16].sub_item_table
     T.check(book_page[2].text == "Book cover image" and book_page[2].checked_func() == false,
         "book cover image sits in Book page and starts off")
 end
@@ -1515,7 +1516,7 @@ T.check(notes[3] == nil,
 
 -- Notes & highlights: note formatting and highlights
 local highlights = settings[3].sub_item_table
-T.check(#highlights == 15, "notes & highlights rows: " .. #highlights)
+T.check(#highlights == 16, "notes & highlights rows: " .. #highlights)
 T.check(highlights[7].text == "Every highlight is special",
     "callout entry")
 T.check(highlights[7].checked_func() == false, "callout off by default")
@@ -2600,11 +2601,11 @@ NetworkMgr.connected = true
 uploadSetup()
 plugin:runExport({ FILE }, {})
 T.check(store.tomedown.exports[FILE].hash ~= nil, "hash stored by the export")
-settings[3].sub_item_table[15].sub_item_table[2].callback()
+settings[3].sub_item_table[16].sub_item_table[2].callback()
 T.check(store.tomedown.covers == true, "covers toggled on")
 T.check(store.tomedown.exports[FILE].hash == nil,
     "the covers toggle invalidates the stored hash")
-settings[3].sub_item_table[15].sub_item_table[2].callback()
+settings[3].sub_item_table[16].sub_item_table[2].callback()
 T.check(store.tomedown.covers == false, "covers toggled off again")
 plugin:runExport({ FILE }, {})
 T.check(store.tomedown.exports[FILE].hash ~= nil, "hash back after the export")
@@ -5283,7 +5284,7 @@ do
         "28: Reset to global style settings disabled when no overrides exist")
 
     local bnh = bstyle[3].sub_item_table_func()
-    T.check(#bnh == 13
+    T.check(#bnh == 14
             and bnh[1].key == "special_marker"
             and bnh[2].key == "highlight_details"
             and bnh[3].key == "highlight_context"
@@ -5295,12 +5296,13 @@ do
             and bnh[9].key == "chapter_headings"
             and bnh[10].key == "include_bookmarks"
             and bnh[11].key == "highlight_color"
-            and bnh[13].key == "include_handwritten",
+            and bnh[13].key == "include_handwritten"
+            and bnh[14].key == "board_export",
         "28: Current book -> Notes & highlights hides snapshot_mode on reflowable books")
     ui.paging = {}
     local paged_bstyle = plugin:genBookStyleMenu(FILE)
     local paged_bnh = paged_bstyle[3].sub_item_table_func()
-    T.check(#paged_bnh == 14 and paged_bnh[14].key == "snapshot_mode",
+    T.check(#paged_bnh == 15 and paged_bnh[15].key == "snapshot_mode",
         "28: Current book -> Notes & highlights shows snapshot_mode on paged books")
     ui.paging = nil
 
@@ -5714,8 +5716,8 @@ do
                 and sp_sub[3].enabled_func() == false
                 and sp_sub[4].enabled_func() == false,
             "31: Callout, Alert, ==text== and ==**text**== are disabled in Standard Markdown mode")
-        local card_group = g_style[15].sub_item_table
-        T.check(g_style[15].text == "Book page"
+        local card_group = g_style[16].sub_item_table
+        T.check(g_style[16].text == "Book page"
                 and #card_group == 9
                 and card_group[9].text == "Section styles",
             "31: Book page has 9 fixed rows with Section styles submenu at the bottom")
@@ -6375,7 +6377,7 @@ do
     shared.setBookSynopsis(true)
     shared.setSynopsisMode("collapsed")
     local g_style = plugin:genSettingsMenu()[3].sub_item_table_func()
-    local g_card = g_style[15].sub_item_table
+    local g_card = g_style[16].sub_item_table
     local g_syn_disp = g_card[6]
     T.check(T.contains(g_syn_disp.text_func(), "Expanded")
             and g_syn_disp.sub_item_table[1].enabled_func() == false

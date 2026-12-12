@@ -82,6 +82,7 @@ Menu: **Settings → Notes & highlights**. Per book: **Current book → Format &
 | Chapter headings | Heading 1 | Heading 1, Heading 2, Heading 3, None (continuous list) | Yes | |
 | Page bookmarks | Off | On, Off | Yes | Adds a `# Page bookmarks` section. |
 | Handwritten notes | On | On, Off | Yes | Stylus drawings from `.sdr` folders, as SVG (vector strokes) or PNG (raster drawings). |
+| Board export | Board section | Board section, Inline with highlights | Yes | Places the entire Ink Away board (passages, sticky notes, titles, connections, sketches) in a `# 📌 Board` section at the end of the book note, or inline with highlights. |
 | Area snapshots | Manual only | Manual only, Auto (areas & equations), All PDF highlights | Yes | Manual only exports PNGs just for *Capture area snapshot* rectangles and highlights marked *Snapshot*. |
 
 ## Book page and section styles

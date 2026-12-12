@@ -1422,13 +1422,17 @@ local function collectInkAwayBoard(board, ctx)
         return not (ctx.book_md5 and md5 and md5 ~= ctx.book_md5)
     end
     local exported = {}
+    local image_count = 0
     for __, it in ipairs(board.items) do
         if it.kind == "quote" then
             exported[it.id] = ofThisBook(it)
         elseif it.kind == "note" or it.kind == "title" then
             exported[it.id] = owns_free
+        elseif it.kind == "image" and owns_free then
+            image_count = image_count + 1
         end
     end
+    local board_images = image_count > 0 and image_count or nil
 
     local ties, tie_ids = {}, {}
     for __, st in ipairs(board.strings) do
@@ -1527,6 +1531,9 @@ local function collectInkAwayBoard(board, ctx)
                 drawing_id = ctx.uniqueId(id_base .. tostring(it.id)),
                 board = true,
                 board_kind = kind,
+                board_title = board.title,
+                board_images = board_images,
+                board_order = it.z,
             }
         end
 
@@ -1539,23 +1546,21 @@ local function collectInkAwayBoard(board, ctx)
             if #strokes > 0 then
                 ctx.emit(base("board-"), strokes)
             end
-        elseif note or card_ties or #strokes > 0 then
-            if is_dup and (note or card_ties) then
-                local e = base("board-")
-                e.note, e.board_ties = note, card_ties
-                e.merge_hl_dt = src.hl_dt or (matched_hl and matched_hl.datetime) or nil
-                e.merge_hl_pos = pos0
-                -- shown as a passage if the highlight is not in the export
-                e.merge_quote = trim(matched_hl.text) or quote
-                ctx.emit(e, nil)
-                if #strokes > 0 then
-                    ctx.emit(base("board-"), strokes)
-                end
-            else
-                local e = base("board-")
-                e.note, e.board_ties = note, card_ties
-                ctx.emit(e, #strokes > 0 and strokes or nil)
+        elseif is_dup then
+            local e = base("board-")
+            e.note, e.board_ties = note, card_ties
+            e.merge_hl_dt = src.hl_dt or (matched_hl and matched_hl.datetime) or nil
+            e.merge_hl_pos = pos0
+            e.merge_quote = trim(matched_hl.text) or quote
+            e.board_dup_only = (note == nil and card_ties == nil and #strokes == 0) or nil
+            ctx.emit(e, nil)
+            if #strokes > 0 then
+                ctx.emit(base("board-"), strokes)
             end
+        elseif note or card_ties or #strokes > 0 then
+            local e = base("board-")
+            e.note, e.board_ties = note, card_ties
+            ctx.emit(e, #strokes > 0 and strokes or nil)
         end
     end
 
@@ -1571,7 +1576,15 @@ local function collectInkAwayBoard(board, ctx)
         end
     end
     if #ink_strokes > 0 then
-        ctx.emit({ drawing_id = ctx.uniqueId("board-ink"), datetime = ctx.datetime }, ink_strokes)
+        ctx.emit({
+            drawing_id = ctx.uniqueId("board-ink"),
+            datetime = ctx.datetime,
+            board = true,
+            board_kind = "ink",
+            board_title = board.title,
+            board_images = board_images,
+            board_order = #board.items + 1,
+        }, ink_strokes)
     end
 end
 
@@ -2280,9 +2293,13 @@ function handwritten.collect(file, ds, raw, document, toc_module)
             quote = trim(item.quote),
             board = item.board,
             board_kind = item.board_kind,
+            board_title = item.board_title,
+            board_images = item.board_images,
+            board_order = item.board_order,
             merge_hl_dt = item.merge_hl_dt,
             merge_hl_pos = item.merge_hl_pos,
             merge_quote = item.merge_quote,
+            board_dup_only = item.board_dup_only,
             board_ties = item.board_ties,
             special = item.tomedown_special or nil,
             drawing_source = img_file and img_file.path or nil,
@@ -2523,7 +2540,7 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
     local uploaded_assets = not force and opts and opts.uploaded_assets or nil
     local pending_uploads = opts and opts.pending_uploads or nil
 
-    for __, a in ipairs(book.annotations) do
+    local function processDrawing(a)
         if a.handwritten and a.drawing_id then
             local rel = handwritten.relPath(leaf, a.drawing_id, a.drawing_ext, sub)
             local abs_target = dir .. "/" .. rel
@@ -2574,6 +2591,18 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
                 a.drawing = in_subdir and ("../" .. rel) or rel
                 written[#written + 1] = abs_target
             end
+        end
+    end
+
+    for __, a in ipairs(book.annotations) do
+        processDrawing(a)
+    end
+    if type(book.board) == "table" then
+        for __, c in ipairs(book.board.cards or {}) do
+            processDrawing(c)
+        end
+        for __, sk in ipairs(book.board.sketches or {}) do
+            processDrawing(sk)
         end
     end
 
