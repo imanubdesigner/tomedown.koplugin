@@ -475,7 +475,9 @@ local function formatBoardTies(ties)
     end
     local lines = {}
     for __, tie in ipairs(ties) do
-        local target = tie.to_text or boardKindLabel(tie.to_kind)
+        local target = tie.to_text
+            or (tie.to_handwritten and _("Handwritten note"))
+            or boardKindLabel(tie.to_kind)
         local suffix = tie.label and (": " .. tie.label) or ""
         lines[#lines + 1] = "↔ “" .. target .. "”" .. suffix
     end
@@ -557,7 +559,8 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             drawing_ext = item.drawing_ext or "png",
             drawing_id = drawing_id,
             drawing_digest = item.drawing_digest,
-            id_seed = item.datetime or ("hw:" .. tostring(drawing_id)),
+            id_seed = item.board and ("board:" .. tostring(drawing_id))
+                or item.datetime or ("hw:" .. tostring(drawing_id)),
             id_pos = pos or ("p:" .. tostring(pageno)),
             id_text = "handwritten:" .. tostring(drawing_id),
         }
@@ -661,7 +664,7 @@ local function hashBook(title, author, annotations, meta, bookmarks, board)
         -- so the next export rewrites all the .md files with the new layout
         -- (render options stay out of here on purpose, see
         -- invalidateExportHashes)
-        "fmt:8",
+        "fmt:9",
         "title:" .. tostring(title or ""),
         "author:" .. tostring(author or ""),
         "count:" .. tostring(#annotations),
@@ -716,6 +719,8 @@ local function hashBook(title, author, annotations, meta, bookmarks, board)
                 table.concat(tie_parts, "\30"),
                 tostring(c.drawing_id or ""),
                 tostring(c.drawing_digest or ""),
+                -- the image card's name is its Markdown alt text
+                tostring(c.label or ""),
             }, "\31")
         end
         for __, sk in ipairs(board.sketches or {}) do
@@ -987,6 +992,7 @@ function M:buildBook(file, live_annotations)
                                 kind = h.board_kind,
                                 quote = h.board_quote,
                                 text = h.board_body,
+                                label = h.board_label,
                                 ties = h.board_ties,
                                 hl_id_seed = h.hl_id_seed,
                                 handwritten = h.handwritten,
@@ -1930,25 +1936,44 @@ function M:runExport(files, opts)
                             local cpath = dir .. "/" .. book.base .. ".canvas"
                             local fresh_canvas = Handwritten.buildCanvas(bd, {
                                 book_md_rel = book.base .. ".md",
+                                vault_prefix = shared.resolveBoardCanvasVaultFolder(dir),
                                 block_ids = render_opts.block_ids,
                                 scale = shared.getBoardCanvasScale(file),
+                                edge_anchor = shared.getBoardCanvasEdges(file),
                                 drawing_rel_by_id = draw_rel_by_id,
                                 hl_id_by_seed = hl_id_by_seed,
                                 hl_id_by_pos = hl_id_by_pos,
                             })
-                            local existing_canvas, snap_in = nil, nil
+                            local existing_canvas, local_canvas, snap_in, pulled = nil, nil, nil, false
                             if preserve then
-                                local local_canvas = readIfExists(cpath)
-                                existing_canvas = mergeBase(book.base .. ".canvas", cpath, local_canvas, true)
-                                snap_in = canvas_snap
+                                local_canvas = readIfExists(cpath)
+                                existing_canvas, pulled = mergeBase(book.base .. ".canvas", cpath, local_canvas, true)
+                                -- a cloud copy descends from the last upload,
+                                -- not from what was written here since
+                                snap_in = pulled and record and record.canvas_cloud_snap
+                                    or canvas_snap
                             end
                             if not unread[cpath] then
+                                local pull_opts
+                                if pulled then
+                                    -- never-uploaded local nodes must survive
+                                    -- a cloud copy pulled from another device
+                                    pull_opts = {
+                                        local_canvas = local_canvas,
+                                        local_snap = canvas_snap,
+                                        cloud_snap = record and record.canvas_cloud_snap,
+                                        keep_unsynced_local = not (record and record.canvas_cloud_snap),
+                                    }
+                                end
                                 local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
-                                    cpath, existing_canvas, fresh_canvas, snap_in)
+                                    cpath, existing_canvas, fresh_canvas, snap_in, pull_opts)
                                 if cinfo and cinfo.invalid_json then
                                     backups = backups + 1
                                 elseif cok and encoded then
                                     local new_digest = md5(encoded)
+                                    if pulled then
+                                        Handwritten.carryCanvasFlags(new_snap, canvas_snap)
+                                    end
                                     canvas_snap = new_snap
                                     canvas_src = canvas_bd_sig
                                     if opts.force or not canvas_disk or canvas_disk ~= new_digest then
@@ -1995,6 +2020,7 @@ function M:runExport(files, opts)
                             -- next run needs no copy of it (ownCopy above)
                             disk = md5(content),
                             canvas_snap = canvas_snap,
+                            canvas_cloud_snap = record and record.canvas_cloud_snap or nil,
                             canvas_disk = canvas_disk,
                             canvas_src = canvas_src,
                         }

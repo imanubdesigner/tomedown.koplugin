@@ -82,7 +82,7 @@ Menu: **Settings → Notes & highlights**. Per book: **Current book → Format &
 | Chapter headings | Heading 1 | Heading 1, Heading 2, Heading 3, None (continuous list) | Yes | |
 | Page bookmarks | Off | On, Off | Yes | Adds a `# Page bookmarks` section. |
 | Handwritten notes | On | On, Off | Yes | Stylus drawings from `.sdr` folders, as SVG (vector strokes) or PNG (raster drawings). |
-| Board export | Board section | Board section, Inline with highlights | Yes | Places the entire Ink Away board (passages, sticky notes, titles, connections, sketches) in a `# 📌 Board` section at the end of the book note, or inline with highlights. Includes optional *Export Obsidian .canvas* (JSON Canvas 1.0 alongside the `.md`, preserving user layout/edits; coordinate scale defaults to `1` via `board_canvas_scale`). |
+| Board export | Board section | Board section, Inline with highlights | Yes | Places the entire Ink Away board (passages, sticky notes, titles, connections, sketches) in a `# 📌 Board` section at the end of the book note, or inline with highlights. Includes optional *Export Obsidian .canvas* (JSON Canvas 1.0 alongside the `.md`, preserving user layout, colors, labels, sides and arrowheads). Canvas options: coordinate scale defaults to `1` (`board_canvas_scale`), connections anchor to facing sides or top pins (`board_canvas_edges`), and `board_canvas_vault_folder` sets the folder inside the vault — auto-detected from `.obsidian` when empty — so file links resolve when the export folder is a vault subfolder. |
 | Area snapshots | Manual only | Manual only, Auto (areas & equations), All PDF highlights | Yes | Manual only exports PNGs just for *Capture area snapshot* rectangles and highlights marked *Snapshot*. |
 
 ## Book page and section styles

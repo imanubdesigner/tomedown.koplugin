@@ -1418,7 +1418,7 @@ do
             and bd_chunk:find("↔ “Un passo nuovo con due righe”: contraddice", 1, true) ~= nil
             and bd_chunk:find("> Un passo nuovo", 1, true) ~= nil
             and bd_chunk:find("- mia glossa", 1, true) ~= nil
-            and bd_chunk:find("## Tema: tempo", 1, true) ~= nil
+            and bd_chunk:find("**Tema: tempo**", 1, true) ~= nil
             and bd_chunk:find("- 📌 idea sciolta", 1, true) ~= nil
             and bd_chunk:find("board%-ink%.svg") ~= nil
             and bd_chunk:find("> %[!note%] 1 image card not exported") ~= nil
@@ -1834,11 +1834,945 @@ do
         T.check(e_before.edges[2].id == "td-e-2-3-1" and e_after.edges[1].id == "td-e-2-3-1",
             "4h.62: edge IDs use per-pair counters and stay stable when earlier strings are removed")
 
-        -- 4h.63: default red string color (#c0392b), top attachment sides, and user side preservation
-        local cv_def = Handwritten.buildCanvas(Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway"), {})
-        T.check(cv_def.edges[1].color == "#c0392b"
-            and cv_def.edges[1].fromSide == "top" and cv_def.edges[1].toSide == "top",
-            "4h.63: default string gets corkboard red color and top/top pin sides")
+        -- 4h.63: exact Ink Away default red (#c82630), facing sides default, top option, title min-width
+        local lb_def = Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway")
+        local cv_def = Handwritten.buildCanvas(lb_def, {})
+        local cv_top = Handwritten.buildCanvas(lb_def, { edge_anchor = "top" })
+        local cv_short_title = Handwritten.buildCanvas({
+            u = 1,
+            items = { { id = 1, kind = "title", x = 0, y = 0, w = 80, h = 60, text = "thanks" } },
+            strings = {},
+        }, {})
+        T.check(cv_def.edges[1].color == "#c82630"
+            and cv_def.edges[1].fromSide == "right" and cv_def.edges[1].toSide == "left"
+            and cv_top.edges[1].fromSide == "top" and cv_top.edges[1].toSide == "top"
+            and cv_short_title.nodes[1].width >= 160,
+            "4h.63: default red #c82630, facing/top edge anchor option, and title min-width prevent clipping")
+
+        -- 4h.64-4h.69: Emir beta review fixes
+        local emir_img = bd_lib .. "/.attachments/" .. DIGEST:sub(1, 20) .. "/tripod.png"
+        writeBytes(emir_img, "\137PNG\13\10\26\10stub")
+        local tripod_orig = STORED_OUTSIDE:gsub("Libro%.inkaway", "tripod.png")
+        package.loaded["ffi/sha2"] = nil
+        package.preload["ffi/sha2"] = function()
+            return {
+                md5 = saved_sha2_loaded and saved_sha2_loaded.md5,
+                sha256 = function(s) return (s == STORED_OUTSIDE or s == photo_orig or s == tripod_orig) and DIGEST or ("00"):rep(32) end,
+            }
+        end
+        local emir_path = bd_lib .. "/Boards/EmirBusy.inkaway"
+        writeBytes(emir_path, [[return {
+            ["kind"]="board", ["v"]=1,
+            ["book"]={["md5"]="abc123", ["title"]="War of the Worlds"},
+            ["board"]={["u"]=1, ["strings"]={
+                {["a"]=1, ["b"]=2, ["t"]="vertical"},
+                {["a"]=1, ["b"]=4, ["t"]="handwritten"},
+                {["a"]=1, ["b"]=5, ["t"]="illustration"}}},
+            ["items"]={
+                {["id"]=1, ["k"]="quote", ["x"]=0, ["y"]=0, ["w"]=300, ["h"]=200, ["t"]="And this Thing I saw!",
+                 ["src"]={["md5"]="abc123", ["hl"]={["dt"]="2026-01-01 10:00:00"}},
+                 ["ops"]={{["kind"]="ink", ["pts"]={10, 10, 80, 30}}}},
+                {["id"]=2, ["k"]="note", ["x"]=0, ["y"]=350, ["w"]=300, ["h"]=200, ["t"]="Compare\n# not a heading\n#realtag"},
+                {["id"]=3, ["k"]="note", ["x"]=400, ["y"]=350, ["w"]=300, ["h"]=200, ["t"]="Second sticky"},
+                {["id"]=4, ["k"]="note", ["x"]=-350, ["y"]=0, ["w"]=200, ["h"]=200, ["t"]="",
+                 ["ops"]={{["kind"]="ink", ["pts"]={5, 5, 50, 50}}}},
+                {["id"]=5, ["k"]="image", ["x"]=-350, ["y"]=300, ["w"]=200, ["h"]=200, ["t"]="A tripod", ["path"]="]] .. tripod_orig .. [["},
+                {["id"]=6, ["k"]="ink", ["x"]=0, ["y"]=700, ["ops"]={{["kind"]="ink", ["pts"]={0, 0, 60, 60}}}},
+                {["id"]=7, ["k"]="ink", ["x"]=300, ["y"]=700, ["ops"]={{["kind"]="ink", ["pts"]={0, 0, 80, 40}}}}}
+        }]])
+        local emir_entries, emir_book = collectBoardWith(emir_path)
+        local emir_by_id = byId(emir_entries)
+        local emir_clean = byId(Export:cleanHandwritten(emir_book, DS, RAW, nil, nil))
+        -- 4h.64: unique id_seed -> unique block IDs on sticky notes
+        local id2 = render.blockId(emir_clean["board-2"].id_seed)
+        local id3 = render.blockId(emir_clean["board-3"].id_seed)
+        local id4 = render.blockId(emir_clean["board-4"].id_seed)
+        T.check(id2 ~= id3 and id2 ~= id4 and id3 ~= id4,
+            "4h.64: every board sticky note gets a unique block ID")
+
+        -- 4h.65: leading # escaped in Board section, #realtag preserved, groups separated by ---
+        local md_emir = render.buildBookMd({
+            title = "War", author = "Wells", count = 0, annotations = {}, bookmarks = {},
+            board = {
+                title = "War of the Worlds",
+                cards = {
+                    { kind = "quote", quote = "And this Thing I saw!", ties = emir_by_id["board-1"].board_ties },
+                    { kind = "quote", quote = "# Out of the pit" },
+                    { kind = "note", text = "Compare\n# not a heading\n#realtag", id_seed = emir_clean["board-2"].id_seed },
+                    { kind = "note", text = "Second sticky", id_seed = emir_clean["board-3"].id_seed },
+                    { kind = "note", text = nil, drawing = "drawings/War - board-4.svg", id_seed = emir_clean["board-4"].id_seed },
+                },
+                sketches = {},
+            },
+        }, { block_ids = true })
+        T.check(md_emir:find("\\# not a heading", 1, true) ~= nil
+            and md_emir:find("- 📌 Compare ^" .. id2, 1, true) ~= nil
+            and md_emir:find("  - #realtag", 1, true) ~= nil
+            and md_emir:find("> \\# Out of the pit", 1, true) ~= nil
+            and md_emir:find("---\n\n- 📌 Compare", 1, true) ~= nil
+            and md_emir:find("- 📌 ![Handwritten note](drawings/War%20-%20board-4.svg)", 1, true) ~= nil,
+            "4h.65: # headings escaped in notes and quotes, #tags kept, groups separated, handwritten sticky omits fake label")
+
+        -- 4h.66-4h.68: end-to-end buildBook + ensureDrawings + buildCanvas (real drawing IDs incl. board-1-2)
+        local emir_vault = bd_root .. "/emir_vault"
+        util.makePath(emir_vault)
+        BookList.registry[emir_book] = {
+            partial_md5_checksum = "abc123",
+            doc_props = { display_title = "War", authors = "Wells" },
+            annotations = RAW,
+        }
+        Export.book_cache = nil
+        local built_emir = Export:buildBook(emir_book)
+        Handwritten.ensureDrawings(built_emir, emir_vault, "drawings")
+        local emir_draw_rel = {}
+        for __, c in ipairs(built_emir.board and built_emir.board.cards or {}) do
+            if c.drawing_id and (c.drawing_vault_rel or c.drawing) then
+                emir_draw_rel[c.drawing_id] = c.drawing_vault_rel or c.drawing
+            end
+        end
+        for __, sk in ipairs(built_emir.board and built_emir.board.sketches or {}) do
+            if sk.drawing_id and (sk.drawing_vault_rel or sk.drawing) then
+                emir_draw_rel[sk.drawing_id] = sk.drawing_vault_rel or sk.drawing
+            end
+        end
+        BookList.registry[emir_book] = nil
+        local lb_emir = Handwritten.loadBoard(emir_path)
+        local cv_emir = Handwritten.buildCanvas(lb_emir, {
+            book_md_rel = "Wells - War.md",
+            block_ids = true,
+            scale = 1,
+            hl_id_by_seed = { ["2026-01-01 10:00:00"] = render.blockId("2026-01-01 10:00:00") },
+            drawing_rel_by_id = emir_draw_rel,
+        })
+        local by_em = {}
+        for __, n in ipairs(cv_emir.nodes) do by_em[n.id] = n end
+
+        -- 4h.65b: the canvas text node is Markdown too, so "#" lines are escaped
+        -- exactly like the .md; a title keeps its intentional "# " heading
+        local cv_title_check = Handwritten.buildCanvas({ u = 1, strings = {},
+            items = { { id = 9, kind = "title", x = 0, y = 0, w = 300, h = 60, text = "Theme" } } }, {})
+        local by_t = {}
+        for __, n in ipairs(cv_title_check.nodes) do by_t[n.id] = n end
+        T.check(by_em["td-note-2"] and by_em["td-note-2"].text:find("\\# not a heading", 1, true) ~= nil
+            and by_em["td-note-2"].text:find("#realtag", 1, true) ~= nil
+            and by_em["td-note-2"].text:find("\\#realtag", 1, true) == nil
+            and by_t["td-title-9"] and by_t["td-title-9"].text == "# Theme",
+            "4h.65b: canvas text nodes escape leading # like the Markdown, titles stay headings")
+
+        -- 4h.65c: a board written on Windows keeps no CR inside a canvas node
+        local cv_crlf = Handwritten.buildCanvas({ u = 1, strings = {},
+            items = { { id = 8, kind = "note", x = 0, y = 0, w = 300, h = 200,
+                text = "one\r\n# two\r\nthree" } } }, {})
+        local by_crlf = {}
+        for __, n in ipairs(cv_crlf.nodes) do by_crlf[n.id] = n end
+        T.check(by_crlf["td-note-8"] and by_crlf["td-note-8"].text == "one\n\\# two\nthree",
+            "4h.65c: canvas notes normalize CRLF before escaping")
+        T.check(by_em["td-note-4"] and by_em["td-note-4"].color == "#ffec80"
+            and by_em["td-note-4"].text:find("![[drawings/", 1, true) == 1
+            and by_em["td-note-4"].text:find("board-4.svg]]", 1, true) ~= nil
+            and by_em["td-cardink-1"] and by_em["td-cardink-1"].type == "file"
+            and by_em["td-cardink-1"].file:find("board-1-2.svg", 1, true) ~= nil,
+            "4h.66: end-to-end canvas embeds handwriting SVG inside yellow sticky and companion node for dup-hl passage ink")
+
+        T.check(cv_emir.edges[1] and cv_emir.edges[1].fromSide == "bottom" and cv_emir.edges[1].toSide == "top",
+            "4h.67: vertical connection attaches bottom->top")
+
+        T.check(emir_by_id["board-ink-6"] ~= nil and emir_by_id["board-ink-7"] ~= nil
+            and by_em["td-ink-6"] and by_em["td-ink-6"].x == 0 and by_em["td-ink-6"].width == 60
+            and by_em["td-ink-7"] and by_em["td-ink-7"].x == 300 and by_em["td-ink-7"].width == 80,
+            "4h.68: multiple ink items export as separate SVGs and separate canvas nodes at their own bboxes")
+
+        -- 4h.69: ties to resolved image and handwritten-only sticky note in Markdown
+        local q1_note = emir_clean["board-1"] and emir_clean["board-1"].note or ""
+        T.check(q1_note:find("“tripod.png”: illustration", 1, true) ~= nil
+            and q1_note:find("“Handwritten note”: handwritten", 1, true) ~= nil,
+            "4h.69: Markdown ties include resolved image filename and label handwritten sticky as Handwritten note")
+
+        -- 4h.69b: the image card carries its own file name for the alt text
+        local md_img_name = render.buildBookMd({ title = "T", author = "A", count = 0,
+            annotations = {}, bookmarks = {},
+            board = { cards = {
+                { kind = "image", label = "tripod.png", drawing = "drawings/T - board-img-5.png" },
+            } } }, {})
+        T.check(emir_by_id["board-img-5"] and emir_by_id["board-img-5"].board_label == "tripod.png"
+            and md_img_name:find("![tripod.png](", 1, true) ~= nil,
+            "4h.69b: image card alt text uses the file name instead of the generic Card")
+
+        -- 4h.69c: a caption in the card's text does not hide the image name
+        T.check(emir_by_id["board-img-5"] and emir_by_id["board-img-5"].board_label == "tripod.png",
+            "4h.69c: the image file name wins over a caption for the card label")
+
+        -- 4h.70: mergeCanvas keeps ⚠ removed-modified node permanently across Export 2 AND Export 3
+        local base_cv = {
+            nodes = { { id = "td-note-1", type = "text", text = "orig", x = 0, y = 0, width = 200, height = 100 } },
+            edges = {},
+        }
+        local m_e1, s_e1 = Handwritten.mergeCanvas(nil, base_cv, nil)
+        m_e1.nodes[1].x = 500 -- user moves card in Obsidian
+        local m_e2, s_e2 = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_e1), base_cv, s_e1)
+        -- Now user deletes card in Ink Away; export twice (Export 3 and Export 4)
+        local empty_cv = { nodes = {}, edges = {} }
+        local m_e3, s_e3 = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_e2), empty_cv, s_e2)
+        local m_e4 = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_e3), empty_cv, s_e3)
+        T.check(#m_e3.nodes == 1 and m_e3.nodes[1].text == "⚠ orig"
+            and #m_e4.nodes == 1 and m_e4.nodes[1].text == "⚠ orig",
+            "4h.70: user-modified node deleted in Ink Away survives both Export 3 and Export 4 with ⚠")
+
+        -- 4h.71: multi-line sticky note places ^hl- at the end of the first paragraph (before nested bullets)
+        local md_ml = render.buildBookMd({
+            title = "ML", author = "A", count = 0, annotations = {}, bookmarks = {},
+            board = {
+                cards = {
+                    { kind = "note", text = "Compare with the\nheat-ray scene\n- page 40\n# not a heading", id_seed = "board:ml-1" },
+                },
+            },
+        }, { block_ids = true })
+        local ml_id = render.blockId("board:ml-1")
+        T.check(md_ml:find("- 📌 Compare with the ^" .. ml_id
+            .. "\n  - heat-ray scene\n  - page 40\n  - \\# not a heading", 1, true) ~= nil,
+            "4h.71: multi-line sticky keeps one bullet per line and the block id on the note bullet")
+
+        -- 4h.72: td-cardink sits below td-quote without overlapping, and text-mode quote keeps typed ops gloss
+        local q_node, ci_node = by_em["td-quote-1"], by_em["td-cardink-1"]
+        local lb_libro = Handwritten.loadBoard(bd_lib .. "/Boards/Libro.inkaway")
+        local cv_gloss = Handwritten.buildCanvas(lb_libro, { block_ids = false, scale = 1 })
+        local q2_gloss
+        for __, n in ipairs(cv_gloss.nodes) do
+            if n.id == "td-quote-2" then q2_gloss = n end
+        end
+        T.check(q_node and ci_node
+            and ci_node.x >= q_node.x and ci_node.x + ci_node.width <= q_node.x + q_node.width
+            and ci_node.y >= q_node.y and ci_node.y + ci_node.height <= q_node.y + q_node.height
+            and q2_gloss and q2_gloss.text:find("mia glossa", 1, true) ~= nil,
+            "4h.72: td-cardink sits inside the passage card and text-mode quote keeps typed ops gloss")
+
+        -- 4h.73: buildBookTxt renders book.board content
+        local txt_bd = render.buildBookTxt({
+            title = "TxtBook", author = "A", count = 0, annotations = {}, bookmarks = {},
+            board = {
+                title = "My Board",
+                cards = {
+                    { kind = "title", text = "Theme" },
+                    { kind = "quote", quote = "A passage", text = "A gloss", ties = { { to_text = "Idea", label = "links" } } },
+                    { kind = "note", text = "Idea" },
+                },
+            },
+        }, {})
+        T.check(txt_bd:find("Board: My Board", 1, true) ~= nil
+            and txt_bd:find("A passage", 1, true) ~= nil
+            and txt_bd:find("NOTE: A gloss", 1, true) ~= nil
+            and txt_bd:find('<-> "Idea": links', 1, true) ~= nil,
+            "4h.73: buildBookTxt exports board title, passages, glosses, notes, and ties")
+
+        -- 4h.74: reuploadAll includes .canvas and reconcilePending holds back .canvas on failed fetch
+        local Upload = require("tomedown_upload")
+        local up_dir = bd_root .. "/up_all_test"
+        util.makePath(up_dir)
+        writeBytes(up_dir .. "/Book.md", "md")
+        local up_cv = up_dir .. "/Book.canvas"
+        writeBytes(up_cv, '{"nodes":[],"edges":[]}')
+        local captured_all = {}
+        local up_obj = setmetatable({
+            getLocalDir = function() return up_dir end,
+            getServer = function() return { name = "dav" } end,
+            showProgress = function() return {} end,
+            uploadPaths = function(_, _, paths) captured_all = paths or {} end,
+            markPendingUploads = function() end,
+            fetchRemote = function(_, _, p)
+                if p:sub(-7) == ".canvas" then return nil, "failed" end
+                return nil, "absent"
+            end,
+        }, { __index = Upload })
+        local saved_up_flag = store.tomedown and store.tomedown.upload
+        local saved_cm_flag = store.tomedown and store.tomedown.cloud_merge
+        local saved_pr_flag = store.tomedown and store.tomedown.preserve
+        store.tomedown = store.tomedown or {}
+        store.tomedown.upload = true
+        store.tomedown.cloud_merge = false
+        store.tomedown.preserve = true
+        up_obj:reuploadAll()
+        store.tomedown.cloud_merge = true
+        local ready_r, held_r = up_obj:reconcilePending({ name = "dav" }, { up_cv }, up_dir)
+        store.tomedown.upload = saved_up_flag
+        store.tomedown.cloud_merge = saved_cm_flag
+        store.tomedown.preserve = saved_pr_flag
+        local found_cv = false
+        for __, p in ipairs(captured_all) do
+            if p:sub(-7) == ".canvas" then found_cv = true end
+        end
+        T.check(found_cv and #ready_r == 0 and #held_r == 1 and held_r[1] == up_cv,
+            "4h.74: reuploadAll includes .canvas and reconcilePending holds back .canvas on failed fetch")
+
+        -- 4h.75a-f: 3-way canvas merge & cloud regression scenarios
+        ;(function()
+        local b_init = {
+            u = 1,
+            items = {
+                { id = 1, kind = "note", x = 0, y = 0, w = 200, h = 150, text = "A", color = "#ffec80" },
+                { id = 2, kind = "note", x = 300, y = 0, w = 200, h = 150, text = "B", color = "#ffec80" },
+                { id = 3, kind = "note", x = 600, y = 0, w = 200, h = 150, text = "C", color = "#ffec80" },
+            },
+            strings = {
+                { a = 1, b = 2, label = "e1", color = "#c82630" },
+                { a = 2, b = 3, label = "e2", color = "#c82630" },
+            },
+        }
+        local f0 = Handwritten.buildCanvas(b_init, {})
+        local m0, s0 = Handwritten.mergeCanvas(nil, f0, nil)
+        local e0 = Handwritten.encodeCanvas(m0)
+
+        -- 4h.75a: card moved on board, canvas untouched by user -> applies new position
+        b_init.items[1].x = 120
+        local f_a = Handwritten.buildCanvas(b_init, {})
+        local m_a, s_a = Handwritten.mergeCanvas(e0, f_a, s0)
+        T.check(m_a.nodes[1].x == 120,
+            "4h.75a: card moved on board updates untouched canvas node")
+
+        -- 4h.75b: node moved in Obsidian -> keeps user position even when board moves again
+        m_a.nodes[1].x = 999
+        local e_b = Handwritten.encodeCanvas(m_a)
+        b_init.items[1].x = 240
+        local f_b = Handwritten.buildCanvas(b_init, {})
+        local m_b, s_b = Handwritten.mergeCanvas(e_b, f_b, s_a)
+        T.check(m_b.nodes[1].x == 999,
+            "4h.75b: node moved in Obsidian keeps user coordinates when board moves")
+
+        -- 4h.75c: edge recolored by user (kept) + edge deleted by user (stays deleted)
+        m_b.edges[2].color = "#00aa00"
+        table.remove(m_b.edges, 1) -- user deletes td-e-1-2-1
+        local m_c, s_c = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_b), f_b, s_b)
+        T.check(#m_c.edges == 1 and m_c.edges[1].id == "td-e-2-3-1" and m_c.edges[1].color == "#00aa00",
+            "4h.75c: user edge recolor is preserved and user-deleted edge stays deleted")
+
+        -- 4h.75d: removing earlier string on board keeps surviving edge ID & user color intact
+        local b_rem = { u = 1, items = b_init.items, strings = { { a = 2, b = 3, label = "e2", color = "#c82630" } } }
+        local m_d = Handwritten.mergeCanvas(Handwritten.encodeCanvas(m_c), Handwritten.buildCanvas(b_rem, {}), s_c)
+        T.check(#m_d.edges == 1 and m_d.edges[1].id == "td-e-2-3-1" and m_d.edges[1].color == "#00aa00",
+            "4h.75d: removing earlier string preserves surviving edge ID and user color")
+
+        -- 4h.75e: canvas created by previous version (legacy string-only snapshot) upgrades cleanly
+        local legacy_snap = { nodes = { ["td-note-1"] = "old_md5" }, edges = { ["td-e-1-2-1"] = "old_edge_md5" } }
+        local m_e = Handwritten.mergeCanvas(e0, f_b, legacy_snap)
+        T.check(m_e.nodes[1].x == 240 and m_e.edges[1].color == "#c82630",
+            "4h.75e: legacy string-only snapshot upgrades geometry and colors cleanly")
+
+        -- 4h.75f: cloud copy older than local (matches cloudBase) -> local canvas wins in reconcilePending
+        local cl_dir = bd_root .. "/cloud_older_test"
+        util.makePath(cl_dir)
+        local cl_cv = cl_dir .. "/Book.canvas"
+        local stale_remote = '{"nodes":[],"edges":[]}\n'
+        local newer_local = '{"nodes":[{"id":"td-note-1","type":"text","x":10,"y":10,"width":200,"height":100,"text":"new"}],"edges":[]}\n'
+        writeBytes(cl_cv, newer_local)
+        local md5_fn = (saved_sha2_loaded and saved_sha2_loaded.md5) or require("ffi/sha2").md5
+        local cl_up = setmetatable({
+            cloudBase = function() return { ["Book.canvas"] = md5_fn(stale_remote) } end,
+            fetchRemote = function() return stale_remote, "ok" end,
+        }, { __index = Upload })
+        store.tomedown.cloud_merge = true
+        store.tomedown.preserve = true
+        local cl_ready, cl_held = cl_up:reconcilePending({ name = "dav" }, { cl_cv }, cl_dir)
+        store.tomedown.cloud_merge = saved_cm_flag
+        store.tomedown.preserve = saved_pr_flag
+        T.check(#cl_ready == 1 and #cl_held == 0 and T.readFile(cl_cv) == newer_local,
+            "4h.75f: stale cloud copy matching cloudBase does not overwrite newer local canvas")
+
+        -- 4h.76a-c: Obsidian edge defaults, sticky/label edits, and offline merge (ported from canvas_merge_test.lua)
+        local json_mod = require("json")
+        local function mkNote(id, x, text)
+            return { id = id, kind = "note", text = text or ("t" .. id), x = x, y = 0, w = 200, h = 100 }
+        end
+        local nA, nB, nC = mkNote(1, 0), mkNote(2, 400), mkNote(3, 800)
+        local function mkBuild(items, strings)
+            return Handwritten.buildCanvas({ u = 1, items = items, strings = strings or {} }, {})
+        end
+        local function mkMerge(existing, fresh, snap)
+            local m, s = Handwritten.mergeCanvas(existing, fresh, snap)
+            return Handwritten.encodeCanvas(m), s, m
+        end
+        local link12 = { { a = 1, b = 2 } }
+        local f1, s1 = mkMerge(nil, mkBuild({ nA, nB }, link12))
+
+        -- 4h.76a: removed string goes away even after Obsidian drops default fromEnd="none"
+        local d1 = json_mod.decode(f1)
+        d1.edges[1].fromEnd = nil
+        local _, _, m_drop = mkMerge(Handwritten.encodeCanvas(d1), mkBuild({ nA, nB }), s1)
+        T.check(#m_drop.edges == 0,
+            "4h.76a: removed string disappears after Obsidian drops default fromEnd")
+
+        -- 4h.76b: user-edited edge label and sticky text persist across exports and removal; untouched text follows device
+        local d2 = json_mod.decode(f1)
+        d2.edges[1].label = "mine"
+        d2.nodes[1].text = "edited"
+        local f2, s2, m2_lbl = mkMerge(Handwritten.encodeCanvas(d2), mkBuild({ nA, nB }, link12), s1)
+        local _, _, m2_next = mkMerge(f2, mkBuild({ nA, nB }, link12), s2)
+        local _, _, m2_rem = mkMerge(f2, mkBuild({ nB }), s2)
+        local _, _, m2_dev = mkMerge(f1, mkBuild({ mkNote(1, 0, "new"), nB }, link12), s1)
+        T.check(m2_lbl.edges[1].label == "mine" and m2_lbl.nodes[1].text == "edited"
+            and m2_next.edges[1].label == "mine" and m2_next.nodes[1].text == "edited"
+            and #m2_rem.nodes == 2 and m2_rem.nodes[1].text == "⚠ edited"
+            and m2_dev.nodes[1].text == "new",
+            "4h.76b: user edge label & sticky text persist across exports/removal; untouched text follows device")
+
+        -- 4h.76c: offline added & moved cards survive merge against last uploaded snapshot s1 without false ug
+        local off_add = mkMerge(f1, mkBuild({ nA, nB, nC }, link12), s1)
+        local _, _, m_off_add = mkMerge(f1, json_mod.decode(off_add), s1)
+        local off_mv = mkMerge(f1, mkBuild({ mkNote(1, 50), nB }, link12), s1)
+        local _, s_off_mv, m_off_mv = mkMerge(f1, json_mod.decode(off_mv), s1)
+        T.check(#m_off_add.nodes == 3 and m_off_mv.nodes[1].x == 50
+            and s_off_mv.nodes["td-note-1"].ug == nil,
+            "4h.76c: offline added & moved cards survive sync against cloud snap without ug flag")
+
+        -- 4h.76d: user arrowheads follow JSON Canvas defaults (fromEnd "none",
+        -- toEnd "arrow") and keep an edge the board later drops
+        local d3 = json_mod.decode(f1)
+        d3.edges[1].fromEnd = "arrow"
+        d3.edges[1].toEnd = nil -- Obsidian omits the default "arrow"
+        local f3, s3, m3_ends = mkMerge(Handwritten.encodeCanvas(d3), mkBuild({ nA, nB }, link12), s1)
+        local _, _, m3_rem = mkMerge(f3, mkBuild({ nA, nB }), s3)
+        T.check(m3_ends.edges[1] and m3_ends.edges[1].fromEnd == "arrow"
+            and m3_ends.edges[1].toEnd == nil
+            and s3.edges["td-e-1-2-1"].e == "arrow:arrow"
+            and s3.edges["td-e-1-2-1"].ue == true
+            and #m3_rem.edges == 1 and m3_rem.edges[1].fromEnd == "arrow",
+            "4h.76d: user arrowheads survive re-export and keep a removed edge")
+
+        -- 4h.77: carryCanvasFlags preserves local user flags without copying kept or clobbering new flags
+        local new_fl = {
+            nodes = {
+                ["td-note-1"] = { d = "n1", g = "0,0,1,1", c = "", ug = true },
+                ["td-note-2"] = { d = "n2", g = "0,0,1,1", c = "" },
+            },
+            edges = {
+                ["td-e-1-2-1"] = { d = "e1", c = "", s = "right:left" },
+            },
+        }
+        local loc_fl = {
+            nodes = {
+                ["td-note-1"] = { d = "o1", uc = true, ut = true, kept = true },
+                ["td-note-2"] = { d = "o2", ug = true, kept = true },
+            },
+            edges = {
+                ["td-e-1-2-1"] = { d = "oe1", uc = true, us = true, ul = true, ue = true, kept = true },
+            },
+        }
+        Handwritten.carryCanvasFlags(new_fl, loc_fl)
+        T.check(new_fl.nodes["td-note-1"].ug == true and new_fl.nodes["td-note-1"].uc == true
+            and new_fl.nodes["td-note-1"].ut == true and new_fl.nodes["td-note-1"].kept == nil
+            and new_fl.nodes["td-note-2"].ug == true and new_fl.nodes["td-note-2"].kept == nil
+            and new_fl.edges["td-e-1-2-1"].uc == true and new_fl.edges["td-e-1-2-1"].us == true
+            and new_fl.edges["td-e-1-2-1"].ul == true and new_fl.edges["td-e-1-2-1"].ue == true
+            and new_fl.edges["td-e-1-2-1"].kept == nil
+            and Handwritten.carryCanvasFlags(nil, loc_fl) == nil,
+            "4h.77: carryCanvasFlags copies ug/uc/ut and uc/us/ul/ue without copying kept")
+
+        -- 4h.78: markUploaded updates canvas_cloud_snap only when canvas_disk matches uploaded bytes
+        local mu_dir = bd_root .. "/mark_uploaded_test"
+        util.makePath(mu_dir)
+        local mu_cv = mu_dir .. "/BookMU.canvas"
+        writeBytes(mu_cv, f1)
+        local saved_ex_mu = store.tomedown.exports
+        local saved_cb_mu = store.tomedown.cloud_base
+        local mu_srv = { name = "dav-mu", url = "https://example.invalid/dav", type = "webdav" }
+        store.tomedown.exports = {
+            ["/books/BookMU.epub"] = {
+                base = "BookMU",
+                canvas_disk = md5_fn(f1),
+                canvas_snap = { nodes = { ["td-note-1"] = { d = "v1", g = "0,0,200,100" } }, edges = {} },
+            },
+        }
+        local mu_up = setmetatable({}, { __index = Upload })
+        mu_up:markUploaded(mu_srv, mu_cv, mu_dir)
+        local rec_mu = store.tomedown.exports["/books/BookMU.epub"]
+        local snap_after_match = rec_mu.canvas_cloud_snap
+        -- Mutate canvas_snap to verify deep copy
+        rec_mu.canvas_snap.nodes["td-note-1"].d = "v2-mutated"
+        local deep_ok = snap_after_match ~= nil and snap_after_match.nodes["td-note-1"].d == "v1"
+        -- Now write different bytes on disk without updating canvas_disk: canvas_cloud_snap must NOT update
+        writeBytes(mu_cv, off_add)
+        mu_up:markUploaded(mu_srv, mu_cv, mu_dir)
+        local no_overwrite_ok = store.tomedown.exports["/books/BookMU.epub"].canvas_cloud_snap.nodes["td-note-1"].d == "v1"
+        store.tomedown.exports = saved_ex_mu
+        store.tomedown.cloud_base = saved_cb_mu
+        T.check(deep_ok and no_overwrite_ok,
+            "4h.78: markUploaded deep-copies canvas_cloud_snap only when canvas_disk matches uploaded file")
+
+        -- 4h.79: runExport after offline export uses canvas_cloud_snap when pulled=true and keeps it across exports
+        local ex_dir = bd_root .. "/export_offline_test"
+        util.makePath(ex_dir)
+        local off_book_path = bd_root .. "/OfflineBook.epub"
+        writeBytes(off_book_path, "dummy epub")
+        local off_bd_path = bd_lib .. "/Boards/OfflineBook.inkaway"
+        writeBytes(off_book_path .. ".sdr/inkaway.lua",
+            'return {["items"]={},["board"]="' .. off_bd_path .. '"}\n')
+        local function writeOffBoard(items_lua)
+            writeBytes(off_bd_path, 'return {\n  kind = "board", v = 1,\n'
+                .. '  book = { md5 = "offmd5", title = "Offline Book", author = "Tester", file = "OfflineBook.epub" },\n'
+                .. '  board = { u = 1, strings = {} },\n'
+                .. '  items = ' .. items_lua .. ',\n}\n')
+        end
+        writeOffBoard('{ { id = 1, k = "note", x = 0, y = 0, w = 200, h = 100, t = "Note A" },'
+            .. ' { id = 2, k = "note", x = 400, y = 0, w = 200, h = 100, t = "Note B" } }')
+        BookList.registry[off_book_path] = {
+            partial_md5_checksum = "offmd5",
+            doc_props = { display_title = "Offline Book", authors = "Tester" },
+            annotations = {
+                { datetime = "2026-01-01 10:00:00", drawer = "lighten", text = "Highlight 1", pageno = 1 },
+            },
+        }
+        local saved_ex_dir = store.tomedown.dir
+        local saved_ex_rec = store.tomedown.exports
+        local saved_ex_cb = store.tomedown.cloud_base
+        local saved_ex_up = store.tomedown.upload
+        local saved_ex_pr = store.tomedown.preserve
+        local saved_ex_cm = store.tomedown.cloud_merge
+        local saved_ex_cv = shared.getBoardCanvas()
+        local saved_e_getdir = Export.getLocalDir
+        local saved_e_getsrv = Export.getServer
+        local saved_e_fetch = Export.fetchRemote
+        local saved_e_cbase = Export.cloudBase
+        local saved_e_showp = Export.showProgress
+        local saved_e_closep = Export.closeProgress
+        local saved_e_fin = Export.finishDeferredFlush
+        local saved_e_mpend = Export.markPendingUploads
+        local saved_e_upaths = Export.uploadPaths
+
+        local off_srv = { name = "dav-off", url = "https://example.invalid/dav-off", type = "webdav" }
+        store.tomedown.dir = ex_dir
+        store.tomedown.exports = {}
+        store.tomedown.cloud_base = nil
+        store.tomedown.upload = true
+        store.tomedown.preserve = true
+        store.tomedown.cloud_merge = true
+        shared.setBoardCanvas(true)
+        Export.getLocalDir = function() return ex_dir end
+        Export.getServer = function() return off_srv end
+        Export.cloudBase = function(self_e, s) return Upload.cloudBase(self_e, s) end
+        Export.showProgress = function() end
+        Export.closeProgress = function() end
+        Export.finishDeferredFlush = function() end
+        Export.markPendingUploads = function() end
+        Export.uploadPaths = function() end
+        Export.fetchRemote = function() return nil, "absent" end
+
+        -- Step 1: online export + markUploaded -> records canvas_cloud_snap
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local off_rec1 = store.tomedown.exports[off_book_path]
+        local off_cpath = ex_dir .. "/" .. off_rec1.base .. ".canvas"
+        local cloud_v1_str = T.readFile(off_cpath)
+        local up_helper = setmetatable({}, { __index = Upload })
+        up_helper:markUploaded(off_srv, off_cpath, ex_dir)
+        local cloud_snap_v1_d = store.tomedown.exports[off_book_path].canvas_cloud_snap
+            and store.tomedown.exports[off_book_path].canvas_cloud_snap.nodes["td-note-1"]
+            and store.tomedown.exports[off_book_path].canvas_cloud_snap.nodes["td-note-1"].g
+
+        -- Step 2: offline export (move A to x=60, add C) without markUploaded
+        writeOffBoard('{ { id = 1, k = "note", x = 60, y = 0, w = 200, h = 100, t = "Note A" },'
+            .. ' { id = 2, k = "note", x = 400, y = 0, w = 200, h = 100, t = "Note B" },'
+            .. ' { id = 3, k = "note", x = 800, y = 0, w = 200, h = 100, t = "Note C" } }')
+        store.tomedown.upload = false
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local snap_after_offline_has_c = store.tomedown.exports[off_book_path].canvas_snap.nodes["td-note-3"] ~= nil
+        local cloud_snap_still_no_c = store.tomedown.exports[off_book_path].canvas_cloud_snap
+            and store.tomedown.exports[off_book_path].canvas_cloud_snap.nodes["td-note-3"] == nil
+
+        -- Step 2b: local-only nodes that were never uploaded (a kept ⚠ card, a
+        -- custom node and their edge), plus a node the cloud snapshot knows but
+        -- the cloud copy no longer has (deleted on the other device)
+        local pulled_local = json_mod.decode(T.readFile(off_cpath))
+        pulled_local.nodes[#pulled_local.nodes + 1] = {
+            id = "td-note-9", type = "text", text = "⚠ Old card",
+            x = 0, y = 900, width = 200, height = 100,
+        }
+        pulled_local.nodes[#pulled_local.nodes + 1] = {
+            id = "obs-local-1", type = "text", text = "local idea",
+            x = 1200, y = 900, width = 200, height = 100,
+        }
+        pulled_local.nodes[#pulled_local.nodes + 1] = {
+            id = "td-note-4", type = "text", text = "⚠ uploaded then deleted",
+            x = 0, y = 1200, width = 200, height = 100,
+        }
+        pulled_local.edges[#pulled_local.edges + 1] = {
+            id = "obs-e-local", fromNode = "td-note-9", toNode = "obs-local-1",
+            fromSide = "right", toSide = "left",
+        }
+        writeBytes(off_cpath, Handwritten.encodeCanvas(pulled_local))
+        local off_rec_local = store.tomedown.exports[off_book_path]
+        off_rec_local.canvas_snap.nodes["td-note-9"] = {
+            d = "local9", g = "0,900,200,100", c = "", kept = true,
+        }
+        off_rec_local.canvas_snap.nodes["td-note-4"] = {
+            d = "cloud4", g = "0,1200,200,100", c = "",
+        }
+        off_rec_local.canvas_cloud_snap.nodes["td-note-4"] = {
+            d = "cloud4", g = "0,1200,200,100", c = "",
+        }
+
+        -- Step 3: Obsidian edited cloud copy (descended from v1: B edited, no C, A still at x=0)
+        local cloud_ed = json_mod.decode(cloud_v1_str)
+        for __, n in ipairs(cloud_ed.nodes) do
+            if n.id == "td-note-2" then n.text = "Obsidian B" end
+        end
+        local cloud_ed_str = Handwritten.encodeCanvas(cloud_ed)
+        store.tomedown.upload = true
+        Export.fetchRemote = function(_, _, p)
+            if p:sub(-7) == ".canvas" then return cloud_ed_str, nil end
+            return nil, "absent"
+        end
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local merged_after_pull = json_mod.decode(T.readFile(off_cpath))
+        local by_pull = {}
+        for __, n in ipairs(merged_after_pull.nodes) do by_pull[n.id] = n end
+        local rec_after_pull = store.tomedown.exports[off_book_path]
+        local cloud_snap_survived_pull = rec_after_pull.canvas_cloud_snap ~= nil
+            and rec_after_pull.canvas_cloud_snap.nodes["td-note-1"] ~= nil
+            and rec_after_pull.canvas_cloud_snap.nodes["td-note-1"].g == cloud_snap_v1_d
+
+        -- Step 4: another export (no markUploaded) still preserves canvas_cloud_snap
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local cloud_snap_survived_next = store.tomedown.exports[off_book_path].canvas_cloud_snap ~= nil
+            and store.tomedown.exports[off_book_path].canvas_cloud_snap.nodes["td-note-1"].g == cloud_snap_v1_d
+
+        local final_canvas = json_mod.decode(T.readFile(off_cpath))
+        local by_final, final_edges = {}, {}
+        for __, n in ipairs(final_canvas.nodes) do by_final[n.id] = n end
+        for __, e in ipairs(final_canvas.edges) do final_edges[e.id] = true end
+        T.check(by_pull["td-note-9"] ~= nil and by_pull["td-note-9"].text == "⚠ Old card"
+            and by_pull["obs-local-1"] ~= nil
+            and by_pull["td-note-4"] == nil
+            and rec_after_pull.canvas_snap.nodes["td-note-9"] ~= nil
+            and rec_after_pull.canvas_snap.nodes["td-note-9"].kept == true
+            and by_final["td-note-9"] ~= nil and by_final["obs-local-1"] ~= nil
+            and by_final["td-note-4"] == nil and final_edges["obs-e-local"] == true,
+            "4h.79b: pulled merge keeps never-uploaded local nodes and edges, cloud deletion wins")
+
+        -- 4h.79c: a pulled export with no uploaded anchor must not read a node
+        -- that only this device has as deleted in the cloud copy
+        store.tomedown.exports[off_book_path].canvas_cloud_snap = nil
+        local cloud_ed2 = json_mod.decode(cloud_v1_str)
+        for __, n in ipairs(cloud_ed2.nodes) do
+            if n.id == "td-note-2" then n.text = "Obsidian B2" end
+        end
+        local cloud_ed2_str = Handwritten.encodeCanvas(cloud_ed2)
+        Export.fetchRemote = function(_, _, p)
+            if p:sub(-7) == ".canvas" then return cloud_ed2_str, nil end
+            return nil, "absent"
+        end
+        Export.book_cache = nil
+        Export:runExport({ off_book_path }, { force = true, silent = true })
+        local by_no_anchor = {}
+        for __, n in ipairs(json_mod.decode(T.readFile(off_cpath)).nodes) do
+            by_no_anchor[n.id] = n
+        end
+        T.check(by_no_anchor["td-note-3"] ~= nil and by_no_anchor["td-note-1"] ~= nil
+            and store.tomedown.exports[off_book_path].canvas_snap.nodes["td-note-3"] ~= nil,
+            "4h.79c: pulled export without uploaded anchor keeps offline-exported nodes")
+
+        -- 4h.79d: the same flag keeps pending nodes and only the edges whose
+        -- endpoints survive; an edge to a missing node is still dropped
+        local kd_base = { nodes = { {
+            id = "td-note-1", type = "text", text = "A",
+            x = 0, y = 0, width = 10, height = 10,
+        } }, edges = {} }
+        local kd_fresh = {
+            nodes = {
+                { id = "td-note-1", type = "text", text = "A", x = 0, y = 0, width = 10, height = 10 },
+                { id = "td-note-2", type = "text", text = "B", x = 20, y = 0, width = 10, height = 10 },
+                { id = "td-note-3", type = "text", text = "C", x = 40, y = 0, width = 10, height = 10 },
+            },
+            edges = {
+                { id = "td-e-1-2", fromNode = "td-note-1", toNode = "td-note-2" },
+                { id = "td-e-2-3", fromNode = "td-note-2", toNode = "td-note-3" },
+                { id = "td-e-3-4", fromNode = "td-note-3", toNode = "td-note-4" },
+            },
+        }
+        local kd_snap = {
+            nodes = {
+                ["td-note-1"] = { d = "a" },
+                ["td-note-2"] = { d = "b", ug = true },
+                ["td-note-3"] = { d = "c", kept = true },
+            },
+            edges = {},
+        }
+        local kd_m = Handwritten.mergeCanvas(Handwritten.encodeCanvas(kd_base), kd_fresh, kd_snap,
+            { keep_unsynced_local = true })
+        local kd_ids, kd_edges = {}, {}
+        for __, n in ipairs(kd_m.nodes) do kd_ids[n.id] = n end
+        for __, e in ipairs(kd_m.edges) do kd_edges[e.id] = true end
+        T.check(kd_ids["td-note-2"] and kd_ids["td-note-2"].text == "B"
+            and kd_ids["td-note-3"] and kd_edges["td-e-1-2"] and kd_edges["td-e-2-3"]
+            and not kd_edges["td-e-3-4"],
+            "4h.79d: keep_unsynced_local keeps pending nodes and their edges only")
+
+        -- 4h.79e: a node the user deleted in Obsidian is absent from BOTH the
+        -- local canvas and the cloud base; a missing anchor must not undo that
+        local kd_del, kd_del_snap = Handwritten.mergeCanvas(
+            Handwritten.encodeCanvas(kd_base), kd_fresh, kd_snap, {
+                local_canvas = Handwritten.encodeCanvas({ nodes = {
+                    { id = "td-note-1", type = "text", text = "A", x = 0, y = 0, width = 10, height = 10 },
+                }, edges = {} }),
+                local_snap = kd_snap,
+                cloud_snap = nil,
+                keep_unsynced_local = true,
+            })
+        local kd_del_ids = {}
+        for __, n in ipairs(kd_del.nodes) do kd_del_ids[n.id] = true end
+        T.check(kd_del_ids["td-note-1"] and not kd_del_ids["td-note-2"]
+            and not kd_del_ids["td-note-3"]
+            and kd_del_snap.nodes["td-note-2"] ~= nil,
+            "4h.79e: keep_unsynced_local does not resurrect nodes missing from the local canvas")
+
+        -- 4h.79f: the companion card-ink node follows the passage card the
+        -- user dragged in Obsidian, and records the shifted geometry
+        local ci_fresh = { nodes = {
+            { id = "td-quote-1", type = "file", file = "B.md", subpath = "#^hl1",
+              x = 10, y = 10, width = 300, height = 200 },
+            { id = "td-cardink-1", type = "file", file = "d/board-1.svg",
+              x = 10, y = 120, width = 300, height = 90 },
+        }, edges = {} }
+        local _, ci_snap = Handwritten.mergeCanvas(nil, ci_fresh, nil)
+        local ci_base = { nodes = {
+            { id = "td-quote-1", type = "file", file = "B.md", subpath = "#^hl1",
+              x = 410, y = 60, width = 300, height = 200 },
+            { id = "td-cardink-1", type = "file", file = "d/board-1.svg",
+              x = 10, y = 120, width = 300, height = 90 },
+        }, edges = {} }
+        local ci_merged, ci_new_snap = Handwritten.mergeCanvas(
+            Handwritten.encodeCanvas(ci_base), ci_fresh, ci_snap)
+        local by_ci = {}
+        for __, n in ipairs(ci_merged.nodes) do by_ci[n.id] = n end
+        T.check(by_ci["td-quote-1"].x == 410 and by_ci["td-quote-1"].y == 60
+            and by_ci["td-cardink-1"].x == 410 and by_ci["td-cardink-1"].y == 170
+            and ci_new_snap.nodes["td-cardink-1"].g == "410,170,300,90",
+            "4h.79f: card-ink companion follows the dragged passage card")
+
+        Export.getLocalDir = saved_e_getdir
+        Export.getServer = saved_e_getsrv
+        Export.fetchRemote = saved_e_fetch
+        Export.cloudBase = saved_e_cbase
+        Export.showProgress = saved_e_showp
+        Export.closeProgress = saved_e_closep
+        Export.finishDeferredFlush = saved_e_fin
+        Export.markPendingUploads = saved_e_mpend
+        Export.uploadPaths = saved_e_upaths
+        store.tomedown.dir = saved_ex_dir
+        store.tomedown.exports = saved_ex_rec
+        store.tomedown.cloud_base = saved_ex_cb
+        store.tomedown.upload = saved_ex_up
+        store.tomedown.preserve = saved_ex_pr
+        store.tomedown.cloud_merge = saved_ex_cm
+        shared.setBoardCanvas(saved_ex_cv)
+
+        T.check(snap_after_offline_has_c and cloud_snap_still_no_c
+            and by_pull["td-note-3"] ~= nil
+            and by_pull["td-note-1"] and by_pull["td-note-1"].x == 60
+            and rec_after_pull.canvas_snap.nodes["td-note-1"].ug == nil
+            and by_pull["td-note-2"] and by_pull["td-note-2"].text == "Obsidian B"
+            and cloud_snap_survived_pull and cloud_snap_survived_next,
+            "4h.79: runExport with pulled=true uses canvas_cloud_snap as base and preserves it across subsequent exports")
+
+        -- 4h.80: reconcilePending keeps cards added & moved offline and carries local flags
+        local rp_dir = bd_root .. "/reconcile_offline_test"
+        util.makePath(rp_dir)
+        local rp_cv = rp_dir .. "/BookRP.canvas"
+        -- Online v1: A(0), B(400) -> s1
+        -- Offline local: A(50), B(400), C(800) -> soff (with a pre-existing local uc flag on B)
+        local rp_off_str, rp_soff = mkMerge(f1, mkBuild({ mkNote(1, 50), nB, nC }, link12), s1)
+        rp_soff.nodes["td-note-2"].uc = true
+        writeBytes(rp_cv, rp_off_str)
+        -- Cloud edited in Obsidian (descended from f1): B moved to x=900, custom node added
+        local rp_remote_tbl = json_mod.decode(f1)
+        rp_remote_tbl.nodes[2].x = 900
+        rp_remote_tbl.nodes[#rp_remote_tbl.nodes + 1] = {
+            id = "obsidian-custom-1", type = "text", text = "from obsidian",
+            x = 1200, y = 0, width = 200, height = 100,
+        }
+        local rp_remote_str = Handwritten.encodeCanvas(rp_remote_tbl)
+        local saved_rp_ex = store.tomedown.exports
+        store.tomedown.exports = {
+            ["/books/BookRP.epub"] = {
+                base = "BookRP",
+                canvas_snap = rp_soff,
+                canvas_cloud_snap = util.tableDeepCopy(s1),
+                canvas_disk = md5_fn(rp_off_str),
+            },
+        }
+        local rp_up = setmetatable({
+            cloudBase = function() return { ["BookRP.canvas"] = md5_fn(f1) } end,
+            fetchRemote = function() return rp_remote_str, nil end,
+        }, { __index = Upload })
+        store.tomedown.cloud_merge = true
+        store.tomedown.preserve = true
+        local rp_ready, rp_held = rp_up:reconcilePending({ name = "dav-rp" }, { rp_cv }, rp_dir)
+        local rp_merged = json_mod.decode(T.readFile(rp_cv))
+        local by_rp = {}
+        for __, n in ipairs(rp_merged.nodes) do by_rp[n.id] = n end
+        local rp_rec = store.tomedown.exports["/books/BookRP.epub"]
+        local rp_ok = #rp_ready == 1 and #rp_held == 0
+            and by_rp["td-note-3"] ~= nil
+            and by_rp["td-note-1"] and by_rp["td-note-1"].x == 50
+            and rp_rec.canvas_snap.nodes["td-note-1"].ug == nil
+            and by_rp["td-note-2"] and by_rp["td-note-2"].x == 900
+            and rp_rec.canvas_snap.nodes["td-note-2"].ug == true
+            and rp_rec.canvas_snap.nodes["td-note-2"].uc == true
+            and by_rp["obsidian-custom-1"] ~= nil
+        store.tomedown.exports = saved_rp_ex
+        store.tomedown.cloud_merge = saved_cm_flag
+        store.tomedown.preserve = saved_pr_flag
+        T.check(rp_ok,
+            "4h.80: reconcilePending keeps offline added & moved cards, preserves cloud edits, and carries local flags")
+
+        -- 4h.80b: no uploaded canvas anchor: absence from the cloud copy must
+        -- not delete pending local nodes, while cloud edits still win
+        local rpb_dir = bd_root .. "/reconcile_no_cloud_snap_test"
+        util.makePath(rpb_dir)
+        local rpb_cv = rpb_dir .. "/BookRPB.canvas"
+        -- anchor: what the last local export wrote (C included, never uploaded)
+        local _, rpb_snap = mkMerge(nil, mkBuild({ mkNote(1, 0), nB, nC }))
+        -- local file after an offline move of A
+        local rpb_local_str = Handwritten.encodeCanvas(mkBuild({ mkNote(1, 50), nB, nC }))
+        writeBytes(rpb_cv, rpb_local_str)
+        local rpb_remote = json_mod.decode(f1)
+        rpb_remote.nodes[2].x = 900
+        local rpb_remote_str = Handwritten.encodeCanvas(rpb_remote)
+        local saved_rpb_ex = store.tomedown.exports
+        store.tomedown.exports = {
+            ["/books/BookRPB.epub"] = {
+                base = "BookRPB",
+                canvas_snap = rpb_snap,
+                canvas_disk = md5_fn(rpb_local_str),
+            },
+        }
+        local rpb_up = setmetatable({
+            cloudBase = function() return { ["BookRPB.canvas"] = md5_fn(f1) } end,
+            fetchRemote = function() return rpb_remote_str, nil end,
+        }, { __index = Upload })
+        store.tomedown.cloud_merge = true
+        store.tomedown.preserve = true
+        local rpb_ready, rpb_held = rpb_up:reconcilePending({ name = "dav-rpb" }, { rpb_cv }, rpb_dir)
+        local rpb_merged = json_mod.decode(T.readFile(rpb_cv))
+        local by_rpb = {}
+        for __, n in ipairs(rpb_merged.nodes) do by_rpb[n.id] = n end
+        T.check(#rpb_ready == 1 and #rpb_held == 0
+            and by_rpb["td-note-3"] ~= nil
+            and by_rpb["td-note-1"] and by_rpb["td-note-1"].x == 50
+            and by_rpb["td-note-2"] and by_rpb["td-note-2"].x == 900,
+            "4h.80b: without an uploaded anchor reconcilePending keeps pending local nodes and cloud moves")
+        store.tomedown.exports = saved_rpb_ex
+
+        -- 4h.81a: buildCanvas vault_prefix prefixes all type="file" nodes (.md, cardink, ink, image) and leaves text wikilinks alone
+        local vp_board = {
+            u = 1,
+            items = {
+                { id = 1, kind = "quote", x = 0, y = 0, w = 300, h = 200, text = "Passage",
+                  src = { hl_dt = "2026-01-01 10:00:00" } },
+                { id = 2, kind = "note", x = 400, y = 0, w = 200, h = 100, text = "Sticky" },
+                { id = 3, kind = "ink", x = 0, y = 300, strokes = { { points = { { x = 0, y = 0 }, { x = 50, y = 50 } } } } },
+                { id = 4, kind = "image", x = 400, y = 300, w = 200, h = 150, text = "pic" },
+            },
+            strings = {},
+        }
+        local vp_ctx_base = {
+            book_md_rel = "Author/Book.md",
+            block_ids = true,
+            hl_id_by_seed = { ["2026-01-01 10:00:00"] = "hl-abc123" },
+            drawing_rel_by_id = {
+                ["board-1"] = "drawings/Book/board-1.svg",
+                ["board-2"] = "drawings/Book/board-2.svg",
+                ["board-ink-3"] = "drawings/Book/board-ink-3.svg",
+                ["board-img-4"] = "drawings/Book/board-img-4.png",
+            },
+        }
+        local vp_ctx_pref = util.tableDeepCopy(vp_ctx_base)
+        vp_ctx_pref.vault_prefix = " /Books/KOReader/ "
+        local vp_cv = Handwritten.buildCanvas(vp_board, vp_ctx_pref)
+        local by_vp = {}
+        for __, n in ipairs(vp_cv.nodes) do by_vp[n.id] = n end
+        T.check(by_vp["td-quote-1"] and by_vp["td-quote-1"].file == "Books/KOReader/Author/Book.md"
+            and by_vp["td-quote-1"].subpath == "#^hl-abc123"
+            and by_vp["td-cardink-1"] and by_vp["td-cardink-1"].file == "Books/KOReader/drawings/Book/board-1.svg"
+            and by_vp["td-ink-3"] and by_vp["td-ink-3"].file == "Books/KOReader/drawings/Book/board-ink-3.svg"
+            and by_vp["td-image-4"] and by_vp["td-image-4"].file == "Books/KOReader/drawings/Book/board-img-4.png"
+            and by_vp["td-note-2"] and by_vp["td-note-2"].text == "Sticky\n\n![[drawings/Book/board-2.svg]]",
+            "4h.81a: buildCanvas vault_prefix prefixes all type=file nodes and leaves text wikilinks unchanged")
+
+        -- 4h.81b: detectVaultFolder walks up to .obsidian; manual setting wins over auto and strips slashes
+        local obs_root = bd_root .. "/obs_vault"
+        util.makePath(obs_root .. "/.obsidian")
+        util.makePath(obs_root .. "/Books/KOReader")
+        local no_obs_dir = bd_root .. "/plain_dir/sub"
+        util.makePath(no_obs_dir)
+        local saved_vf = store.tomedown.board_canvas_vault_folder
+        shared.setBoardCanvasVaultFolder("")
+        local det_root = shared.detectVaultFolder(obs_root)
+        local det_1 = shared.detectVaultFolder(obs_root .. "/Books")
+        local det_2 = shared.detectVaultFolder(obs_root .. "/Books/KOReader/")
+        local det_none = shared.detectVaultFolder(no_obs_dir)
+        local res_auto = shared.resolveBoardCanvasVaultFolder(obs_root .. "/Books/KOReader")
+        shared.setBoardCanvasVaultFolder(" /Custom/Sub/ ")
+        local manual_clean = shared.getBoardCanvasVaultFolder()
+        local res_manual = shared.resolveBoardCanvasVaultFolder(obs_root .. "/Books/KOReader")
+        shared.setBoardCanvasVaultFolder(saved_vf or "")
+        T.check(det_root == "" and det_1 == "Books" and det_2 == "Books/KOReader"
+            and det_none == "" and res_auto == "Books/KOReader"
+            and manual_clean == "Custom/Sub" and res_manual == "Custom/Sub",
+            "4h.81b: detectVaultFolder finds .obsidian ancestor and manual setting overrides auto with trimmed slashes")
+
+        -- 4h.81c: mergeCanvas updates file paths on existing canvas without losing user positions or colors
+        local vp_old = Handwritten.buildCanvas(vp_board, vp_ctx_base)
+        local vp_m1, vp_s1 = Handwritten.mergeCanvas(nil, vp_old, nil)
+        -- User moves quote node and recolors image node in Obsidian
+        for __, n in ipairs(vp_m1.nodes) do
+            if n.id == "td-quote-1" then n.x = 777; n.y = 888; n.color = "#112233" end
+            if n.id == "td-image-4" then n.x = 555; n.color = "#445566" end
+        end
+        local vp_m2, vp_s2 = Handwritten.mergeCanvas(Handwritten.encodeCanvas(vp_m1), vp_cv, vp_s1)
+        local by_vp2 = {}
+        for __, n in ipairs(vp_m2.nodes) do by_vp2[n.id] = n end
+        T.check(by_vp2["td-quote-1"].file == "Books/KOReader/Author/Book.md"
+            and by_vp2["td-quote-1"].x == 777 and by_vp2["td-quote-1"].y == 888
+            and by_vp2["td-quote-1"].color == "#112233"
+            and by_vp2["td-image-4"].file == "Books/KOReader/drawings/Book/board-img-4.png"
+            and by_vp2["td-image-4"].x == 555 and by_vp2["td-image-4"].color == "#445566"
+            and by_vp2["td-ink-3"].file == "Books/KOReader/drawings/Book/board-ink-3.svg"
+            and vp_s2.nodes["td-quote-1"].ug == true and vp_s2.nodes["td-quote-1"].uc == true,
+            "4h.81c: mergeCanvas updates file paths while preserving user positions and colors")
+
+        -- 4h.81d: changing Folder inside the vault invalidates export hashes; saving same normalized value does not
+        local Menu = require("tomedown_menu")
+        local UIManager = require("ui/uimanager")
+        local saved_show_ui = UIManager.show
+        local saved_close_ui = UIManager.close
+        local saved_ex_inv = store.tomedown.exports
+        local saved_vf_d = store.tomedown.board_canvas_vault_folder
+        shared.setBoardCanvasVaultFolder("")
+        store.tomedown.exports = { ["/books/B.epub"] = { hash = "h1", base = "B" } }
+        local shown_dlg
+        UIManager.show = function(_, d) shown_dlg = d end
+        UIManager.close = function() end
+        local menu_obj = setmetatable({}, { __index = Menu })
+        menu_obj:editBoardCanvasVaultFolder()
+        -- Simulate typing " /Reading/Notes/ " and clicking Save
+        shown_dlg.getInputText = function() return " /Reading/Notes/ " end
+        shown_dlg.buttons[2][1].callback()
+        local changed_ok = shared.getBoardCanvasVaultFolder() == "Reading/Notes"
+            and store.tomedown.exports["/books/B.epub"].hash == nil
+        -- Reset hash and save equivalent value with slashes: must NOT invalidate
+        store.tomedown.exports["/books/B.epub"].hash = "h2"
+        menu_obj:editBoardCanvasVaultFolder()
+        shown_dlg.getInputText = function() return "/Reading/Notes/" end
+        shown_dlg.buttons[2][1].callback()
+        local unchanged_ok = store.tomedown.exports["/books/B.epub"].hash == "h2"
+        UIManager.show = saved_show_ui
+        UIManager.close = saved_close_ui
+        store.tomedown.exports = saved_ex_inv
+        shared.setBoardCanvasVaultFolder(saved_vf_d or "")
+        T.check(changed_ok and unchanged_ok,
+            "4h.81d: editBoardCanvasVaultFolder trims slashes and invalidates export hashes only on change")
+        end)()
 
         package.preload["ffi/sha2"] = prev_preload
         package.loaded["ffi/sha2"] = prev_loaded

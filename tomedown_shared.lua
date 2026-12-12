@@ -1301,6 +1301,92 @@ local function getBoardCanvasScale(file)
     return s
 end
 
+local function getBoardCanvasEdges(file)
+    local override = file and getBookStyleOverride(file, "board_canvas_edges")
+    local mode = override or getSetting("board_canvas_edges", "facing")
+    if mode == "top" then
+        return "top"
+    end
+    return "facing"
+end
+
+local function setBoardCanvasEdges(mode)
+    if mode == "top" then
+        setSetting("board_canvas_edges", "top")
+    else
+        setSetting("board_canvas_edges", nil)
+    end
+end
+
+local function normalizeVaultFolder(value)
+    if type(value) ~= "string" then
+        return ""
+    end
+    local s = value:gsub("\\", "/"):gsub("^%s+", ""):gsub("%s+$", "")
+    s = s:gsub("^/+", ""):gsub("/+$", "")
+    return s
+end
+
+local function getBoardCanvasVaultFolder()
+    return normalizeVaultFolder(getSetting("board_canvas_vault_folder", ""))
+end
+
+local function setBoardCanvasVaultFolder(value)
+    local clean = normalizeVaultFolder(value)
+    setSetting("board_canvas_vault_folder", clean ~= "" and clean or nil)
+end
+
+--- Walk up from `dir` looking for a parent containing `.obsidian`.
+-- Returns the relative folder path from the vault root to `dir` ("" when
+-- `dir` is the vault root or no `.obsidian` directory is found).
+local function detectVaultFolder(dir)
+    if type(dir) ~= "string" or dir == "" then
+        return ""
+    end
+    local cur = dir:gsub("\\", "/"):gsub("/+$", "")
+    if cur == "" then
+        return ""
+    end
+    local parts = {}
+    for __ = 1, 64 do
+        if lfs.attributes(cur .. "/.obsidian", "mode") == "directory" then
+            if #parts == 0 then
+                return ""
+            end
+            local rev = {}
+            for i = #parts, 1, -1 do
+                rev[#rev + 1] = parts[i]
+            end
+            return table.concat(rev, "/")
+        end
+        local parent, leaf = cur:match("^(.*)/([^/]+)$")
+        if not leaf then
+            break
+        end
+        parts[#parts + 1] = leaf
+        if parent == "" then
+            if lfs.attributes("/.obsidian", "mode") == "directory" then
+                local rev = {}
+                for i = #parts, 1, -1 do
+                    rev[#rev + 1] = parts[i]
+                end
+                return table.concat(rev, "/")
+            end
+            break
+        end
+        cur = parent
+    end
+    return ""
+end
+
+local function resolveBoardCanvasVaultFolder(dir)
+    local manual = getBoardCanvasVaultFolder()
+    if manual ~= "" then
+        return manual
+    end
+    return detectVaultFolder(dir)
+end
+
 local function getSnapshotMode(file)
     local override = file and getBookStyleOverride(file, "snapshot_mode")
     local mode = override or getSetting("snapshot_mode", "manual")
@@ -2077,6 +2163,13 @@ return {
     getBoardCanvas = getBoardCanvas,
     setBoardCanvas = setBoardCanvas,
     getBoardCanvasScale = getBoardCanvasScale,
+    getBoardCanvasEdges = getBoardCanvasEdges,
+    setBoardCanvasEdges = setBoardCanvasEdges,
+    normalizeVaultFolder = normalizeVaultFolder,
+    getBoardCanvasVaultFolder = getBoardCanvasVaultFolder,
+    setBoardCanvasVaultFolder = setBoardCanvasVaultFolder,
+    detectVaultFolder = detectVaultFolder,
+    resolveBoardCanvasVaultFolder = resolveBoardCanvasVaultFolder,
     getSnapshotMode = getSnapshotMode,
     setSnapshotMode = setSnapshotMode,
     getBookHeading = getBookHeading,

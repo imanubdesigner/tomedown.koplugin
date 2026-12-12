@@ -1521,3 +1521,24 @@ msgstr "Exporter en .canvas Obsidian"
 
 msgid "Export Obsidian .canvas: %1"
 msgstr "Exporter en .canvas Obsidian : %1"
+
+msgid "Wait a few seconds or close the Ink Away board before exporting."
+msgstr "Attendez quelques secondes ou fermez le tableau Ink Away avant d'exporter."
+
+msgid "Canvas connections: %1"
+msgstr "Liens du canvas : %1"
+
+msgid "Facing sides"
+msgstr "Côtés en face"
+
+msgid "Top pins"
+msgstr "Épingles en haut"
+
+msgid "Folder inside the vault"
+msgstr "Dossier dans le coffre"
+
+msgid "Folder inside the vault: %1"
+msgstr "Dossier dans le coffre : %1"
+
+msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
+msgstr "ex. Books/KOReader ; laisser vide pour détecter depuis .obsidian"

@@ -111,6 +111,44 @@ function M:chooseCloudFolder(touchmenu)
     end)
 end
 
+function M:editBoardCanvasVaultFolder(touchmenu)
+    local prev = shared.getBoardCanvasVaultFolder()
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Folder inside the vault"),
+        input = prev,
+        hint = _("e.g. Books/KOReader; leave empty to detect from .obsidian"),
+        buttons = {
+            {
+                {
+                    text = _("Cancel"),
+                    id = "close",
+                    callback = function()
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+            {
+                {
+                    text = _("Save"),
+                    callback = function()
+                        local value = dialog:getInputText() or ""
+                        shared.setBoardCanvasVaultFolder(value)
+                        if shared.getBoardCanvasVaultFolder() ~= prev then
+                            self:invalidateExportHashes()
+                        end
+                        UIManager:close(dialog)
+                        if touchmenu and touchmenu.updateItems then
+                            touchmenu:updateItems()
+                        end
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+end
+
 function M:editRemoteFolder(touchmenu)
     local dialog
     dialog = InputDialog:new{
@@ -3266,6 +3304,7 @@ function M:genSettingsMenu()
                 end
                 return T(_("Board export: %1"), label)
             end,
+            help_text = _("Wait a few seconds or close the Ink Away board before exporting."),
             sub_item_table = {
                 {
                     text = _("Board section"),
@@ -3303,6 +3342,64 @@ function M:genSettingsMenu()
                     callback = function()
                         shared.setBoardCanvas(not shared.getBoardCanvas())
                         self:invalidateExportHashes()
+                    end,
+                },
+                {
+                    text_func = function()
+                        local mode = shared.getBoardCanvasEdges()
+                        local lbl = mode == "top" and _("Top pins") or _("Facing sides")
+                        return T(_("Canvas connections: %1"), lbl)
+                    end,
+                    enabled_func = function()
+                        return shared.getBoardCanvas()
+                    end,
+                    sub_item_table = {
+                        {
+                            text = _("Facing sides"),
+                            radio = true,
+                            checked_func = function()
+                                return shared.getBoardCanvasEdges() == "facing"
+                            end,
+                            callback = function()
+                                if shared.getBoardCanvasEdges() ~= "facing" then
+                                    shared.setBoardCanvasEdges("facing")
+                                    self:invalidateExportHashes()
+                                end
+                            end,
+                        },
+                        {
+                            text = _("Top pins"),
+                            radio = true,
+                            checked_func = function()
+                                return shared.getBoardCanvasEdges() == "top"
+                            end,
+                            callback = function()
+                                if shared.getBoardCanvasEdges() ~= "top" then
+                                    shared.setBoardCanvasEdges("top")
+                                    self:invalidateExportHashes()
+                                end
+                            end,
+                        },
+                    },
+                },
+                {
+                    text_func = function()
+                        local folder = shared.getBoardCanvasVaultFolder()
+                        if folder ~= "" then
+                            return T(_("Folder inside the vault: %1"), folder)
+                        end
+                        local auto = shared.detectVaultFolder(self:getLocalDir())
+                        if auto ~= "" then
+                            return T(_("Folder inside the vault: %1"), auto)
+                        end
+                        return _("Folder inside the vault")
+                    end,
+                    enabled_func = function()
+                        return shared.getBoardCanvas()
+                    end,
+                    keep_menu_open = true,
+                    callback = function(touchmenu_instance)
+                        self:editBoardCanvasVaultFolder(touchmenu_instance)
                     end,
                 },
             },
