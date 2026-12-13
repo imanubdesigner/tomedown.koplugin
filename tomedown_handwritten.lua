@@ -987,7 +987,7 @@ local function loadInkAwaySidecar(sdr_dir)
         local p = sdr_dir .. "/" .. name
         if lfs.attributes(p, "mode") == "file" then
             local data = loadLuaData(readFileBytes(p))
-            if data and type(data.items) == "table" then
+            if type(data) == "table" then
                 return data, p
             end
         end
@@ -1684,7 +1684,8 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     local bd_size = (type(bd_attr) == "table" and bd_attr.size) or 0
 
     local has_reflow_items = false
-    for __, item in ipairs(data.items) do
+    local items = type(data.items) == "table" and data.items or {}
+    for __, item in ipairs(items) do
         local a = type(item) == "table" and item.a or nil
         if type(a) == "table" and (type(a.xp0) == "string" or type(a.pxp) == "string") then
             has_reflow_items = true
@@ -1741,7 +1742,7 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     local raw_items = {}
     local pages_to_visit = {}
     local offline_blocks = {}
-    for idx, item in ipairs(data.items) do
+    for idx, item in ipairs(items) do
         if type(item) == "table" and type(item.op) == "table" and type(item.a) == "table" then
             local a = item.a
             local pos0
@@ -2693,7 +2694,7 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
 
     local prune_all = opts and opts.prune == true
     local queued = opts and opts.queued_paths or {}
-    if has_vector or prune_all then
+    if (has_vector or prune_all) and not (opts and opts.keep_stale) then
         local target_folder = dir .. "/" .. sub
         if lfs.attributes(target_folder, "mode") == "directory" then
             local prefix = leaf .. " - "
@@ -2765,6 +2766,14 @@ function handwritten.findBoardPath(file)
         return nil
     end
     return resolveInkAwayNotebookPath(data.board, "Boards")
+end
+
+--- Whether the sidecar still links a board, found on this device or not
+-- (SD card not mounted, library moved): an unreachable board is not an
+-- unlinked one.
+function handwritten.hasBoardLink(file)
+    local data = loadInkAwaySidecar(handwritten.getSidecarDir(file))
+    return data ~= nil and type(data.board) == "string" and data.board ~= ""
 end
 
 local function jsonEscape(s)
@@ -3563,15 +3572,66 @@ function handwritten.carryCanvasFlags(snap, local_snap)
     return snap
 end
 
+--- Whether an on-disk `.canvas` or its snapshot carries user edits (custom
+-- nodes/edges, modified flags, or deleted board nodes/edges). Used to migrate
+-- legacy beta records written before `canvas_preserved` existed.
+function handwritten.canvasHasUserEdits(canvas_str, snap)
+    local sn = type(snap) == "table" and type(snap.nodes) == "table" and snap.nodes or nil
+    local se = type(snap) == "table" and type(snap.edges) == "table" and snap.edges or nil
+    if sn then
+        for __, v in pairs(sn) do
+            if type(v) == "table" and (v.ug or v.uc or v.ut or v.kept) then
+                return true
+            end
+        end
+    end
+    if se then
+        for __, v in pairs(se) do
+            if type(v) == "table" and (v.uc or v.us or v.ul or v.ue or v.kept) then
+                return true
+            end
+        end
+    end
+    local dec = decodeCanvas(canvas_str)
+    if not dec then
+        return false
+    end
+    local seen_n, seen_e = {}, {}
+    for __, n in ipairs(type(dec.nodes) == "table" and dec.nodes or {}) do
+        if type(n) == "table" and n.id then
+            if not isTdCanvasId(n.id) then return true end
+            seen_n[n.id] = true
+        end
+    end
+    for __, e in ipairs(type(dec.edges) == "table" and dec.edges or {}) do
+        if type(e) == "table" and e.id then
+            if not isTdCanvasId(e.id) then return true end
+            seen_e[e.id] = true
+        end
+    end
+    if sn then
+        for id in pairs(sn) do
+            if not seen_n[id] then return true end
+        end
+    end
+    if se then
+        for id in pairs(se) do
+            if not seen_e[id] then return true end
+        end
+    end
+    return false
+end
+
 --- Merge and atomically write a `.canvas` file. On invalid existing JSON, backs
--- it up to `.bak` and refuses to overwrite. `opts` is forwarded to mergeCanvas.
+-- it up to `.bak.1` (safety copy, never touching parked `.bak`) and refuses to
+-- overwrite. `opts` is forwarded to mergeCanvas.
 function handwritten.writeCanvas(path, existing_str, fresh, prev_snap, opts)
     local merged, new_snap, info = handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
     if not merged then
         if type(existing_str) == "string" and existing_str ~= "" then
-            shared.replaceFile(path .. ".bak", existing_str)
+            shared.keepSafety(path, existing_str)
         end
-        logger.warn("tomedown: invalid canvas JSON, backed up to .bak:", path)
+        logger.warn("tomedown: invalid canvas JSON, backed up to .bak.1:", path)
         return false, prev_snap, nil, info
     end
     local encoded = handwritten.encodeCanvas(merged)

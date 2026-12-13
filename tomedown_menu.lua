@@ -1478,6 +1478,18 @@ function M:renameBookToTemplate(file, touchmenu)
                 end
             end
         end
+        local old_cv = dir .. "/" .. old_base .. ".canvas"
+        local new_cv = dir .. "/" .. book.base .. ".canvas"
+        if lfs.attributes(old_cv, "mode") == "file"
+                and not lfs.attributes(new_cv, "mode") then
+            os.rename(old_cv, new_cv)
+        end
+        for __, slot in ipairs(BACKUP_SLOTS) do
+            if lfs.attributes(old_cv .. slot, "mode") == "file"
+                    and not lfs.attributes(new_cv .. slot, "mode") then
+                os.rename(old_cv .. slot, new_cv .. slot)
+            end
+        end
     end
     self:runExport({ file }, { force = true })
     if touchmenu and touchmenu.updateItems then

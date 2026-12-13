@@ -1621,14 +1621,14 @@ do
             and by_rem["td-note-3"] ~= nil and by_rem["td-note-3"].text:sub(1, 4) == "⚠ ",
             "4h.43: unmodified removed node disappears; modified removed node stays with ⚠ prefix")
 
-        -- 4h.45: invalid JSON -> do not overwrite, create .bak, report invalid_json
+        -- 4h.45: invalid JSON -> do not overwrite, create .bak.1 safety copy, report invalid_json
         local bad_cv_file = cv_dir .. "/Broken.canvas"
         writeBytes(bad_cv_file, "{not valid json!!!")
         local ok_bad, ___, ____, info_bad = Handwritten.writeCanvas(bad_cv_file, "{not valid json!!!", cv1, snap1)
         T.check(not ok_bad and info_bad and info_bad.invalid_json == true
             and T.readFile(bad_cv_file) == "{not valid json!!!"
-            and T.readFile(bad_cv_file .. ".bak") == "{not valid json!!!",
-            "4h.45: invalid JSON is backed up to .bak and never overwritten")
+            and T.readFile(bad_cv_file .. ".bak.1") == "{not valid json!!!",
+            "4h.45: invalid JSON is backed up to .bak.1 and never overwritten")
 
         -- 4h.46: on/off/on/off/on coherent with snapshot (deleted td-title-4 stays deleted)
         local enc_u = Handwritten.encodeCanvas(merged_u)
@@ -2971,6 +2971,260 @@ do
             and m_bom.nodes[1].color == nil
             and has(enc_bom, '"tags":[]'),
             "4h.90f: decodeCanvas accepts callable-table json.decode, BOM, json.util.null, and empty array metatable")
+    end
+
+    -- 4h.91: canvas backups, unreachable board, emptied note
+    do
+        local ann = BookList.registry[book].annotations
+        local function run()
+            Export.book_cache = nil
+            Export:runExport({ book }, { silent = true })
+        end
+        local function file(ext)
+            return out_dir .. "/" .. store.tomedown.exports[book].base .. ext
+        end
+        local function addCard(name)
+            local s = T.readFile(file(".canvas"))
+            writeBytes(file(".canvas"), (s:gsub('%],\n  "edges":', ',\n {"id":"' .. name
+                .. '","type":"text","x":1,"y":1,"width":90,"height":60,"text":"' .. name
+                .. '"}\n ],\n "edges":', 1)))
+        end
+        local function holds(ext, needle) return has(T.readFile(file(ext)), needle) end
+
+        export({ board_canvas = true })
+        addCard("obs-plain"); run()
+        T.check(not holds(".canvas", "obs-plain") and holds(".canvas.bak.1", "obs-plain"),
+            "4h.91a: preserve off keeps a safety copy of an edited .canvas")
+
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-kept"); run()
+        store.tomedown.preserve = false; run(); run()
+        local parked = not holds(".canvas", "obs-kept") and holds(".canvas.bak", "obs-kept")
+        addCard("obs-while-off")
+        store.tomedown.preserve = true; run()
+        T.check(parked and holds(".canvas", "obs-kept")
+                and holds(".canvas.bak.1", "obs-while-off"),
+            "4h.91b: preserve on/off/on brings the parked .canvas back")
+        local s = T.readFile(file(".canvas"))
+        writeBytes(file(".canvas"), (s:gsub(',\n%s*%{"id":"obs%-kept"[^\n]*%}', "")))
+        run()
+        store.tomedown.preserve = false; run()
+        store.tomedown.preserve = true; run()
+        T.check(not holds(".canvas", "obs-kept"),
+            "4h.91c: a card deleted before the next off/on cycle stays deleted")
+
+        export({ board_canvas = true })
+        local before = T.readFile(file(".canvas"))
+        os.rename(board_path, board_path .. ".away"); run()
+        T.check(T.readFile(file(".canvas")) == before,
+            "4h.91d: an unreachable board leaves the .canvas alone")
+        os.rename(board_path .. ".away", board_path)
+
+        export({})
+        writeBytes(file(".md"), T.readFile(file(".md")) .. "\nTYPED BY HAND\n")
+        os.rename(book .. ".sdr/inkaway.lua", book .. ".sdr/inkaway.off")
+        BookList.registry[book].annotations = {}
+        run()
+        T.check(holds(".md.bak.1", "TYPED BY HAND"),
+            "4h.91e: emptying a note with preserve off keeps a safety copy")
+        os.rename(book .. ".sdr/inkaway.off", book .. ".sdr/inkaway.lua")
+        BookList.registry[book].annotations = ann
+
+        -- 4h.92a: writeCanvas with invalid JSON must write safety copy to .bak.1, never clobber parked .bak
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-parked-safe"); run()
+        store.tomedown.preserve = false; run()
+        local bad_ok, _, _, bad_info = Handwritten.writeCanvas(
+            file(".canvas"), "{corrupt cloud json!!!", { nodes = {}, edges = {} }, nil)
+        T.check(not bad_ok and bad_info and bad_info.invalid_json == true
+                and holds(".canvas.bak", "obs-parked-safe")
+                and holds(".canvas.bak.1", "{corrupt cloud json!!!"),
+            "4h.92a: writeCanvas invalid JSON backs up to .bak.1 without overwriting parked .canvas.bak")
+
+        -- 4h.92b: renamed book (record.base ~= book.base) moves .canvas and parked .canvas.bak to new base
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-rename-parked"); run()
+        store.tomedown.preserve = false; run()
+        local old_base_b = store.tomedown.exports[book].base
+        store.tomedown.folder_layout = "author"; run()
+        local new_base_b = store.tomedown.exports[book].base
+        local moved_while_off = new_base_b ~= old_base_b
+            and lfs.attributes(out_dir .. "/" .. old_base_b .. ".canvas", "mode") == nil
+            and lfs.attributes(out_dir .. "/" .. old_base_b .. ".canvas.bak", "mode") == nil
+            and holds(".canvas.bak", "obs-rename-parked")
+        store.tomedown.preserve = true; run()
+        T.check(moved_while_off and holds(".canvas", "obs-rename-parked"),
+            "4h.92b: renaming a book moves .canvas and parked .canvas.bak so preserve on restores it")
+
+        -- 4h.92c: renamed book with preserve ON carries active edited .canvas to new base
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-rename-live")
+        local old_base_c = store.tomedown.exports[book].base
+        store.tomedown.folder_layout = "author"; run()
+        local new_base_c = store.tomedown.exports[book].base
+        T.check(new_base_c ~= old_base_c
+                and lfs.attributes(out_dir .. "/" .. old_base_c .. ".canvas", "mode") == nil
+                and holds(".canvas", "obs-rename-live"),
+            "4h.92c: renaming a book with preserve ON carries edited .canvas to new base")
+
+        -- 4h.92d: renameBookToTemplate moves .canvas and parked .canvas.bak alongside .md
+        local Menu = require("tomedown_menu")
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-tpl-parked"); run()
+        store.tomedown.preserve = false; run()
+        local old_base_d = store.tomedown.exports[book].base
+        store.tomedown.filename_template = "%A"
+        local rename_host = setmetatable({
+            getLocalDir = function() return out_dir end,
+            buildBook = function(_, f, live)
+                Export.book_cache = nil
+                return Export:buildBook(f, live)
+            end,
+            runExport = function(_, files, opts)
+                Export.book_cache = nil
+                return Export:runExport(files, opts)
+            end,
+        }, { __index = Menu })
+        rename_host:renameBookToTemplate(book)
+        local new_base_d = store.tomedown.exports[book].base
+        local tpl_moved = new_base_d ~= old_base_d
+            and lfs.attributes(out_dir .. "/" .. old_base_d .. ".canvas", "mode") == nil
+            and lfs.attributes(out_dir .. "/" .. old_base_d .. ".canvas.bak", "mode") == nil
+            and holds(".canvas.bak", "obs-tpl-parked")
+        store.tomedown.preserve = true; run()
+        T.check(tpl_moved and holds(".canvas", "obs-tpl-parked"),
+            "4h.92d: renameBookToTemplate moves .canvas and parked .canvas.bak to new template name")
+
+        -- 4h.92e: legacy beta record without canvas_preserved parks edited canvas when preserve goes off
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-legacy-beta"); run()
+        store.tomedown.exports[book].canvas_preserved = nil
+        store.tomedown.preserve = false; run()
+        local legacy_parked = not holds(".canvas", "obs-legacy-beta")
+            and holds(".canvas.bak", "obs-legacy-beta")
+        store.tomedown.preserve = true; run()
+        T.check(legacy_parked and holds(".canvas", "obs-legacy-beta"),
+            "4h.92e: legacy record without canvas_preserved parks and restores edited .canvas on off/on")
+
+        -- 4h.92f: legacy beta record without canvas_preserved and unzoned .md still parks edited .canvas
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-legacy-nomd"); run()
+        writeBytes(file(".md"), "# Plain note without zone markers\n")
+        store.tomedown.exports[book].canvas_preserved = nil
+        store.tomedown.preserve = false; run()
+        local legacy_nomd_parked = holds(".canvas.bak", "obs-legacy-nomd")
+        store.tomedown.preserve = true; run()
+        T.check(legacy_nomd_parked and holds(".canvas", "obs-legacy-nomd"),
+            "4h.92f: legacy record without canvas_preserved parks edited .canvas even if .md has no zone")
+
+        -- 4h.92g: legacy beta record from preserve=false creates no spurious backup
+        export({ board_canvas = true, preserve = false })
+        store.tomedown.exports[book].canvas_preserved = nil
+        run()
+        T.check(lfs.attributes(file(".canvas.bak"), "mode") == nil
+                and lfs.attributes(file(".canvas.bak.1"), "mode") == nil,
+            "4h.92g: legacy preserve=false record creates no spurious .canvas.bak or .bak.1")
+
+        -- 4h.92h: reconcilePending sets canvas_preserved=true so folded cloud edits survive later preserve=false
+        local Upload = require("tomedown_upload")
+        local md5_mod = require("ffi/sha2").md5
+        export({ board_canvas = true, preserve = false })
+        local plain_cv = T.readFile(file(".canvas"))
+        local cloud_cv = (plain_cv:gsub('%],\n  "edges":',
+            ',\n    {"id":"obs-from-cloud","type":"text","x":5,"y":5,"width":100,"height":60,"text":"obs-from-cloud"}\n  ],\n  "edges":', 1))
+        store.tomedown.cloud_merge = true
+        store.tomedown.preserve = true
+        local rec_up1 = setmetatable({
+            cloudBase = function() return {} end,
+            fetchRemote = function() return cloud_cv, nil end,
+        }, { __index = Upload })
+        local r1, h1 = rec_up1:reconcilePending({ name = "dav-92h" }, { file(".canvas") }, out_dir)
+        local preserved_after_rec = store.tomedown.exports[book].canvas_preserved == true
+        store.tomedown.preserve = false; run()
+        T.check(#r1 == 1 and #h1 == 0 and preserved_after_rec
+                and holds(".canvas.bak", "obs-from-cloud"),
+            "4h.92h: reconcilePending marks canvas_preserved=true so cloud edits park when preserve turns off")
+
+        -- 4h.92i: reconcilePending folds parked .canvas.bak with cloud edits and clears canvas_parked
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-parked-local"); run()
+        local base_cv_92i = T.readFile(file(".canvas"))
+        store.tomedown.preserve = false; run()
+        local cloud_cv_92i = (base_cv_92i:gsub('%],\n  "edges":',
+            ',\n    {"id":"obs-cloud-92i","type":"text","x":20,"y":20,"width":100,"height":60,"text":"obs-cloud-92i"}\n  ],\n  "edges":', 1))
+        -- simulate cloud copy that never had obs-parked-local
+        cloud_cv_92i = (cloud_cv_92i:gsub(',\n%s*%{"id":"obs%-parked%-local"[^\n]*%}', ""))
+        store.tomedown.cloud_merge = true
+        store.tomedown.preserve = true
+        local rec_up2 = setmetatable({
+            cloudBase = function() return { [store.tomedown.exports[book].base .. ".canvas"] = md5_mod("older") } end,
+            fetchRemote = function() return cloud_cv_92i, nil end,
+        }, { __index = Upload })
+        local r2, h2 = rec_up2:reconcilePending({ name = "dav-92i" }, { file(".canvas") }, out_dir)
+        T.check(#r2 == 1 and #h2 == 0
+                and holds(".canvas", "obs-cloud-92i")
+                and holds(".canvas", "obs-parked-local")
+                and store.tomedown.exports[book].canvas_parked == nil
+                and store.tomedown.exports[book].canvas_preserved == true,
+            "4h.92i: reconcilePending merges parked .canvas.bak with cloud edits and clears canvas_parked")
+
+        -- 4h.92k: reconcilePending with parked .canvas.bak and unchanged cloud copy (ours=true)
+        -- still restores parked canvas before uploading (never pushes plain canvas over cloud)
+        export({ board_canvas = true, preserve = true })
+        addCard("obs-parked-ours"); run()
+        local uploaded_cv_92k = T.readFile(file(".canvas"))
+        store.tomedown.preserve = false; run()
+        store.tomedown.cloud_merge = true
+        store.tomedown.preserve = true
+        local rec_up3 = setmetatable({
+            cloudBase = function() return { [store.tomedown.exports[book].base .. ".canvas"] = md5_mod(uploaded_cv_92k) } end,
+            fetchRemote = function() return uploaded_cv_92k, nil end,
+        }, { __index = Upload })
+        local r3, h3 = rec_up3:reconcilePending({ name = "dav-92k" }, { file(".canvas") }, out_dir)
+        T.check(#r3 == 1 and #h3 == 0
+                and holds(".canvas", "obs-parked-ours")
+                and store.tomedown.exports[book].canvas_parked == nil
+                and store.tomedown.exports[book].canvas_preserved == true,
+            "4h.92k: reconcilePending restores parked .canvas.bak even when cloud copy is still ours")
+
+        -- 4h.92j: hasBoardLink handles missing sidecar, valid sidecar without items over .old,
+        -- board-only sidecar without items, corrupt sidecar falling back to .old, and board.hidden emptied note
+        local saved_sidecar = T.readFile(book .. ".sdr/inkaway.lua")
+        -- 1) missing sidecar
+        os.remove(book .. ".sdr/inkaway.lua")
+        os.remove(book .. ".sdr/inkaway.lua.old")
+        local hbl_missing = Handwritten.hasBoardLink(book)
+        -- 2) unlinked valid sidecar without items while .old still links board -> must NOT fall back to .old
+        writeBytes(book .. ".sdr/inkaway.lua", "return { version = 1 }\n")
+        writeBytes(book .. ".sdr/inkaway.lua.old", saved_sidecar)
+        local hbl_unlinked_old = Handwritten.hasBoardLink(book)
+        local fbp_unlinked_old = Handwritten.findBoardPath(book)
+        -- 3) valid sidecar with board ONLY (no items key)
+        os.remove(book .. ".sdr/inkaway.lua.old")
+        writeBytes(book .. ".sdr/inkaway.lua", 'return { board = "' .. board_path .. '" }\n')
+        local hbl_board_only = Handwritten.hasBoardLink(book)
+        local fbp_board_only = Handwritten.findBoardPath(book)
+        -- 4) corrupt sidecar falls back to .old (with unreachable board)
+        writeBytes(book .. ".sdr/inkaway.lua", "return {{{ corrupt")
+        writeBytes(book .. ".sdr/inkaway.lua.old", saved_sidecar)
+        os.rename(board_path, board_path .. ".away")
+        local hbl_corrupt_old = Handwritten.hasBoardLink(book)
+        os.rename(board_path .. ".away", board_path)
+        os.remove(book .. ".sdr/inkaway.lua.old")
+        writeBytes(book .. ".sdr/inkaway.lua", saved_sidecar)
+        -- 5) board_export="off" + board_canvas=true (book.board.hidden=true) + emptied highlights keeps .md.bak.1
+        export({ board_export = "off", board_canvas = true, preserve = false })
+        writeBytes(file(".md"), T.readFile(file(".md")) .. "\nTYPED IN CANVAS ONLY MODE\n")
+        BookList.registry[book].annotations = {}
+        run()
+        local hidden_md_saved = holds(".md.bak.1", "TYPED IN CANVAS ONLY MODE")
+        BookList.registry[book].annotations = ann
+        T.check(hbl_missing == false
+                and hbl_unlinked_old == false and fbp_unlinked_old == nil
+                and hbl_board_only == true and fbp_board_only == board_path
+                and hbl_corrupt_old == true
+                and hidden_md_saved,
+            "4h.92j: hasBoardLink sidecar/missing/.old/unlinked cases and hidden-board emptied note backup")
     end
 
     -- 4h.90g: Three Men in a Boat regression — Keep my notes ON + edited .canvas,

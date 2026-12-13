@@ -1181,40 +1181,68 @@ function M:reconcilePending(server, paths, dir)
             logger.warn("tomedown: holding back", rel or path,
                 "(cloud copy not fetched, will retry at the next chance)")
             held[#held + 1] = path
-        elseif is_canvas and remote and remote ~= local_md then
+        elseif is_canvas and tried and status ~= "failed" then
+            local file = bookFor(rel)
+            local exports = getSetting("exports", {})
+            local rec = file and exports[file]
+            local parked = type(rec) == "table" and rec.canvas_parked
+                and readIfExists(path .. ".bak") or nil
             local cloud_base = self:cloudBase(server)
-            local ours = cloud_base and cloud_base[rel]
+            local ours = remote ~= nil and cloud_base and cloud_base[rel]
                 and cloud_base[rel] == md5(remote)
-            if ours then
-                ready[#ready + 1] = path
-            else
+            if (remote and remote ~= local_md and not ours) or parked then
                 local dec_local = Handwritten.decodeCanvas(local_md)
                 if dec_local then
-                    local file = bookFor(rel)
-                    local exports = getSetting("exports", {})
-                    local rec = file and exports[file]
-                    local cloud_anchor = rec and rec.canvas_cloud_snap
-                    local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
-                        path, remote, dec_local,
-                        cloud_anchor or (rec and rec.canvas_snap),
-                        -- without the uploaded snapshot, absence from the
-                        -- cloud copy does not mean the node was deleted
-                        { keep_unsynced_local = cloud_anchor == nil })
-                    if cok and not (cinfo and cinfo.invalid_json) then
-                        if type(rec) == "table" then
-                            rec.canvas_snap = Handwritten.carryCanvasFlags(new_snap, rec.canvas_snap)
-                            rec.canvas_disk = encoded and md5(encoded) or rec.canvas_disk
-                            setSetting("exports", exports)
+                    local safe = true
+                    if parked and not ownCopy(rec.canvas_disk, local_md) then
+                        safe = keepSafety(path, local_md)
+                    end
+                    if safe then
+                        local cloud_anchor = rec and rec.canvas_cloud_snap
+                        local base_snap = (parked and rec.canvas_parked.snap)
+                            or (rec and rec.canvas_snap)
+                        local base_str, prev_snap, merge_opts
+                        if remote and not ours then
+                            base_str = remote
+                            prev_snap = cloud_anchor or base_snap
+                            -- without the uploaded snapshot, absence from the
+                            -- cloud copy does not mean the node was deleted
+                            merge_opts = {
+                                local_canvas = parked,
+                                local_snap = parked and rec.canvas_parked.snap or nil,
+                                cloud_snap = cloud_anchor,
+                                keep_unsynced_local = cloud_anchor == nil,
+                            }
+                        else
+                            base_str = parked
+                            prev_snap = rec.canvas_parked.snap
                         end
-                        ready[#ready + 1] = path
+                        local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
+                            path, base_str, dec_local, prev_snap, merge_opts)
+                        if cok and not (cinfo and cinfo.invalid_json) then
+                            if type(rec) == "table" then
+                                rec.canvas_snap = Handwritten.carryCanvasFlags(new_snap, base_snap)
+                                rec.canvas_disk = encoded and md5(encoded) or rec.canvas_disk
+                                rec.canvas_preserved = true
+                                if parked then
+                                    rec.canvas_parked = nil
+                                end
+                                setSetting("exports", exports)
+                            end
+                            ready[#ready + 1] = path
+                        else
+                            logger.warn("tomedown: cannot fold", rel or path,
+                                "into the offline canvas, holding it back")
+                            held[#held + 1] = path
+                        end
                     else
-                        logger.warn("tomedown: cannot fold", rel or path,
-                            "into the offline canvas, holding it back")
                         held[#held + 1] = path
                     end
                 else
                     held[#held + 1] = path
                 end
+            else
+                ready[#ready + 1] = path
             end
         elseif not is_canvas and remote and remote ~= local_md then
             -- A card that ran the beta.1 may hold its notes in .bak.1

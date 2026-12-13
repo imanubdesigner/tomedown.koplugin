@@ -1377,6 +1377,8 @@ function M:buildDigestBooks(opts)
                 -- with "Handwritten notes" off nothing old is pruned
                 local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, {
                     prune = getIncludeHandwritten(file),
+                    keep_stale = Handwritten.hasBoardLink(file)
+                        and not Handwritten.findBoardPath(file),
                     queued_paths = queued_paths,
                     uploaded_assets = uploaded_assets,
                     pending_uploads = pending_uploads,
@@ -1692,9 +1694,13 @@ function M:runExport(files, opts)
                         canvas_bd_sig = tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)
                     end
                 end
+                local old_cpath = record and record.base and record.base ~= book.base
+                    and (dir .. "/" .. record.base .. ".canvas") or nil
                 local canvas_clear_stale = canvas_wanted and not canvas_bd_path
                     and record and record.canvas_src ~= nil
-                    and lfs.attributes(dir .. "/" .. book.base .. ".canvas", "mode") == "file"
+                    and not Handwritten.hasBoardLink(file)
+                    and (lfs.attributes(dir .. "/" .. book.base .. ".canvas", "mode") == "file"
+                        or (old_cpath and lfs.attributes(old_cpath, "mode") == "file"))
                 local want_canvas_path = canvas_bd_path and (dir .. "/" .. book.base .. ".canvas") or nil
                 if opts.only_updated and record and record.hash == book.hash
                     and not canvas_clear_stale
@@ -1723,6 +1729,8 @@ function M:runExport(files, opts)
                     local hw_written = write_md
                         and Handwritten.ensureDrawings(book, dir, current_drawings, {
                             prune = getIncludeHandwritten(file),
+                            keep_stale = Handwritten.hasBoardLink(file)
+                                and not Handwritten.findBoardPath(file),
                             force = opts.force,
                             queued_paths = queued_paths,
                             uploaded_assets = book_uploaded_assets,
@@ -1905,6 +1913,17 @@ function M:runExport(files, opts)
                                 else
                                     hold = hold_msg
                                 end
+                            elseif not preserve and (book.board == nil or book.board.hidden)
+                                    and #book.annotations == 0
+                                    and #book.bookmarks == 0
+                                    and not ownCopy(record and record.disk, old) then
+                                -- nothing left to export: the empty note must
+                                -- not take the reader's text with it
+                                if keepSafety(md_path, old) then
+                                    backups = backups + 1
+                                else
+                                    hold = hold_msg
+                                end
                             end
                         end
                     end
@@ -1960,6 +1979,28 @@ function M:runExport(files, opts)
                     local canvas_snap = record and record.canvas_snap or nil
                     local canvas_disk = record and record.canvas_disk or nil
                     local canvas_src = record and record.canvas_src or nil
+                    local canvas_preserved = record and record.canvas_preserved
+                    local canvas_parked = record and record.canvas_parked or nil
+                    local cpath = dir .. "/" .. book.base .. ".canvas"
+                    if written_ok and old_cpath then
+                        local function moveIfMissing(src, dst)
+                            if lfs.attributes(src, "mode") ~= "file"
+                                    or lfs.attributes(dst, "mode") then
+                                return
+                            end
+                            if os.rename(src, dst) then
+                                return
+                            end
+                            local data = readIfExists(src)
+                            if data and shared.replaceFile(dst, data) then
+                                os.remove(src)
+                            end
+                        end
+                        moveIfMissing(old_cpath, cpath)
+                        for __, slot in ipairs(shared.BACKUP_SLOTS) do
+                            moveIfMissing(old_cpath .. slot, cpath .. slot)
+                        end
+                    end
                     if written_ok and (canvas_bd_path or canvas_clear_stale) then
                         local bd = canvas_bd_path and Handwritten.loadBoard(canvas_bd_path)
                             or (canvas_clear_stale and { items = {}, strings = {} } or nil)
@@ -1988,7 +2029,6 @@ function M:runExport(files, opts)
                                     end
                                 end
                             end
-                            local cpath = dir .. "/" .. book.base .. ".canvas"
                             local fresh_canvas = Handwritten.buildCanvas(bd, {
                                 book_md_rel = book.base .. ".md",
                                 vault_prefix = shared.resolveBoardCanvasVaultFolder(dir),
@@ -2000,22 +2040,58 @@ function M:runExport(files, opts)
                                 hl_id_by_pos = hl_id_by_pos,
                             })
                             local existing_canvas, local_canvas, snap_in, pulled = nil, nil, nil, false
+                            -- same two copies as the note: .bak is the canvas
+                            -- parked while preserve is off, .bak.1 a safety copy
+                            local base_snap, safe = canvas_snap, true
                             if preserve then
                                 local_canvas = readIfExists(cpath)
+                                local parked = canvas_parked and readIfExists(cpath .. ".bak")
+                                if parked then
+                                    if local_canvas and not ownCopy(canvas_disk, local_canvas) then
+                                        safe = keepSafety(cpath, local_canvas)
+                                        if safe then backups = backups + 1 end
+                                    end
+                                    local_canvas, base_snap = parked, canvas_parked.snap
+                                end
                                 existing_canvas, pulled = mergeBase(book.base .. ".canvas", cpath, local_canvas, true)
                                 -- a cloud copy descends from the last upload,
                                 -- not from what was written here since
                                 snap_in = pulled and record and record.canvas_cloud_snap
-                                    or canvas_snap
+                                    or base_snap
+                            else
+                                local on_disk = readIfExists(cpath)
+                                local was_preserved = canvas_preserved
+                                if on_disk and was_preserved == nil then
+                                    was_preserved = (old and isZoned(old))
+                                        or (canvas_snap ~= nil and ownCopy(canvas_disk, on_disk)
+                                            and Handwritten.canvasHasUserEdits(on_disk, canvas_snap))
+                                end
+                                if on_disk and was_preserved then
+                                    local older = readIfExists(cpath .. ".bak")
+                                    if older and not canvas_parked then
+                                        safe = keepSafety(cpath, older)
+                                    end
+                                    safe = safe and shared.replaceFile(cpath .. ".bak", on_disk)
+                                    if safe then
+                                        canvas_parked = { snap = canvas_snap }
+                                        canvas_preserved = false
+                                        backups = backups + 1
+                                    end
+                                elseif on_disk and not ownCopy(canvas_disk, on_disk) then
+                                    safe = keepSafety(cpath, on_disk)
+                                    if safe then backups = backups + 1 end
+                                end
                             end
-                            if not unread[cpath] then
+                            if not safe then
+                                logger.warn("tomedown: no backup, canvas left as it is:", cpath)
+                            elseif not unread[cpath] then
                                 local pull_opts
                                 if pulled then
                                     -- never-uploaded local nodes must survive
                                     -- a cloud copy pulled from another device
                                     pull_opts = {
                                         local_canvas = local_canvas,
-                                        local_snap = canvas_snap,
+                                        local_snap = base_snap,
                                         cloud_snap = record and record.canvas_cloud_snap,
                                         keep_unsynced_local = not (record and record.canvas_cloud_snap),
                                     }
@@ -2027,11 +2103,13 @@ function M:runExport(files, opts)
                                 elseif cok and encoded then
                                     local new_digest = md5(encoded)
                                     if pulled then
-                                        Handwritten.carryCanvasFlags(new_snap, canvas_snap)
+                                        Handwritten.carryCanvasFlags(new_snap, base_snap)
                                     end
                                     canvas_snap = new_snap
+                                    canvas_preserved = preserve and true or false
+                                    if preserve then canvas_parked = nil end
                                     canvas_src = canvas_bd_sig
-                                    if opts.force or not canvas_disk or canvas_disk ~= new_digest then
+                                    if opts.force or old_cpath or not canvas_disk or canvas_disk ~= new_digest then
                                         canvas_path = cpath
                                         canvas_queue = true
                                     end
@@ -2078,6 +2156,8 @@ function M:runExport(files, opts)
                             canvas_cloud_snap = record and record.canvas_cloud_snap or nil,
                             canvas_disk = canvas_disk,
                             canvas_src = canvas_src,
+                            canvas_preserved = canvas_preserved,
+                            canvas_parked = canvas_parked,
                         }
                         if shared.getBookInfoRemoval(file) then
                             -- the fields are gone from the note: the book
