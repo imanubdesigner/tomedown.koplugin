@@ -3062,8 +3062,11 @@ function handwritten.buildCanvas(board, ctx)
                     local img_md = "![[" .. card_svg .. "]]"
                     quoted = quoted ~= "" and (quoted .. "\n\n" .. img_md) or img_md
                 end
+                -- Distinct "-t" id for text-mode quotes so switching file <-> text
+                -- replaces the node cleanly in Obsidian (which does not recreate an
+                -- in-memory CanvasFileNode when only `type` changes under the same id).
                 pushNode({
-                    id = nid, type = "text", text = quoted,
+                    id = nid .. "-t", type = "text", text = quoted,
                     x = x, y = y, width = w, height = h,
                     color = it.color,
                 }, it.id)
@@ -3099,7 +3102,7 @@ function handwritten.buildCanvas(board, ctx)
                 }, it.id)
             else
                 pushNode({
-                    id = nid, type = "text",
+                    id = nid .. "-t", type = "text",
                     text = "🖼 " .. ((it.text and it.text ~= "") and it.text or "image"),
                     x = x, y = y, width = w, height = h,
                     color = it.color,
@@ -3143,6 +3146,17 @@ end
 
 local function isTdCanvasId(id)
     return type(id) == "string" and id:sub(1, 3) == "td-"
+end
+
+local function twinCanvasId(id)
+    if type(id) ~= "string" then return nil end
+    if id:sub(-2) == "-t" then
+        return id:sub(1, -3)
+    end
+    if id:match("^td%-quote%-") or id:match("^td%-image%-") then
+        return id .. "-t"
+    end
+    return nil
 end
 
 local function canvasNodeDigest(n)
@@ -3375,7 +3389,7 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
         end
     end
 
-    local merged_nodes, placed_nodes, kept_node_ids = {}, {}, {}
+    local merged_nodes, placed_nodes, kept_node_ids, id_remap = {}, {}, {}, {}
     for __, ex in ipairs(parsed.nodes or {}) do
         if type(ex) == "table" and ex.id then
             if not isTdCanvasId(ex.id) then
@@ -3383,11 +3397,17 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
                 kept_node_ids[ex.id] = true
             else
                 local fn = fresh_node_by_id[ex.id]
+                if not fn then
+                    local twin = twinCanvasId(ex.id)
+                    if twin and not placed_nodes[twin] then
+                        fn = fresh_node_by_id[twin]
+                    end
+                end
                 if fn then
                     -- 3-way merge: once the user edits geometry/color in Obsidian,
                     -- keep their choice across all future exports; otherwise apply
                     -- fresh geometry/color from Ink Away on every export
-                    local prev = snap_nodes[ex.id]
+                    local prev = snap_nodes[ex.id] or snap_nodes[fn.id]
                     local user_moved = type(prev) == "table" and (prev.ug == true
                         or (prev.g ~= nil and canvasNodeGeom(ex) ~= prev.g))
                     local user_recolored = type(prev) == "table" and (prev.uc == true
@@ -3399,6 +3419,7 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
                             and md5(tostring(ex.text or "")) ~= prev.t))
                         and ex.text ~= fn.text
                     local m = shallowCopy(ex)
+                    m.id = fn.id
                     m.type = fn.type
                     if not user_text then
                         m.text = fn.text
@@ -3411,10 +3432,13 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
                     if not user_recolored then
                         m.color = fn.color
                     end
+                    if fn.id ~= ex.id then
+                        id_remap[ex.id] = fn.id
+                    end
                     merged_nodes[#merged_nodes + 1] = m
-                    placed_nodes[ex.id] = true
-                    kept_node_ids[ex.id] = true
-                    new_snap.nodes[ex.id] = canvasNodeSnap(m, user_moved, user_recolored, false, user_text)
+                    placed_nodes[fn.id] = true
+                    kept_node_ids[fn.id] = true
+                    new_snap.nodes[fn.id] = canvasNodeSnap(m, user_moved, user_recolored, false, user_text)
                 else
                     -- removed from board: keep permanently if the user ever modified it
                     local prev = snap_nodes[ex.id]
@@ -3426,6 +3450,10 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
                         local dead_hid = m.type == "file" and type(m.subpath) == "string"
                             and m.subpath:match("^#%^(hl%-[%w%-]+)$") or nil
                         if dead_hid and valid_block_ids and not valid_block_ids[dead_hid] then
+                            if m.id:sub(-2) ~= "-t" then
+                                m.id = m.id .. "-t"
+                                id_remap[ex.id] = m.id
+                            end
                             m.type = "text"
                             m.file = nil
                             m.subpath = nil
@@ -3435,8 +3463,8 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
                             m.text = "⚠ " .. m.text
                         end
                         merged_nodes[#merged_nodes + 1] = m
-                        kept_node_ids[ex.id] = true
-                        new_snap.nodes[ex.id] = canvasNodeSnap(m,
+                        kept_node_ids[m.id] = true
+                        new_snap.nodes[m.id] = canvasNodeSnap(m,
                             type(prev) == "table" and prev.ug,
                             type(prev) == "table" and prev.uc,
                             true, type(prev) == "table" and prev.ut)
@@ -3448,13 +3476,15 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
 
     for __, fn in ipairs(fresh_nodes) do
         if fn.id and not placed_nodes[fn.id] then
-            local prev = snap_nodes[fn.id]
+            local twin = twinCanvasId(fn.id)
+            local prev = snap_nodes[fn.id] or (twin and snap_nodes[twin])
             -- A missing cloud anchor cannot prove a node was deleted
             -- elsewhere, but the local canvas still can: a node this device
             -- already dropped stays deleted. Only unsynced work survives.
             -- (When the caller passes no local canvas, `fresh` IS the local
             -- canvas, so everything in it is still present by definition.)
-            if prev and not (keep_unsynced_local and (not local_node_ids or local_node_ids[fn.id])) then
+            local in_local = not local_node_ids or local_node_ids[fn.id] or (twin and local_node_ids[twin])
+            if prev and not (keep_unsynced_local and in_local) then
                 -- previously exported and deleted by the user: keep deleted
                 new_snap.nodes[fn.id] = prev
             else
@@ -3476,9 +3506,13 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
     if local_dec then
         for __, ln in ipairs(type(local_dec.nodes) == "table" and local_dec.nodes or {}) do
             local id = type(ln) == "table" and ln.id
-            if id and not fresh_node_by_id[id] and not cloud_node_ids[id] then
+            local twin = id and twinCanvasId(id) or nil
+            if id and not id_remap[id] and not fresh_node_by_id[id]
+                    and not (twin and fresh_node_by_id[twin])
+                    and not cloud_node_ids[id] and not (twin and cloud_node_ids[twin]) then
                 local in_cloud_snap = type(cloud_snap) == "table"
-                    and type(cloud_snap.nodes) == "table" and cloud_snap.nodes[id] ~= nil
+                    and type(cloud_snap.nodes) == "table"
+                    and (cloud_snap.nodes[id] ~= nil or (twin and cloud_snap.nodes[twin] ~= nil))
                 if not in_cloud_snap then
                     merged_nodes[#merged_nodes + 1] = ln
                     kept_node_ids[id] = true
@@ -3497,9 +3531,17 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
 
     local merged_edges, placed_edges = {}, {}
     for __, ex in ipairs(parsed.edges or {}) do
-        if type(ex) == "table" and ex.id and kept_node_ids[ex.fromNode] and kept_node_ids[ex.toNode] then
+        local fn_id = type(ex) == "table" and (id_remap[ex.fromNode] or ex.fromNode) or nil
+        local tn_id = type(ex) == "table" and (id_remap[ex.toNode] or ex.toNode) or nil
+        if type(ex) == "table" and ex.id and kept_node_ids[fn_id] and kept_node_ids[tn_id] then
             if not isTdCanvasId(ex.id) then
-                merged_edges[#merged_edges + 1] = ex
+                if fn_id ~= ex.fromNode or tn_id ~= ex.toNode then
+                    local me = shallowCopy(ex)
+                    me.fromNode, me.toNode = fn_id, tn_id
+                    merged_edges[#merged_edges + 1] = me
+                else
+                    merged_edges[#merged_edges + 1] = ex
+                end
             else
                 local fe = fresh_edge_by_id[ex.id]
                 if fe then
@@ -3541,8 +3583,10 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
                     local user_touched = (type(prev) == "table" and (prev.uc or prev.us or prev.ul or prev.ue or prev.kept))
                         or (prev_d and canvasEdgeDigest(ex) ~= prev_d)
                     if user_touched then
-                        merged_edges[#merged_edges + 1] = ex
-                        new_snap.edges[ex.id] = canvasEdgeSnap(ex,
+                        local me = (fn_id ~= ex.fromNode or tn_id ~= ex.toNode) and shallowCopy(ex) or ex
+                        if me ~= ex then me.fromNode, me.toNode = fn_id, tn_id end
+                        merged_edges[#merged_edges + 1] = me
+                        new_snap.edges[ex.id] = canvasEdgeSnap(me,
                             type(prev) == "table" and prev.uc,
                             type(prev) == "table" and prev.us,
                             true, type(prev) == "table" and prev.ul,
@@ -3577,18 +3621,22 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
     if local_dec then
         for __, le in ipairs(type(local_dec.edges) == "table" and local_dec.edges or {}) do
             local id = type(le) == "table" and le.id
+            local lfn = type(le) == "table" and (id_remap[le.fromNode] or le.fromNode) or nil
+            local ltn = type(le) == "table" and (id_remap[le.toNode] or le.toNode) or nil
             if id and not fresh_edge_by_id[id] and not cloud_edge_ids[id]
-                    and kept_node_ids[le.fromNode] and kept_node_ids[le.toNode] then
+                    and kept_node_ids[lfn] and kept_node_ids[ltn] then
                 local in_cloud_snap = type(cloud_snap) == "table"
                     and type(cloud_snap.edges) == "table" and cloud_snap.edges[id] ~= nil
                 if not in_cloud_snap then
-                    merged_edges[#merged_edges + 1] = le
+                    local mle = (lfn ~= le.fromNode or ltn ~= le.toNode) and shallowCopy(le) or le
+                    if mle ~= le then mle.fromNode, mle.toNode = lfn, ltn end
+                    merged_edges[#merged_edges + 1] = mle
                     local prev = type(local_snap) == "table" and type(local_snap.edges) == "table"
                         and local_snap.edges[id] or nil
                     if type(prev) == "table" then
                         new_snap.edges[id] = shallowCopy(prev)
                     else
-                        new_snap.edges[id] = canvasEdgeSnap(le)
+                        new_snap.edges[id] = canvasEdgeSnap(mle)
                     end
                 end
             end

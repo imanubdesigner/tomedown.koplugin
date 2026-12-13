@@ -1537,12 +1537,12 @@ do
         })
         local q1_nobid
         for __, n in ipairs(cv_nobid.nodes) do
-            if n.id == "td-quote-1" then q1_nobid = n end
+            if n.id == "td-quote-1-t" then q1_nobid = n end
         end
         T.check(q1_nobid and q1_nobid.type == "text" and q1_nobid.text:find("> Passo duplicato", 1, true) ~= nil,
             "4h.38: without block_ids passage card becomes text node with quote")
 
-        local img_node = nid_set["td-image-7"]
+        local img_node = nid_set["td-image-7-t"]
         T.check(img_node and img_node.type == "text" and img_node.text:find("🖼", 1, true) ~= nil,
             "4h.39: image card produces text placeholder node")
 
@@ -1610,14 +1610,14 @@ do
         -- 4h.43: removed from board: unmodified node drops, modified node stays with ⚠
         local cv_shrunk = { nodes = {}, edges = {} }
         for __, n in ipairs(cv1_upd.nodes) do
-            if n.id ~= "td-note-3" and n.id ~= "td-image-7" then
+            if n.id ~= "td-note-3" and n.id ~= "td-image-7-t" then
                 cv_shrunk.nodes[#cv_shrunk.nodes + 1] = n
             end
         end
         local merged_rem = Handwritten.mergeCanvas(user_json, cv_shrunk, snap2)
         local by_rem = {}
         for __, n in ipairs(merged_rem.nodes) do by_rem[n.id] = n end
-        T.check(by_rem["td-image-7"] == nil
+        T.check(by_rem["td-image-7-t"] == nil
             and by_rem["td-note-3"] ~= nil and by_rem["td-note-3"].text:sub(1, 4) == "⚠ ",
             "4h.43: unmodified removed node disappears; modified removed node stays with ⚠ prefix")
 
@@ -2038,7 +2038,7 @@ do
         local cv_gloss = Handwritten.buildCanvas(lb_libro, { block_ids = false, scale = 1 })
         local q2_gloss
         for __, n in ipairs(cv_gloss.nodes) do
-            if n.id == "td-quote-2" then q2_gloss = n end
+            if n.id == "td-quote-2-t" then q2_gloss = n end
         end
         T.check(q_node and ci_node
             and ci_node.x >= q_node.x and ci_node.x + ci_node.width <= q_node.x + q_node.width
@@ -3282,7 +3282,7 @@ do
         run()
         local after_93c_2 = T.readFile(file(".canvas"))
         T.check(had_file_subpath
-                and has(after_93c, '"id":"td-quote-1"')
+                and has(after_93c, '"id":"td-quote-1-t"')
                 and not has(after_93c, '"subpath":"#^hl-')
                 and has(after_93c, '⚠ ')
                 and has(after_93c, 'Plain highlight')
@@ -3301,10 +3301,79 @@ do
         store.tomedown.exports[book].canvas_snap.nodes["td-quote-99"] = { kept = true, ug = true }
         run()
         local after_93d = T.readFile(file(".canvas"))
-        T.check(has(after_93d, '"id":"td-quote-99"')
+        T.check(has(after_93d, '"id":"td-quote-99-t"')
                 and not has(after_93d, '"subpath":"#^hl-deadbeef"')
                 and has(after_93d, '⚠ '),
             "4h.93d: existing kept quote file node with missing ^hl- block ID self-heals to ⚠ text")
+
+        -- 4h.94a: deleting ONLY the highlight while keeping the passage on the board switches
+        -- node id from "td-quote-1" (type="file") to "td-quote-1-t" (type="text") so Obsidian
+        -- destroys the live CanvasFileNode instead of creating a corrupt file+text hybrid
+        BookList.registry[book].annotations = ann
+        writeBytes(board_path, board_linked_93)
+        export({ board_canvas = true, preserve = false, block_ids = true })
+        local cv_94_before = T.readFile(file(".canvas"))
+        BookList.registry[book].annotations = {}
+        run()
+        local cv_94_after = T.readFile(file(".canvas"))
+        T.check(has(cv_94_before, '"id":"td-quote-1","type":"file"')
+                and not has(cv_94_after, '"id":"td-quote-1"')
+                and has(cv_94_after, '"id":"td-quote-1-t","type":"text"')
+                and not has(cv_94_after, '"subpath"'),
+            "4h.94a: quote card switching file->text changes id to td-quote-1-t so Obsidian updates live")
+
+        -- 4h.94b: with preserve=true, file->text id switch preserves user drag, color, and user edges
+        -- without leaving a duplicate td-quote-1 node behind
+        BookList.registry[book].annotations = ann
+        writeBytes(board_path, board_linked_93)
+        export({ board_canvas = true, preserve = true, block_ids = true })
+        local dec_94b = Handwritten.decodeCanvas(T.readFile(file(".canvas")))
+        for __, n in ipairs(dec_94b.nodes) do
+            if n.id == "td-quote-1" then n.x = 555; n.color = "5" end
+        end
+        dec_94b.nodes[#dec_94b.nodes + 1] = {
+            id = "user-94b", type = "text", text = "My link", x = 10, y = 10, width = 100, height = 60,
+        }
+        dec_94b.edges[#dec_94b.edges + 1] = {
+            id = "user-e-94b", fromNode = "user-94b", fromSide = "right", toNode = "td-quote-1", toSide = "left",
+        }
+        writeBytes(file(".canvas"), Handwritten.encodeCanvas(dec_94b))
+        BookList.registry[book].annotations = {}
+        run()
+        local dec_94b_after = Handwritten.decodeCanvas(T.readFile(file(".canvas")))
+        local n94_old, n94_new, e94
+        for __, n in ipairs(dec_94b_after.nodes) do
+            if n.id == "td-quote-1" then n94_old = n end
+            if n.id == "td-quote-1-t" then n94_new = n end
+        end
+        for __, e in ipairs(dec_94b_after.edges) do
+            if e.id == "user-e-94b" then e94 = e end
+        end
+        T.check(n94_old == nil
+                and n94_new ~= nil and n94_new.type == "text"
+                and n94_new.x == 555 and n94_new.color == "5"
+                and n94_new.file == nil and n94_new.subpath == nil
+                and e94 ~= nil and e94.toNode == "td-quote-1-t",
+            "4h.94b: preserve=true file->text twin switch keeps drag/color/user edges with no duplicate")
+
+        -- 4h.94c: a [[#^hl-...]] wikilink in user notes is not mistaken for a block ID definition
+        local dec_94c = Handwritten.decodeCanvas(T.readFile(file(".canvas")))
+        dec_94c.nodes[#dec_94c.nodes + 1] = {
+            id = "td-quote-77", type = "file",
+            file = store.tomedown.exports[book].base .. ".md",
+            subpath = "#^hl-feedface",
+            x = 10, y = 10, width = 200, height = 100,
+        }
+        writeBytes(file(".canvas"), Handwritten.encodeCanvas(dec_94c))
+        store.tomedown.exports[book].canvas_snap.nodes["td-quote-77"] = { kept = true, ug = true }
+        local md_94c = T.readFile(file(".md"))
+        writeBytes(file(".md"), (md_94c:gsub("(<!%-%- tomedown:notes %-%->\n)", "%1\nSee [[#^hl-feedface]]\n", 1)))
+        run()
+        local after_94c = T.readFile(file(".canvas"))
+        T.check(not has(after_94c, '"id":"td-quote-77"')
+                and has(after_94c, '"id":"td-quote-77-t","type":"text"')
+                and not has(after_94c, '"subpath":"#^hl-feedface"'),
+            "4h.94c: [[#^hl-...]] wikilink does not count as block ID definition and dead node flips to -t")
 
         writeBytes(board_path, orig_board_bytes)
         BookList.registry[book].annotations = ann

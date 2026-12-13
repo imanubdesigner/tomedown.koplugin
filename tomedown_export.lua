@@ -2017,7 +2017,7 @@ function M:runExport(files, opts)
                         if bd then
                             local valid_block_ids = {}
                             if type(content) == "string" then
-                                for hid in content:gmatch("%^(hl%-[%w%-]+)") do
+                                for hid in (content .. "\n"):gmatch("[ \t]%^(hl%-[%w%-]+)[ \t]*\r?\n") do
                                     valid_block_ids[hid] = true
                                 end
                             end
