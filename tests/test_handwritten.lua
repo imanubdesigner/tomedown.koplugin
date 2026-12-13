@@ -3225,6 +3225,89 @@ do
                 and hbl_corrupt_old == true
                 and hidden_md_saved,
             "4h.92j: hasBoardLink sidecar/missing/.old/unlinked cases and hidden-board emptied note backup")
+
+        -- 4h.93: Obsidian screenshot regressions (pruned SVGs for kept ⚠ cards & dead ^hl- file embeds)
+        local orig_board_bytes = T.readFile(board_path)
+        local empty_board_bytes = 'return { kind="board", v=1,\n'
+            .. ' book={ md5="modesmd5", title="Modes" }, board={ u=1, strings={} }, items={} }\n'
+
+        -- 4h.93a: kept ⚠ card referencing board-2.svg must keep board-2.svg on disk while unmodified ink is pruned
+        export({ board_canvas = true, preserve = true })
+        local cv_93a = T.readFile(file(".canvas"))
+        local svg_keep = cv_93a:match("drawings/[^%]\"\\]+board%-2%.svg")
+        local svg_drop = cv_93a:match("drawings/[^%]\"\\]+board%-ink%.svg")
+        writeBytes(file(".canvas"), (cv_93a:gsub(
+            '("id":"td%-note%-2"[^}]-"color":)"#ffec80"', '%1"6"', 1)))
+        writeBytes(board_path, empty_board_bytes)
+        run()
+        T.check(svg_keep ~= nil and svg_drop ~= nil
+                and holds(".canvas", "⚠ Sticky typed")
+                and lfs.attributes(out_dir .. "/" .. svg_keep, "mode") == "file"
+                and lfs.attributes(out_dir .. "/" .. svg_drop, "mode") == nil,
+            "4h.93a: ensureDrawings preserves SVGs referenced by kept ⚠ canvas cards while pruning dropped ones")
+        writeBytes(board_path, orig_board_bytes)
+
+        -- 4h.93b: parked .canvas.bak referencing board-2.svg keeps board-2.svg on disk while preserve is off
+        export({ board_canvas = true, preserve = true })
+        local cv_93b = T.readFile(file(".canvas"))
+        local svg_parked = cv_93b:match("drawings/[^%]\"\\]+board%-2%.svg")
+        writeBytes(file(".canvas"), (cv_93b:gsub(
+            '("id":"td%-note%-2"[^}]-"color":)"#ffec80"', '%1"6"', 1)))
+        run()
+        store.tomedown.preserve = false
+        writeBytes(board_path, empty_board_bytes)
+        run()
+        T.check(svg_parked ~= nil
+                and holds(".canvas.bak", "board-2.svg")
+                and lfs.attributes(out_dir .. "/" .. svg_parked, "mode") == "file",
+            "4h.93b: drawings referenced by parked .canvas.bak are not pruned while preserve is off")
+        writeBytes(board_path, orig_board_bytes)
+
+        -- 4h.93c: removed user-touched td-quote file node whose highlight was deleted from .md
+        -- converts to a ⚠ text card with the quote instead of a broken "#^hl-..." embed
+        local hl_dt_93 = BookList.registry[book].annotations[1].datetime
+        local board_linked_93 = orig_board_bytes:gsub(
+            'src=%{ md5="modesmd5" %}',
+            'src={ md5="modesmd5", hl={ dt="' .. hl_dt_93 .. '" } }', 1)
+        writeBytes(board_path, board_linked_93)
+        export({ board_canvas = true, preserve = true, block_ids = true })
+        local cv_93c = T.readFile(file(".canvas"))
+        local had_file_subpath = has(cv_93c, '"id":"td-quote-1"') and has(cv_93c, '"subpath":"#^hl-')
+        -- user drags td-quote-1 in Obsidian (user_touched = true)
+        writeBytes(file(".canvas"), (cv_93c:gsub('("id":"td%-quote%-1"[^}]-"x":)%-?%d+', '%1555', 1)))
+        BookList.registry[book].annotations = {}
+        writeBytes(board_path, empty_board_bytes)
+        run()
+        local after_93c = T.readFile(file(".canvas"))
+        run()
+        local after_93c_2 = T.readFile(file(".canvas"))
+        T.check(had_file_subpath
+                and has(after_93c, '"id":"td-quote-1"')
+                and not has(after_93c, '"subpath":"#^hl-')
+                and has(after_93c, '⚠ ')
+                and has(after_93c, 'Plain highlight')
+                and not has(after_93c_2, '⚠ ⚠ '),
+            "4h.93c: removed quote file node with deleted highlight converts to ⚠ text with quote instead of dead ^hl- embed")
+
+        -- 4h.93d: already-broken kept file node with dead ^hl- subpath self-heals on next export
+        local dec_93d = Handwritten.decodeCanvas(after_93c)
+        dec_93d.nodes[#dec_93d.nodes + 1] = {
+            id = "td-quote-99", type = "file",
+            file = store.tomedown.exports[book].base .. ".md",
+            subpath = "#^hl-deadbeef",
+            x = 10, y = 10, width = 200, height = 120,
+        }
+        writeBytes(file(".canvas"), Handwritten.encodeCanvas(dec_93d))
+        store.tomedown.exports[book].canvas_snap.nodes["td-quote-99"] = { kept = true, ug = true }
+        run()
+        local after_93d = T.readFile(file(".canvas"))
+        T.check(has(after_93d, '"id":"td-quote-99"')
+                and not has(after_93d, '"subpath":"#^hl-deadbeef"')
+                and has(after_93d, '⚠ '),
+            "4h.93d: existing kept quote file node with missing ^hl- block ID self-heals to ⚠ text")
+
+        writeBytes(board_path, orig_board_bytes)
+        BookList.registry[book].annotations = ann
     end
 
     -- 4h.90g: Three Men in a Boat regression — Keep my notes ON + edited .canvas,

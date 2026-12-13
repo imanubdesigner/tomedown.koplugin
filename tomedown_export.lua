@@ -1375,10 +1375,16 @@ function M:buildDigestBooks(opts)
             if book and book.annotations and #book.annotations > 0 then
                 -- board images are not ink, so they are written either way;
                 -- with "Handwritten notes" off nothing old is pruned
+                local digest_cpath = dir .. "/" .. book.base .. ".canvas"
+                local digest_keep_names = Handwritten.canvasReferencedNames(
+                    readIfExists(digest_cpath))
+                Handwritten.canvasReferencedNames(
+                    readIfExists(digest_cpath .. ".bak"), digest_keep_names)
                 local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, {
                     prune = getIncludeHandwritten(file),
                     keep_stale = Handwritten.hasBoardLink(file)
                         and not Handwritten.findBoardPath(file),
+                    keep_names = digest_keep_names,
                     queued_paths = queued_paths,
                     uploaded_assets = uploaded_assets,
                     pending_uploads = pending_uploads,
@@ -1726,16 +1732,20 @@ function M:runExport(files, opts)
                     if book_cover and book.base:find("/", 1, true) then
                         book_cover = "../" .. book_cover
                     end
-                    local hw_written = write_md
-                        and Handwritten.ensureDrawings(book, dir, current_drawings, {
-                            prune = getIncludeHandwritten(file),
-                            keep_stale = Handwritten.hasBoardLink(file)
-                                and not Handwritten.findBoardPath(file),
-                            force = opts.force,
-                            queued_paths = queued_paths,
-                            uploaded_assets = book_uploaded_assets,
-                            pending_uploads = pending_uploads,
-                        }) or {}
+                    local hw_written, hw_active, hw_has_vector = {}, nil, false
+                    if write_md then
+                        hw_written, hw_active, hw_has_vector = Handwritten.ensureDrawings(
+                            book, dir, current_drawings, {
+                                prune = getIncludeHandwritten(file),
+                                keep_stale = Handwritten.hasBoardLink(file)
+                                    and not Handwritten.findBoardPath(file),
+                                defer_prune = true,
+                                force = opts.force,
+                                queued_paths = queued_paths,
+                                uploaded_assets = book_uploaded_assets,
+                                pending_uploads = pending_uploads,
+                            })
+                    end
                     local snap_mode = shared.getSnapshotMode(file)
                     local snap_written, snap_failed = {}, false
                     if write_md then
@@ -2005,13 +2015,44 @@ function M:runExport(files, opts)
                         local bd = canvas_bd_path and Handwritten.loadBoard(canvas_bd_path)
                             or (canvas_clear_stale and { items = {}, strings = {} } or nil)
                         if bd then
+                            local valid_block_ids = {}
+                            if type(content) == "string" then
+                                for hid in content:gmatch("%^(hl%-[%w%-]+)") do
+                                    valid_block_ids[hid] = true
+                                end
+                            end
+                            local fallback_quotes = {}
+                            if type(old) == "string" then
+                                local buf = {}
+                                for line in (old .. "\n"):gmatch("(.-)\n") do
+                                    local q = line:match("^>%s?(.*)$")
+                                    if q then
+                                        if not q:match("^%[!%w+%]") then
+                                            local clean, hid = q:match("^(.-)%s+%^(hl%-[%w%-]+)%s*$")
+                                            if hid then
+                                                if clean ~= "" then buf[#buf + 1] = clean end
+                                                if #buf > 0 and not fallback_quotes[hid] then
+                                                    fallback_quotes[hid] = table.concat(buf, "\n")
+                                                end
+                                                buf = {}
+                                            else
+                                                buf[#buf + 1] = q
+                                            end
+                                        end
+                                    else
+                                        buf = {}
+                                    end
+                                end
+                            end
                             local hl_id_by_seed, hl_id_by_pos, draw_rel_by_id = {}, {}, {}
                             for __, a in ipairs(book.annotations or {}) do
-                                if a.id_seed and a.id and not hl_id_by_seed[a.id_seed] then
-                                    hl_id_by_seed[a.id_seed] = a.id
-                                end
-                                if a.id_pos and a.id and not hl_id_by_pos[a.id_pos] then
-                                    hl_id_by_pos[a.id_pos] = a.id
+                                if a.id and valid_block_ids[a.id] then
+                                    if a.id_seed and not hl_id_by_seed[a.id_seed] then
+                                        hl_id_by_seed[a.id_seed] = a.id
+                                    end
+                                    if a.id_pos and not hl_id_by_pos[a.id_pos] then
+                                        hl_id_by_pos[a.id_pos] = a.id
+                                    end
                                 end
                                 if a.drawing_id and (a.drawing_vault_rel or a.drawing) then
                                     draw_rel_by_id[a.drawing_id] = a.drawing_vault_rel or a.drawing
@@ -2085,19 +2126,20 @@ function M:runExport(files, opts)
                             if not safe then
                                 logger.warn("tomedown: no backup, canvas left as it is:", cpath)
                             elseif not unread[cpath] then
-                                local pull_opts
+                                local merge_opts = {
+                                    valid_block_ids = valid_block_ids,
+                                    fallback_quotes = fallback_quotes,
+                                }
                                 if pulled then
                                     -- never-uploaded local nodes must survive
                                     -- a cloud copy pulled from another device
-                                    pull_opts = {
-                                        local_canvas = local_canvas,
-                                        local_snap = base_snap,
-                                        cloud_snap = record and record.canvas_cloud_snap,
-                                        keep_unsynced_local = not (record and record.canvas_cloud_snap),
-                                    }
+                                    merge_opts.local_canvas = local_canvas
+                                    merge_opts.local_snap = base_snap
+                                    merge_opts.cloud_snap = record and record.canvas_cloud_snap
+                                    merge_opts.keep_unsynced_local = not (record and record.canvas_cloud_snap)
                                 end
                                 local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
-                                    cpath, existing_canvas, fresh_canvas, snap_in, pull_opts)
+                                    cpath, existing_canvas, fresh_canvas, snap_in, merge_opts)
                                 if cinfo and cinfo.invalid_json then
                                     backups = backups + 1
                                 elseif cok and encoded then
@@ -2117,6 +2159,21 @@ function M:runExport(files, opts)
                                 end
                             end
                         end
+                    end
+                    if written_ok and write_md then
+                        local keep_names = Handwritten.canvasReferencedNames(
+                            readIfExists(cpath))
+                        Handwritten.canvasReferencedNames(
+                            readIfExists(cpath .. ".bak"), keep_names)
+                        Handwritten.pruneDrawings(book, dir, current_drawings, {
+                            prune = getIncludeHandwritten(file),
+                            keep_stale = Handwritten.hasBoardLink(file)
+                                and not Handwritten.findBoardPath(file),
+                            has_vector = hw_has_vector,
+                            active_files = hw_active,
+                            queued_paths = queued_paths,
+                            keep_names = keep_names,
+                        })
                     end
                     if written_ok then
                         exported = exported + 1

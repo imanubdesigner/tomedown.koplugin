@@ -2692,28 +2692,55 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
         end
     end
 
+    if not (opts and opts.defer_prune) then
+        handwritten.pruneDrawings(book, dir, folder, {
+            prune = opts and opts.prune == true,
+            keep_stale = opts and opts.keep_stale,
+            has_vector = has_vector,
+            active_files = active_files,
+            queued_paths = opts and opts.queued_paths,
+            keep_names = opts and opts.keep_names,
+        })
+    end
+
+    return written, active_files, has_vector
+end
+
+--- Remove stale drawing files for `book` that are not active, queued, or
+-- referenced by a preserved/parked `.canvas` (`opts.keep_names`).
+function handwritten.pruneDrawings(book, dir, folder, opts)
+    if type(book) ~= "table" or type(dir) ~= "string" or dir == "" then
+        return
+    end
     local prune_all = opts and opts.prune == true
+    local has_vector = opts and opts.has_vector == true
+    if not (has_vector or prune_all) or (opts and opts.keep_stale) then
+        return
+    end
+    local sub = (type(folder) == "string" and folder ~= "") and folder or DEFAULT_FOLDER
+    local base = tostring(book.base or "book")
+    local leaf = base:match("([^/]+)$") or base
+    local active_files = opts and opts.active_files or {}
     local queued = opts and opts.queued_paths or {}
-    if (has_vector or prune_all) and not (opts and opts.keep_stale) then
-        local target_folder = dir .. "/" .. sub
-        if lfs.attributes(target_folder, "mode") == "directory" then
-            local prefix = leaf .. " - "
-            local ok_iter, iter, obj = pcall(lfs.dir, target_folder)
-            if ok_iter and iter then
-                for entry in iter, obj do
-                    if entry ~= "." and entry ~= ".." and entry:sub(1, #prefix) == prefix then
-                        local rest = entry:sub(#prefix + 1)
-                        -- `drawing_id` never contains spaces (`relPath` sanitizes to `[%w_%-]`),
-                        -- so `not rest:find(" ")` never touches another book like `"Title - Sequel - p1-1.svg"`
-                        if not rest:find(" ", 1, true) then
-                            local ext = rest:lower():match("%.([^%.]+)$")
-                            local can_prune = (ext == "svg") or (prune_all and (ext == "png" or ext == "jpg" or ext == "jpeg"))
-                            if can_prune then
-                                local full = target_folder .. "/" .. entry
-                                if not active_files[full] and not queued[full]
-                                        and lfs.attributes(full, "mode") == "file" then
-                                    os.remove(full)
-                                end
+    local keep_names = opts and opts.keep_names or nil
+    local target_folder = dir .. "/" .. sub
+    if lfs.attributes(target_folder, "mode") == "directory" then
+        local prefix = leaf .. " - "
+        local ok_iter, iter, obj = pcall(lfs.dir, target_folder)
+        if ok_iter and iter then
+            for entry in iter, obj do
+                if entry ~= "." and entry ~= ".." and entry:sub(1, #prefix) == prefix then
+                    local rest = entry:sub(#prefix + 1)
+                    -- `drawing_id` never contains spaces (`relPath` sanitizes to `[%w_%-]`),
+                    -- so `not rest:find(" ")` never touches another book like `"Title - Sequel - p1-1.svg"`
+                    if not rest:find(" ", 1, true) then
+                        local ext = rest:lower():match("%.([^%.]+)$")
+                        local can_prune = (ext == "svg") or (prune_all and (ext == "png" or ext == "jpg" or ext == "jpeg"))
+                        if can_prune and not (keep_names and keep_names[entry]) then
+                            local full = target_folder .. "/" .. entry
+                            if not active_files[full] and not queued[full]
+                                    and lfs.attributes(full, "mode") == "file" then
+                                os.remove(full)
                             end
                         end
                     end
@@ -2721,8 +2748,6 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
             end
         end
     end
-
-    return written
 end
 
 --- Remove uploaded drawing files from the local transfer buffer (same rule as covers).
@@ -3247,6 +3272,49 @@ handwritten.decodeCanvas = decodeCanvas
 -- `keep_unsynced_local` also stops a node or edge missing from a cloud base
 -- this device never uploaded from being read as a deletion.
 -- Returns `merged_canvas, new_snapshot, info`. On invalid JSON returns `nil, prev_snap, { invalid_json = true }`.
+local function urlDecodeHex(s)
+    return (s:gsub("%%(%x%x)", function(h)
+        return string.char(tonumber(h, 16))
+    end))
+end
+
+--- Collect basenames of drawing/image files referenced by a `.canvas` JSON
+-- string (both `type="file"` nodes and `![[...]]` / `![...](...)` embeds).
+function handwritten.canvasReferencedNames(canvas_str, out)
+    local names = type(out) == "table" and out or {}
+    local dec = decodeCanvas(canvas_str)
+    if not dec then
+        return names
+    end
+    local function addTarget(raw)
+        if type(raw) ~= "string" or raw == "" then return end
+        local clean = raw:gsub("[#|].*$", "")
+        local leaf = clean:match("([^/\\]+)$") or clean
+        if leaf ~= "" then
+            names[leaf] = true
+            local decoded = urlDecodeHex(leaf)
+            if decoded ~= "" then
+                names[decoded] = true
+            end
+        end
+    end
+    for __, n in ipairs(type(dec.nodes) == "table" and dec.nodes or {}) do
+        if type(n) == "table" then
+            if n.type == "file" and type(n.file) == "string" then
+                addTarget(n.file)
+            elseif n.type == "text" and type(n.text) == "string" then
+                for target in n.text:gmatch("!%[%[([^%]]+)%]%]") do
+                    addTarget(target)
+                end
+                for target in n.text:gmatch("!%[[^%]]*%]%(([^%)]+)%)") do
+                    addTarget(target)
+                end
+            end
+        end
+    end
+    return names
+end
+
 function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
     local snap_nodes = type(prev_snap) == "table" and type(prev_snap.nodes) == "table" and prev_snap.nodes or {}
     local snap_edges = type(prev_snap) == "table" and type(prev_snap.edges) == "table" and prev_snap.edges or {}
@@ -3258,6 +3326,8 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
     -- The base is a copy pulled from the cloud but this device never uploaded:
     -- a node missing from it may simply be pending, not deleted elsewhere.
     local keep_unsynced_local = type(opts) == "table" and opts.keep_unsynced_local == true
+    local valid_block_ids = type(opts) == "table" and type(opts.valid_block_ids) == "table" and opts.valid_block_ids or nil
+    local fallback_quotes = type(opts) == "table" and type(opts.fallback_quotes) == "table" and opts.fallback_quotes or nil
 
     local parsed
     if type(existing_str) == "string" and existing_str ~= "" then
@@ -3353,7 +3423,15 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
                         or (prev_d and canvasNodeDigest(ex) ~= prev_d)
                     if user_touched then
                         local m = shallowCopy(ex)
-                        if m.type == "text" and type(m.text) == "string" and m.text:sub(1, 4) ~= "⚠ " then
+                        local dead_hid = m.type == "file" and type(m.subpath) == "string"
+                            and m.subpath:match("^#%^(hl%-[%w%-]+)$") or nil
+                        if dead_hid and valid_block_ids and not valid_block_ids[dead_hid] then
+                            m.type = "text"
+                            m.file = nil
+                            m.subpath = nil
+                            local q = fallback_quotes and fallback_quotes[dead_hid] or nil
+                            m.text = "⚠ " .. (q or "Removed highlight")
+                        elseif m.type == "text" and type(m.text) == "string" and m.text:sub(1, 4) ~= "⚠ " then
                             m.text = "⚠ " .. m.text
                         end
                         merged_nodes[#merged_nodes + 1] = m
