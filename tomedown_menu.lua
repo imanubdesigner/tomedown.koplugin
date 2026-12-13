@@ -2717,6 +2717,7 @@ function M:genSettingsMenu()
             {
                 text = _("Board section"),
                 radio = true,
+                keep_menu_open = true,
                 checked_func = function()
                     return shared.getBoardExport() == "section"
                 end,
@@ -2730,6 +2731,7 @@ function M:genSettingsMenu()
             {
                 text = _("Inline with highlights"),
                 radio = true,
+                keep_menu_open = true,
                 checked_func = function()
                     return shared.getBoardExport() == "inline"
                 end,
@@ -2748,6 +2750,7 @@ function M:genSettingsMenu()
                     return boardInNoteLabel("off", true)
                 end,
                 radio = true,
+                keep_menu_open = true,
                 checked_func = function()
                     return shared.getBoardExport() == "off"
                 end,
@@ -2786,6 +2789,7 @@ function M:genSettingsMenu()
                     scale_rows[#scale_rows + 1] = {
                         text = value .. "×",
                         radio = true,
+                        keep_menu_open = true,
                         checked_func = function()
                             return shared.getBoardCanvasScale() == value
                         end,
@@ -2813,6 +2817,7 @@ function M:genSettingsMenu()
                 {
                     text = _("Facing sides"),
                     radio = true,
+                    keep_menu_open = true,
                     checked_func = function()
                         return shared.getBoardCanvasEdges() == "facing"
                     end,
@@ -2826,6 +2831,7 @@ function M:genSettingsMenu()
                 {
                     text = _("Top pins"),
                     radio = true,
+                    keep_menu_open = true,
                     checked_func = function()
                         return shared.getBoardCanvasEdges() == "top"
                     end,
@@ -5828,8 +5834,7 @@ function M:genBookStyleMenu(file, target_table)
             local opt_enabled_fn = opt.enabled_func
             local opt_checked_fn = opt.checked_func
             sub[#sub + 1] = {
-                text = opt.text_func and nil or opt.text,
-                text_func = opt.text_func,
+                text = opt.text,
                 radio = true,
                 keep_menu_open = true,
                 enabled_func = opt_enabled_fn,
@@ -5837,15 +5842,12 @@ function M:genBookStyleMenu(file, target_table)
                     return getBookStyleOverride(file, key) == val
                 end,
                 callback = function(touchmenu)
-                    if opt.select then
-                        opt.select()
-                        self:invalidateExportHash(file)
-                    elseif getBookStyleOverride(file, key) ~= val then
+                    if getBookStyleOverride(file, key) ~= val then
                         setBookStyleOverride(file, key, val)
                         self:invalidateExportHash(file)
-                    end
-                    if on_change then
-                        on_change(touchmenu)
+                        if on_change then
+                            on_change(touchmenu)
+                        end
                     end
                 end,
             }
@@ -6341,6 +6343,17 @@ function M:genBookStyleMenu(file, target_table)
                 touchmenu:updateItems()
             end
         end
+        local BOARD_OVERRIDE_KEYS = {
+            "board_export", "board_canvas", "board_canvas_scale", "board_canvas_edges",
+        }
+        local function hasBoardOverride()
+            for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
+                if getBookStyleOverride(file, k) ~= nil then
+                    return true
+                end
+            end
+            return false
+        end
         buildBookBoardRows = function()
             local board_rows = {
                 {
@@ -6349,17 +6362,10 @@ function M:genBookStyleMenu(file, target_table)
                     keep_menu_open = true,
                     separator = true,
                     checked_func = function()
-                        for __, k in ipairs({ "board_export", "board_canvas",
-                                "board_canvas_scale", "board_canvas_edges" }) do
-                            if getBookStyleOverride(file, k) ~= nil then
-                                return false
-                            end
-                        end
-                        return true
+                        return not hasBoardOverride()
                     end,
                     callback = function(touchmenu)
-                        for __, k in ipairs({ "board_export", "board_canvas",
-                                "board_canvas_scale", "board_canvas_edges" }) do
+                        for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
                             setBookStyleOverride(file, k, nil)
                         end
                         self:invalidateExportHash(file)
@@ -6369,8 +6375,9 @@ function M:genBookStyleMenu(file, target_table)
                 {
                     text = _("Board section"),
                     radio = true,
+                    keep_menu_open = true,
                     checked_func = function()
-                        return shared.getBoardExport(file) == "section"
+                        return getBookStyleOverride(file, "board_export") == "section"
                     end,
                     callback = function(touchmenu)
                         if getBookStyleOverride(file, "board_export") ~= "section" then
@@ -6383,8 +6390,9 @@ function M:genBookStyleMenu(file, target_table)
                 {
                     text = _("Inline with highlights"),
                     radio = true,
+                    keep_menu_open = true,
                     checked_func = function()
-                        return shared.getBoardExport(file) == "inline"
+                        return getBookStyleOverride(file, "board_export") == "inline"
                     end,
                     callback = function(touchmenu)
                         if getBookStyleOverride(file, "board_export") ~= "inline" then
@@ -6402,8 +6410,9 @@ function M:genBookStyleMenu(file, target_table)
                         return boardInNoteLabel("off", true)
                     end,
                     radio = true,
+                    keep_menu_open = true,
                     checked_func = function()
-                        return shared.getBoardExport(file) == "off"
+                        return getBookStyleOverride(file, "board_export") == "off"
                     end,
                     callback = function(touchmenu)
                         if getBookStyleOverride(file, "board_export") ~= "off" then
@@ -6441,6 +6450,7 @@ function M:genBookStyleMenu(file, target_table)
                         scale_rows[#scale_rows + 1] = {
                             text = value .. "×",
                             radio = true,
+                            keep_menu_open = true,
                             checked_func = function()
                                 return shared.getBoardCanvasScale(file) == value
                             end,
@@ -6469,6 +6479,7 @@ function M:genBookStyleMenu(file, target_table)
                     {
                         text = _("Facing sides"),
                         radio = true,
+                        keep_menu_open = true,
                         checked_func = function()
                             return shared.getBoardCanvasEdges(file) == "facing"
                         end,
@@ -6483,6 +6494,7 @@ function M:genBookStyleMenu(file, target_table)
                     {
                         text = _("Top pins"),
                         radio = true,
+                        keep_menu_open = true,
                         checked_func = function()
                             return shared.getBoardCanvasEdges(file) == "top"
                         end,
@@ -6523,6 +6535,9 @@ function M:genBookStyleMenu(file, target_table)
             text_func = function()
                 return T(_("Board in note: %1"),
                     boardInNoteLabel(shared.getBoardExport(file), shared.getBoardCanvas(file)))
+            end,
+            mandatory_func = function()
+                return hasBoardOverride() and _("Custom") or _("Global")
             end,
             help_text = _("Wait a few seconds or close the Ink Away board before exporting."),
             sub_item_table = board_sub,

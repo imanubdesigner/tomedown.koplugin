@@ -3344,7 +3344,7 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
                 -- previously exported and deleted by the user: keep deleted
                 new_snap.nodes[fn.id] = prev
             else
-                merged_nodes[#merged_nodes + 1] = fn
+                merged_nodes[#merged_nodes + 1] = shallowCopy(fn)
                 kept_node_ids[fn.id] = true
                 new_snap.nodes[fn.id] = canvasNodeSnap(fn,
                     type(prev) == "table" and prev.ug,
@@ -3493,22 +3493,22 @@ function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
         local item_id = type(n) == "table" and type(n.id) == "string"
             and n.id:match("^td%-cardink%-(.+)$")
         if item_id then
+            local fn_ink = fresh_node_by_id[n.id]
             local fn_owner = fresh_node_by_id["td-quote-" .. item_id]
             local m_owner = merged_node_by_id["td-quote-" .. item_id]
-            local prev = snap_nodes[n.id]
-            local user_moved_ink = type(prev) == "table" and prev.ug == true
-            if fn_owner and m_owner and not user_moved_ink then
+            local cur_snap = new_snap.nodes[n.id]
+            local user_moved_ink = type(cur_snap) == "table" and cur_snap.ug == true
+            if fn_ink and fn_owner and m_owner and not user_moved_ink then
                 local dx = (tonumber(m_owner.x) or 0) - (tonumber(fn_owner.x) or 0)
                 local dy = (tonumber(m_owner.y) or 0) - (tonumber(fn_owner.y) or 0)
                 if dx ~= 0 or dy ~= 0 then
                     n.x = (tonumber(n.x) or 0) + dx
                     n.y = (tonumber(n.y) or 0) + dy
-                    local snap = new_snap.nodes[n.id]
-                    if type(snap) == "table" then
+                    if type(cur_snap) == "table" then
                         -- store the shifted geometry, or the next merge reads
                         -- it as a manual move and stops following the card
-                        snap.d = canvasNodeDigest(n)
-                        snap.g = canvasNodeGeom(n)
+                        cur_snap.d = canvasNodeDigest(n)
+                        cur_snap.g = canvasNodeGeom(n)
                     end
                 end
             end

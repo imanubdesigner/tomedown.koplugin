@@ -2549,6 +2549,44 @@ do
             and ci_new_snap.nodes["td-cardink-1"].g == "410,170,300,90",
             "4h.79f: card-ink companion follows the dragged passage card")
 
+        -- 4h.79g: dragging both the passage card and its card-ink manually in
+        -- the same session keeps the user's card-ink position (no extra dx/dy)
+        do
+            local ci_both_base = { nodes = {
+                { id = "td-quote-1", type = "file", file = "B.md", subpath = "#^hl1",
+                  x = 410, y = 60, width = 300, height = 200 },
+                { id = "td-cardink-1", type = "file", file = "d/board-1.svg",
+                  x = 900, y = 500, width = 300, height = 90 },
+            }, edges = {} }
+            local ci_both_merged, ci_both_snap = Handwritten.mergeCanvas(
+                Handwritten.encodeCanvas(ci_both_base), ci_fresh, ci_snap)
+            local by_cib = {}
+            for __, n in ipairs(ci_both_merged.nodes) do by_cib[n.id] = n end
+            T.check(by_cib["td-quote-1"].x == 410 and by_cib["td-quote-1"].y == 60
+                and by_cib["td-cardink-1"].x == 900 and by_cib["td-cardink-1"].y == 500
+                and ci_both_snap.nodes["td-cardink-1"].ug == true,
+                "4h.79g: manually moved card-ink is not shifted again by its card's dx/dy")
+
+            -- 4h.79h: an erased/kept card-ink (absent from fresh) does not drift by dx/dy
+            local ci_kept_base = { nodes = {
+                { id = "td-quote-1", type = "file", file = "B.md", subpath = "#^hl1",
+                  x = 410, y = 60, width = 300, height = 200 },
+                { id = "td-cardink-1", type = "file", file = "d/board-1.svg",
+                  x = 410, y = 170, width = 300, height = 90, color = "#ff0000" },
+            }, edges = {} }
+            local ci_no_ink_fresh = { nodes = {
+                { id = "td-quote-1", type = "file", file = "B.md", subpath = "#^hl1",
+                  x = 10, y = 10, width = 300, height = 200 },
+            }, edges = {} }
+            local ci_kept_merged = Handwritten.mergeCanvas(
+                Handwritten.encodeCanvas(ci_kept_base), ci_no_ink_fresh, ci_new_snap)
+            local by_cik = {}
+            for __, n in ipairs(ci_kept_merged.nodes) do by_cik[n.id] = n end
+            T.check(by_cik["td-cardink-1"] and by_cik["td-cardink-1"].x == 410
+                and by_cik["td-cardink-1"].y == 170,
+                "4h.79h: kept card-ink removed from fresh does not double-shift")
+        end
+
         Export.getLocalDir = saved_e_getdir
         Export.getServer = saved_e_getsrv
         Export.fetchRemote = saved_e_fetch

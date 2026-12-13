@@ -7101,6 +7101,19 @@ do
     T.check(#board_menu == 7 and board_menu[3].text_func() == "Off (Canvas only)"
             and board_menu[3].checked_func() == false,
         "36: global Off appears with the canvas and starts unselected")
+    local g_scale_ok = true
+    for __, sr in ipairs(board_menu[5].sub_item_table_func()) do
+        if sr.keep_menu_open ~= true then g_scale_ok = false end
+    end
+    local g_edges_ok = true
+    for __, er in ipairs(board_menu[6].sub_item_table) do
+        if er.keep_menu_open ~= true then g_edges_ok = false end
+    end
+    T.check(board_menu[1].keep_menu_open == true
+            and board_menu[2].keep_menu_open == true
+            and board_menu[3].keep_menu_open == true
+            and g_scale_ok and g_edges_ok,
+        "36: global board/canvas radio items set keep_menu_open = true")
     board_menu[3].callback() -- Off
     T.check(store.tomedown.board_export == "off" and store.tomedown.board_canvas == true
             and board_row.text_func() == "Board in note: Off (Canvas only)",
@@ -7124,20 +7137,37 @@ do
     end
     local group = bookBoard()
     T.check(group[14].text_func() == "Board in note: Board section"
+            and group[14].mandatory_func and group[14].mandatory_func() == "Global"
             and #group[14].sub_item_table_func() == 7,
         "36: per-book Board in note opens Follow global plus the six global rows")
     local menu = group[14].sub_item_table_func()
-    T.check(menu[1].text == "Follow global setting" and menu[1].checked_func() == true,
-        "36: per-book board starts on Follow global")
+    T.check(menu[1].text == "Follow global setting" and menu[1].checked_func() == true
+            and menu[2].checked_func() == false and menu[3].checked_func() == false,
+        "36: per-book board starts on Follow global without checking inherited mode radio")
     menu[4].callback() -- Export Obsidian .canvas on
     group = bookBoard()
     menu = group[14].sub_item_table_func()
     T.check(shared.getBookStyleOverride(FILE, "board_canvas") == true
             and shared.getBookStyleOverride(FILE, "board_export") == nil
+            and group[14].mandatory_func() == "Custom"
             and #menu == 8,
-        "36: per-book .canvas toggle on leaves the mode alone")
-    T.check(menu[4].text_func() == "Off (Canvas only)" and menu[4].checked_func() == false,
+        "36: per-book .canvas toggle on leaves the mode alone and marks row Custom")
+    T.check(menu[4].text_func() == "Off (Canvas only)" and menu[4].checked_func() == false
+            and menu[2].checked_func() == false and menu[3].checked_func() == false,
         "36: per-book Off appears with the canvas and starts unselected")
+    local b_scale_ok = true
+    for __, sr in ipairs(menu[6].sub_item_table_func()) do
+        if sr.keep_menu_open ~= true then b_scale_ok = false end
+    end
+    local b_edges_ok = true
+    for __, er in ipairs(menu[7].sub_item_table) do
+        if er.keep_menu_open ~= true then b_edges_ok = false end
+    end
+    T.check(menu[2].keep_menu_open == true
+            and menu[3].keep_menu_open == true
+            and menu[4].keep_menu_open == true
+            and b_scale_ok and b_edges_ok,
+        "36: per-book board/canvas radio items set keep_menu_open = true")
     menu[4].callback() -- Off
     group = bookBoard()
     menu = group[14].sub_item_table_func()
@@ -7145,8 +7175,10 @@ do
             and store.tomedown.board_export == nil and store.tomedown.board_canvas == nil,
         "36: per-book Off writes the override only")
     T.check(group[14].text_func() == "Board in note: Off (Canvas only)"
-            and menu[1].checked_func() == false,
-        "36: per-book parent row mirrors the state and Follow global goes unchecked")
+            and menu[1].checked_func() == false
+            and menu[4].checked_func() == true
+            and menu[2].checked_func() == false and menu[3].checked_func() == false,
+        "36: per-book parent row mirrors the state, Follow global unchecks, only Off is checked")
     T.check(store.tomedown.exports[FILE].hash == nil
             and store.tomedown.exports["/books/other.epub"].hash == "y",
         "36: per-book Off invalidates this book only")
@@ -7170,13 +7202,17 @@ do
     menu = group[14].sub_item_table_func()
     T.check(shared.getBookStyleOverride(FILE, "board_canvas") == false
             and shared.getBookStyleOverride(FILE, "board_export") == "section"
+            and menu[2].checked_func() == true
             and #menu == 7 and menu[4].text == "Export Obsidian .canvas"
             and group[14].text_func() == "Board in note: Board section",
         "36: per-book canvas off clears Off and hides its row")
 
     menu[1].callback() -- Follow global setting
-    menu = bookBoard()[14].sub_item_table_func()
+    group = bookBoard()
+    menu = group[14].sub_item_table_func()
     T.check(menu[1].checked_func() == true
+            and menu[2].checked_func() == false and menu[3].checked_func() == false
+            and group[14].mandatory_func() == "Global"
             and shared.getBookStyleOverride(FILE, "board_canvas") == nil
             and shared.getBookStyleOverride(FILE, "board_export") == nil
             and shared.getBookStyleOverride(FILE, "board_canvas_scale") == nil
