@@ -180,12 +180,17 @@ decode_value = function(s, i)
     end
 end
 
-function json.decode(s)
-    if type(s) ~= "string" then
-        return nil
-    end
-    local value = decode_value(s, 1)
-    return value
-end
+-- Mirror KOReader's LuaJSON 1.3.5 (`/usr/lib/koreader/common/json.lua`), where
+-- `json.decode` is a callable table (`type(json.decode) == "table"` with `__call`),
+-- not a plain Lua function.
+json.decode = setmetatable({}, {
+    __call = function(_, s)
+        if type(s) ~= "string" then
+            return nil
+        end
+        local value = decode_value(s, 1)
+        return value
+    end,
+})
 
 return json

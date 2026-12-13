@@ -2934,6 +2934,92 @@ do
         "4h.90d: per-book canvas scale changes node geometry, following global restores it: "
             .. tostring(half) .. " / " .. tostring(double) .. " / " .. tostring(global))
 
+    -- 4h.90e: cleanHandwritten preserves board_label through buildBook into # 📌 Board alt text
+    local _, md_img_lbl = export({})
+    T.check(has(md_img_lbl, "![photo.png](") and not has(md_img_lbl, "![Card]("),
+        "4h.90e: exported # 📌 Board uses image filename alt text instead of generic Card")
+
+    -- 4h.90f: decodeCanvas handles KOReader LuaJSON callable table, UTF-8 BOM,
+    -- json.util.null function sentinel, and empty array metatable round-trip
+    do
+        local jmod = require("json")
+        local saved_util = jmod.util
+        local null_fn = function() end
+        jmod.util = { null = null_fn }
+        local orig_mt = getmetatable(jmod.decode)
+        local wrapped_dec = setmetatable({}, {
+            __call = function(_, s)
+                local res = orig_mt.__call(jmod.decode, s)
+                if type(res) == "table" and type(res.nodes) == "table" and res.nodes[1] then
+                    res.nodes[1].color = null_fn
+                    res.nodes[1].tags = setmetatable({}, {})
+                end
+                return res
+            end,
+        })
+        local saved_dec = jmod.decode
+        jmod.decode = wrapped_dec
+        local bom_canvas = "\239\187\191"
+            .. '{"nodes":[{"id":"user-1","type":"text","x":1,"y":2,"width":100,"height":80,"text":"hi"}],"edges":[]}'
+        local m_bom, _, info_bom = Handwritten.mergeCanvas(bom_canvas, { nodes = {}, edges = {} }, nil)
+        local enc_bom = m_bom and Handwritten.encodeCanvas(m_bom) or ""
+        jmod.decode = saved_dec
+        jmod.util = saved_util
+        T.check(type(jmod.decode) == "table"
+            and info_bom and info_bom.invalid_json == false
+            and m_bom and #m_bom.nodes == 1
+            and m_bom.nodes[1].color == nil
+            and has(enc_bom, '"tags":[]'),
+            "4h.90f: decodeCanvas accepts callable-table json.decode, BOM, json.util.null, and empty array metatable")
+    end
+
+    -- 4h.90g: Three Men in a Boat regression — Keep my notes ON + edited .canvas,
+    -- then deleting all highlights and emptying the board updates both .md and .canvas
+    -- without creating a spurious .canvas.bak, and skips on the next only_updated run
+    do
+        export({ board_canvas = true, preserve_books = { [book] = true } })
+        local rec = store.tomedown.exports[book]
+        local md_file = out_dir .. "/" .. rec.base .. ".md"
+        local cv_file = out_dir .. "/" .. rec.base .. ".canvas"
+        -- Reader writes a note in the preserved zone and edits the .canvas in Obsidian
+        local cur_md = T.readFile(md_file)
+        writeBytes(md_file, (cur_md:gsub("(<!%-%- tomedown:notes %-%->\n)", "%1\nMy personal boat note.\n", 1)))
+        local cur_cv = T.readFile(cv_file)
+        local edited_cv = cur_cv:gsub(
+            '("id":"td%-note%-2"[^}]-"color":)"#ffec80"',
+            '%1"#bee896"')
+        edited_cv = edited_cv:gsub('%],\n  "edges":',
+            ',\n    {"id":"obs-user-1","type":"text","x":10,"y":10,"width":120,"height":60,"text":"User card"}\n  ],\n  "edges":', 1)
+        writeBytes(cv_file, edited_cv)
+
+        -- Delete all highlights & scribbles, and clear all items from the Ink Away board
+        BookList.registry[book].annotations = {}
+        writeBytes(board_path, 'return { kind="board", v=1,\n'
+            .. ' book={ md5="modesmd5", title="Modes" }, board={ u=1, strings={} }, items={} }\n')
+        Export.book_cache = nil
+        Export:runExport({ book }, { only_updated = true, silent = true })
+
+        local after_md = T.readFile(md_file) or ""
+        local after_cv = T.readFile(cv_file) or ""
+        local bak_exists = lfs.attributes(cv_file .. ".bak", "mode") == "file"
+        T.check(not bak_exists
+            and has(after_md, "My personal boat note.")
+            and not has(after_md, "Plain highlight")
+            and not has(after_md, "# 📌")
+            and not has(after_cv, "td-quote-1")
+            and not has(after_cv, "td-image-3")
+            and has(after_cv, "obs-user-1")
+            and has(after_cv, "⚠ Sticky typed"),
+            "4h.90g: emptying highlights and board with Keep my notes ON updates .md and .canvas without .canvas.bak")
+
+        -- Next only_updated run skips cleanly once both .md and .canvas match empty state
+        Export.book_cache = nil
+        Export:runExport({ book }, { only_updated = true, silent = true })
+        T.check(store.tomedown.last_export and store.tomedown.last_export.skipped == 1
+            and store.tomedown.last_export.exported == 0,
+            "4h.90h: emptied book is skipped on subsequent only_updated export")
+    end
+
     for __, n in ipairs(names) do Export[n] = saved[n] end
     BookList.registry[book] = nil
     store.tomedown = saved_store

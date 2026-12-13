@@ -2796,7 +2796,7 @@ local function jsonVal(v)
         for k in pairs(v) do
             if type(k) == "string" then keys[#keys + 1] = k end
         end
-        if #keys == 0 and #v > 0 then
+        if #keys == 0 and (#v > 0 or getmetatable(v) ~= nil) then
             local arr = {}
             for i = 1, #v do
                 arr[#arr + 1] = jsonVal(v[i])
@@ -3186,12 +3186,37 @@ local function shallowCopy(t)
     return out
 end
 
+local function isCallable(fn)
+    if type(fn) == "function" then
+        return true
+    end
+    local mt = (type(fn) == "table" or type(fn) == "userdata") and getmetatable(fn) or nil
+    return type(mt) == "table" and mt.__call ~= nil
+end
+
+local function stripJsonNulls(t, null_val, depth)
+    if type(t) ~= "table" or (depth or 0) > 16 then
+        return t
+    end
+    for k, v in pairs(t) do
+        if v == null_val or type(v) == "function" or type(v) == "userdata" then
+            t[k] = nil
+        elseif type(v) == "table" then
+            stripJsonNulls(v, null_val, (depth or 0) + 1)
+        end
+    end
+    return t
+end
+
 local function decodeCanvas(str)
     if type(str) ~= "string" or str == "" then
         return nil
     end
+    if str:sub(1, 3) == "\239\187\191" then
+        str = str:sub(4)
+    end
     local ok_j, json = pcall(require, "json")
-    if not ok_j or type(json) ~= "table" or type(json.decode) ~= "function" then
+    if not ok_j or type(json) ~= "table" or not isCallable(json.decode) then
         return nil
     end
     local ok_d, dec = pcall(json.decode, str)
@@ -3200,8 +3225,10 @@ local function decodeCanvas(str)
             or (dec.edges ~= nil and type(dec.edges) ~= "table") then
         return nil
     end
-    return dec
+    local null_val = type(json.util) == "table" and json.util.null or nil
+    return stripJsonNulls(dec, null_val, 0)
 end
+handwritten.decodeCanvas = decodeCanvas
 
 --- Merge a fresh JSON Canvas into an existing `.canvas` string, preserving user
 -- positions, sizes, colors, custom nodes/edges, and deletions.

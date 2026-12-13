@@ -6377,7 +6377,7 @@ function M:genBookStyleMenu(file, target_table)
                     radio = true,
                     keep_menu_open = true,
                     checked_func = function()
-                        return getBookStyleOverride(file, "board_export") == "section"
+                        return hasBoardOverride() and shared.getBoardExport(file) == "section"
                     end,
                     callback = function(touchmenu)
                         if getBookStyleOverride(file, "board_export") ~= "section" then
@@ -6392,7 +6392,7 @@ function M:genBookStyleMenu(file, target_table)
                     radio = true,
                     keep_menu_open = true,
                     checked_func = function()
-                        return getBookStyleOverride(file, "board_export") == "inline"
+                        return hasBoardOverride() and shared.getBoardExport(file) == "inline"
                     end,
                     callback = function(touchmenu)
                         if getBookStyleOverride(file, "board_export") ~= "inline" then
@@ -6412,7 +6412,7 @@ function M:genBookStyleMenu(file, target_table)
                     radio = true,
                     keep_menu_open = true,
                     checked_func = function()
-                        return getBookStyleOverride(file, "board_export") == "off"
+                        return hasBoardOverride() and shared.getBoardExport(file) == "off"
                     end,
                     callback = function(touchmenu)
                         if getBookStyleOverride(file, "board_export") ~= "off" then

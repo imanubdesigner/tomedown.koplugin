@@ -7153,8 +7153,9 @@ do
             and #menu == 8,
         "36: per-book .canvas toggle on leaves the mode alone and marks row Custom")
     T.check(menu[4].text_func() == "Off (Canvas only)" and menu[4].checked_func() == false
-            and menu[2].checked_func() == false and menu[3].checked_func() == false,
-        "36: per-book Off appears with the canvas and starts unselected")
+            and menu[1].checked_func() == false
+            and menu[2].checked_func() == true and menu[3].checked_func() == false,
+        "36: per-book Off appears unselected while inherited Board section stays checked")
     local b_scale_ok = true
     for __, sr in ipairs(menu[6].sub_item_table_func()) do
         if sr.keep_menu_open ~= true then b_scale_ok = false end

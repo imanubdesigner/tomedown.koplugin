@@ -1188,12 +1188,8 @@ function M:reconcilePending(server, paths, dir)
             if ours then
                 ready[#ready + 1] = path
             else
-                local ok_j, json = pcall(require, "json")
-                local ok_d, dec_local = false, nil
-                if ok_j and type(json) == "table" and type(json.decode) == "function" then
-                    ok_d, dec_local = pcall(json.decode, local_md)
-                end
-                if ok_d and type(dec_local) == "table" then
+                local dec_local = Handwritten.decodeCanvas(local_md)
+                if dec_local then
                     local file = bookFor(rel)
                     local exports = getSetting("exports", {})
                     local rec = file and exports[file]

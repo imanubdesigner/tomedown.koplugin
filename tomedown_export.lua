@@ -584,6 +584,7 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module, opts)
             board_images = item.board_images,
             board_order = item.board_order,
             board_ties = item.board_ties,
+            board_label = item.board_label,
             merge_hl_dt = item.merge_hl_dt,
             merge_hl_pos = item.merge_hl_pos,
             drawing_source = item.drawing_source,
@@ -1067,7 +1068,10 @@ function M:buildBook(file, live_annotations)
             end
             local bookmarks = getIncludeBookmarks(file)
                 and self:cleanBookmarks(raw, include_hw and #hw > 0) or {}
-            if #annotations > 0 or #bookmarks > 0 or board ~= nil then
+            local prev_rec = getSetting("exports", {})[file]
+            local had_export = type(prev_rec) == "table"
+                and type(prev_rec.base) == "string" and prev_rec.base ~= ""
+            if #annotations > 0 or #bookmarks > 0 or board ~= nil or had_export then
                 -- the open book's props are the ones KOReader read from
                 -- the file; the .sdr copy is the last flush and may not
                 -- know the series yet
@@ -1679,8 +1683,8 @@ function M:runExport(files, opts)
                 local write_md = export_fmt ~= "txt"
                 local write_txt = export_fmt == "txt" or export_fmt == "both"
                 local txt_path = dir .. "/" .. book.base .. ".txt"
-                local canvas_bd_path = (write_md and shared.getBoardCanvas(file))
-                    and Handwritten.findBoardPath(file) or nil
+                local canvas_wanted = write_md and shared.getBoardCanvas(file)
+                local canvas_bd_path = canvas_wanted and Handwritten.findBoardPath(file) or nil
                 local canvas_bd_sig
                 if canvas_bd_path then
                     local attr = lfs.attributes(canvas_bd_path)
@@ -1688,8 +1692,12 @@ function M:runExport(files, opts)
                         canvas_bd_sig = tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)
                     end
                 end
+                local canvas_clear_stale = canvas_wanted and not canvas_bd_path
+                    and record and record.canvas_src ~= nil
+                    and lfs.attributes(dir .. "/" .. book.base .. ".canvas", "mode") == "file"
                 local want_canvas_path = canvas_bd_path and (dir .. "/" .. book.base .. ".canvas") or nil
                 if opts.only_updated and record and record.hash == book.hash
+                    and not canvas_clear_stale
                     and (not write_md or lfs.attributes(md_path))
                     and (not write_txt or lfs.attributes(txt_path))
                     and (not want_canvas_path
@@ -1952,8 +1960,9 @@ function M:runExport(files, opts)
                     local canvas_snap = record and record.canvas_snap or nil
                     local canvas_disk = record and record.canvas_disk or nil
                     local canvas_src = record and record.canvas_src or nil
-                    if written_ok and canvas_bd_path then
-                        local bd = Handwritten.loadBoard(canvas_bd_path)
+                    if written_ok and (canvas_bd_path or canvas_clear_stale) then
+                        local bd = canvas_bd_path and Handwritten.loadBoard(canvas_bd_path)
+                            or (canvas_clear_stale and { items = {}, strings = {} } or nil)
                         if bd then
                             local hl_id_by_seed, hl_id_by_pos, draw_rel_by_id = {}, {}, {}
                             for __, a in ipairs(book.annotations or {}) do
