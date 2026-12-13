@@ -476,6 +476,7 @@ local function formatBoardTies(ties)
     local lines = {}
     for __, tie in ipairs(ties) do
         local target = tie.to_text
+            or (tie.to_kind == "ink" and _("Sketch"))
             or (tie.to_handwritten and _("Handwritten note"))
             or boardKindLabel(tie.to_kind)
         local suffix = tie.label and (": " .. tie.label) or ""
@@ -565,7 +566,7 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module, opts)
             out_note = combined_note
         end
         out[#out + 1] = {
-            text = out_text or _("Handwritten note"),
+            text = out_text or (item.board_kind == "ink" and _("Sketch") or _("Handwritten note")),
             note = out_note,
             chapter = trim(item.chapter),
             page = pageLabel(item),
@@ -576,6 +577,7 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module, opts)
             special = item.special or nil,
             handwritten = (quote == nil and not is_board_text and not is_board_merge),
             board = item.board,
+            board_item_id = item.board_item_id,
             board_kind = item.board_kind,
             board_body = item_note,
             board_quote = quote or trim(item.merge_quote),
@@ -747,7 +749,8 @@ local function hashBook(title, author, annotations, meta, bookmarks, board)
         for __, c in ipairs(board.cards or {}) do
             local tie_parts = {}
             for ___, t in ipairs(c.ties or {}) do
-                tie_parts[#tie_parts + 1] = tostring(t.to_text or t.to_kind or "") .. ":" .. tostring(t.label or "")
+                tie_parts[#tie_parts + 1] = tostring(t.to or "") .. ":"
+                    .. tostring(t.to_text or t.to_kind or "") .. ":" .. tostring(t.label or "")
             end
             parts[#parts + 1] = "bdc:" .. table.concat({
                 tostring(c.kind or ""),
@@ -1035,6 +1038,7 @@ function M:buildBook(file, live_annotations)
                             sketches[#sketches + 1] = h
                         else
                             cards[#cards + 1] = {
+                                item_id = h.board_item_id,
                                 kind = h.board_kind,
                                 quote = h.board_quote,
                                 text = h.board_body,

@@ -634,6 +634,13 @@ opts = { no_chapter_label = _("No chapter"),
 -- annotations also carry, for block_ids: id_seed (creation time),
 -- id_pos, id_text (fallback seed)
 ]]
+local function handwrittenLabel(item)
+    if type(item) == "table" and item.board_kind == "ink" then
+        return _("Sketch")
+    end
+    return _("Handwritten note")
+end
+
 local function formatSnapshotImg(path, page)
     local alt = _("Highlighted area")
     if page and tostring(page) ~= "" then
@@ -1348,7 +1355,7 @@ function render.buildBookMd(book, opts)
         local as_alert = not is_std and (is_special and marker == "alert")
         if a.handwritten then
             if a.drawing and tostring(a.drawing) ~= "" then
-                local alt = _("Handwritten note")
+                local alt = handwrittenLabel(a)
                 if a.page and tostring(a.page) ~= "" then
                     alt = alt .. " · p. " .. tostring(a.page)
                 end
@@ -1371,7 +1378,7 @@ function render.buildBookMd(book, opts)
                 elseif as_alert then
                     add("> [!IMPORTANT]")
                 end
-                add((as_list_item and "> - ✍️ " or "> ✍️ ") .. tostring(a.text or _("Handwritten note")))
+                add((as_list_item and "> - ✍️ " or "> ✍️ ") .. tostring(a.text or handwrittenLabel(a)))
             end
         else
             if as_callout then
@@ -1434,7 +1441,7 @@ function render.buildBookMd(book, opts)
             meta[#meta + 1] = tostring(a.date)
         end
         if a.handwritten then
-            meta[#meta + 1] = "✍️ " .. _("Handwritten note")
+            meta[#meta + 1] = "✍️ " .. handwrittenLabel(a)
         elseif show_color then
             local col_label = formatHighlightColor(a.color, color_aliases)
             if col_label then
@@ -1462,7 +1469,7 @@ function render.buildBookMd(book, opts)
         if as_list_item then
             local meta_parts = {}
             if a.handwritten then
-                meta_parts[#meta_parts + 1] = "✍️ " .. _("Handwritten note")
+                meta_parts[#meta_parts + 1] = "✍️ " .. handwrittenLabel(a)
             elseif show_color then
                 local col_label = formatHighlightColor(a.color, color_aliases)
                 if col_label then
@@ -1652,13 +1659,6 @@ function render.buildBookMd(book, opts)
                 and ("# 📌 " .. _("Board") .. ": " .. board.title)
                 or ("# 📌 " .. _("Board"))
             heading(btitle)
-            local function tieTarget(tie)
-                if tie.to_text and tie.to_text ~= "" then return tie.to_text end
-                if tie.to_handwritten then return _("Handwritten note") end
-                if tie.to_kind == "title" then return _("Title") end
-                if tie.to_kind == "note" then return _("Sticky note") end
-                return _("Card")
-            end
             local function escapeBoardLine(line)
                 return (line:gsub("^(%s*)(#+)(%s)", "%1\\%2%3"):gsub("^(%s*)(#+)$", "%1\\%2"))
             end
@@ -1678,6 +1678,7 @@ function render.buildBookMd(book, opts)
                     end
                 end
             end
+            local note_id_by_item = {}
             local b_quotes, b_titles, b_notes, b_images = {}, {}, {}, {}
             for __, c in ipairs(cards) do
                 if c.kind == "quote" then
@@ -1688,7 +1689,34 @@ function render.buildBookMd(book, opts)
                     b_images[#b_images + 1] = c
                 else
                     b_notes[#b_notes + 1] = c
+                    if opts.block_ids and not is_std and c.item_id ~= nil and c.id_seed
+                            and not note_id_by_item[c.item_id] then
+                        note_id_by_item[c.item_id] = render.blockId(c.id_seed)
+                    end
                 end
+            end
+            local function formatTie(tie)
+                local suffix = tie.label and (": " .. tie.label) or ""
+                if tie.to_text and tie.to_text ~= "" then
+                    return "↔ “" .. tie.to_text .. "”" .. suffix
+                end
+                local label
+                if tie.to_kind == "ink" then
+                    label = _("Sketch")
+                elseif tie.to_handwritten then
+                    label = _("Handwritten note")
+                elseif tie.to_kind == "title" then
+                    label = _("Title")
+                elseif tie.to_kind == "note" then
+                    label = _("Sticky note")
+                else
+                    label = _("Card")
+                end
+                local hid = tie.to ~= nil and note_id_by_item[tie.to] or nil
+                if hid then
+                    return "↔ [[#^" .. hid .. "|" .. label:gsub("[|%[%]]", "") .. "]]" .. suffix
+                end
+                return "↔ “" .. label .. "”" .. suffix
             end
             local has_group = false
             local function startGroup()
@@ -1737,8 +1765,7 @@ function render.buildBookMd(book, opts)
                             end
                         end
                         for ___, tie in ipairs(c.ties or {}) do
-                            local suffix = tie.label and (": " .. tie.label) or ""
-                            add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
+                            add("- " .. formatTie(tie))
                         end
                     end
                 end
@@ -1756,8 +1783,7 @@ function render.buildBookMd(book, opts)
                     if type(c.ties) == "table" and #c.ties > 0 then
                         add("")
                         for ___, tie in ipairs(c.ties) do
-                            local suffix = tie.label and (": " .. tie.label) or ""
-                            add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
+                            add("- " .. formatTie(tie))
                         end
                     end
                 end
@@ -1797,8 +1823,7 @@ function render.buildBookMd(book, opts)
                         add("- 📌 " .. _("Sticky note") .. bid)
                     end
                     for ___, tie in ipairs(c.ties or {}) do
-                        local suffix = tie.label and (": " .. tie.label) or ""
-                        add("  - ↔ “" .. tieTarget(tie) .. "”" .. suffix)
+                        add("  - " .. formatTie(tie))
                     end
                 end
             end
@@ -1817,8 +1842,7 @@ function render.buildBookMd(book, opts)
                     if type(c.ties) == "table" and #c.ties > 0 then
                         add("")
                         for ___, tie in ipairs(c.ties) do
-                            local suffix = tie.label and (": " .. tie.label) or ""
-                            add("- ↔ “" .. tieTarget(tie) .. "”" .. suffix)
+                            add("- " .. formatTie(tie))
                         end
                     end
                 end
@@ -1831,7 +1855,7 @@ function render.buildBookMd(book, opts)
                         has_sketches = true
                     end
                     add("")
-                    add("![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(sk.drawing) .. ")")
+                    add("![" .. _("Sketch") .. "](" .. render.encodeLinkTarget(sk.drawing) .. ")")
                 end
             end
             if images > 0 then
@@ -2974,7 +2998,7 @@ function render.buildDigestMd(books, opts)
         local as_alert = not digest_std and (is_special and marker == "alert")
         if item.handwritten then
             if item.drawing and tostring(item.drawing) ~= "" then
-                local alt = _("Handwritten note")
+                local alt = handwrittenLabel(item)
                 if item.page and tostring(item.page) ~= "" then
                     alt = alt .. " · p. " .. tostring(item.page)
                 end
@@ -2994,7 +3018,7 @@ function render.buildDigestMd(books, opts)
                 elseif as_alert then
                     add("> [!IMPORTANT]")
                 end
-                add("> ✍️ " .. tostring(item.text or _("Handwritten note")))
+                add("> ✍️ " .. tostring(item.text or handwrittenLabel(item)))
             end
         else
             if as_callout then
@@ -3060,7 +3084,7 @@ function render.buildDigestMd(books, opts)
             meta[#meta + 1] = tostring(item.time)
         end
         if item.handwritten then
-            meta[#meta + 1] = "✍️ " .. _("Handwritten note")
+            meta[#meta + 1] = "✍️ " .. handwrittenLabel(item)
         elseif (item.highlight_color ~= nil and item.highlight_color == true)
                 or (item.highlight_color == nil and opts.highlight_color == true) then
             local col_label = formatHighlightColor(item.color, opts.color_aliases)
@@ -3230,7 +3254,7 @@ function render.buildBookTxt(book, opts)
         local text = tostring(a.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
         local prefix = a.special and "★ " or ""
         if a.handwritten then
-            add(prefix .. "✍️ " .. (text ~= "" and text or _("Handwritten note")))
+            add(prefix .. "✍️ " .. (text ~= "" and text or handwrittenLabel(a)))
         else
             add(prefix .. text)
         end
@@ -3297,6 +3321,7 @@ function render.buildBookTxt(book, opts)
             add(string.rep("-", math.min(72, math.max(3, #bd_title))))
             local function txtTieTarget(tie)
                 if tie.to_text and tie.to_text ~= "" then return tie.to_text end
+                if tie.to_kind == "ink" then return _("Sketch") end
                 if tie.to_handwritten then return _("Handwritten note") end
                 if tie.to_kind == "title" then return _("Title") end
                 if tie.to_kind == "note" then return _("Sticky note") end

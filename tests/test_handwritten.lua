@@ -3377,6 +3377,95 @@ do
 
         writeBytes(board_path, orig_board_bytes)
         BookList.registry[book].annotations = ann
+
+        -- 4h.95: handwritten note tie block-ID links and "Sketch" label for loose ink
+        local hw_board = [[return { kind="board", v=1,
+            book={ md5="modesmd5", title="Modes" },
+            board={ u=1, strings={
+                { a=1, b=4, t="first" },
+                { a=1, b=5 },
+                { a=4, b=5 },
+            }},
+            items={
+                { id=1, k="quote", x=0, y=0, w=280, h=140, t="Plain highlight",
+                  src={ md5="modesmd5", hl_dt="2026-01-01 10:00:00" } },
+                { id=4, k="note", x=0, y=200, w=200, h=140,
+                  ops={ { kind="ink", pts={ 0, 0, 40, 40 } } } },
+                { id=5, k="note", x=240, y=200, w=200, h=140,
+                  ops={ { kind="ink", pts={ 0, 0, 50, 20 } } } },
+                { id=6, k="ink", x=0, y=400,
+                  ops={ { kind="ink", pts={ 0, 0, 70, 30 } } } },
+            } }]]
+        writeBytes(board_path, hw_board)
+
+        export({ block_ids = true, include_handwritten = true, board_export = "section", markdown_style = "obsidian" })
+        local md_95a = T.readFile(file(".md")) or ""
+        local id4 = md_95a:match("%- 📌 !%[Handwritten note%]%([^%)]*board%-4%.svg%) %^(hl%-[%w%-]+)")
+        local id5 = md_95a:match("%- 📌 !%[Handwritten note%]%([^%)]*board%-5%.svg%) %^(hl%-[%w%-]+)")
+        T.check(id4 ~= nil and id5 ~= nil and id4 ~= id5
+                and has(md_95a, "- ↔ [[#^" .. id4 .. "|Handwritten note]]: first")
+                and has(md_95a, "- ↔ [[#^" .. id5 .. "|Handwritten note]]")
+                and has(md_95a, "  - ↔ [[#^" .. id5 .. "|Handwritten note]]")
+                and md_95a:find("!%[Sketch%]%([^%)]*board%-ink%.svg%)") ~= nil
+                and md_95a:find("!%[Handwritten note%]%([^%)]*board%-ink%.svg%)") == nil,
+            "4h.95a: handwritten note ties link to each note's block ID and loose ink uses Sketch alt text")
+
+        export({ block_ids = false, include_handwritten = true, board_export = "section", markdown_style = "obsidian" })
+        local md_95b_nobid = T.readFile(file(".md")) or ""
+        export({ block_ids = true, include_handwritten = true, board_export = "section", markdown_style = "standard" })
+        local md_95b_std = T.readFile(file(".md")) or ""
+        T.check(has(md_95b_nobid, "- ↔ “Handwritten note”: first")
+                and not has(md_95b_nobid, "[[#^")
+                and md_95b_nobid:find("!%[Sketch%]%([^%)]*board%-ink%.svg%)") ~= nil
+                and has(md_95b_std, "- ↔ “Handwritten note”: first")
+                and not has(md_95b_std, "[[#^")
+                and md_95b_std:find("!%[Sketch%]%([^%)]*board%-ink%.svg%)") ~= nil,
+            "4h.95b: block_ids off and Standard Markdown fall back to plain Handwritten note ties while keeping Sketch")
+
+        export({ block_ids = true, include_handwritten = false, board_export = "section", markdown_style = "obsidian" })
+        local md_95c = T.readFile(file(".md")) or ""
+        T.check(has(md_95c, "- 📌 Sticky note ^" .. id4)
+                and has(md_95c, "- ↔ [[#^" .. id4 .. "|Handwritten note]]: first")
+                and has(md_95c, "- ↔ “Handwritten note”")
+                and has(md_95c, "  - ↔ “Handwritten note”")
+                and not has(md_95c, "^" .. id5)
+                and not has(md_95c, "[[#^" .. id5),
+            "4h.95c: Handwritten notes off links only rendered stickies and never emits dead block-ID tie links")
+
+        export({ block_ids = true, include_handwritten = true, board_export = "inline", markdown_style = "obsidian" })
+        local md_95d = T.readFile(file(".md")) or ""
+        T.check(md_95d:find("!%[Sketch%]%([^%)]*board%-ink%.svg%)") ~= nil
+                and has(md_95d, "✍️ Sketch"),
+            "4h.95d: inline mode labels loose board ink as Sketch")
+
+        -- 4h.95e: rewiring an unlabeled tie from note 4 to note 5 invalidates fingerprint on only_updated
+        local rewire_a = [[return { kind="board", v=1,
+            book={ md5="modesmd5", title="Modes" },
+            board={ u=1, strings={ { a=1, b=4 } } },
+            items={
+                { id=1, k="quote", x=0, y=0, w=280, h=140, t="Plain highlight",
+                  src={ md5="modesmd5", hl_dt="2026-01-01 10:00:00" } },
+                { id=4, k="note", x=0, y=200, w=200, h=140,
+                  ops={ { kind="ink", pts={ 0, 0, 40, 40 } } } },
+                { id=5, k="note", x=240, y=200, w=200, h=140,
+                  ops={ { kind="ink", pts={ 0, 0, 50, 20 } } } },
+            } }]]
+        local rewire_b = rewire_a:gsub("{ a=1, b=4 }", "{ a=1, b=5 } ", 1)
+        writeBytes(board_path, rewire_a)
+        export({ block_ids = true, include_handwritten = true, board_export = "section", markdown_style = "obsidian" })
+        local md_ra = T.readFile(file(".md")) or ""
+        writeBytes(board_path, rewire_b)
+        Export.book_cache = nil
+        Export:runExport({ book }, { only_updated = true, silent = true })
+        local md_rb = T.readFile(file(".md")) or ""
+        T.check(has(md_ra, "- ↔ [[#^" .. id4 .. "|Handwritten note]]")
+                and not has(md_ra, "- ↔ [[#^" .. id5 .. "|Handwritten note]]")
+                and has(md_rb, "- ↔ [[#^" .. id5 .. "|Handwritten note]]")
+                and not has(md_rb, "- ↔ [[#^" .. id4 .. "|Handwritten note]]"),
+            "4h.95e: rewiring an unlabeled tie between handwritten notes invalidates fingerprint and updates link")
+
+        writeBytes(board_path, orig_board_bytes)
+        BookList.registry[book].annotations = ann
     end
 
     -- 4h.90g: Three Men in a Boat regression — Keep my notes ON + edited .canvas,

@@ -1548,3 +1548,6 @@ msgstr "Aus (nur Canvas)"
 
 msgid "Canvas scale: %1"
 msgstr "Canvas-Maßstab: %1"
+
+msgid "Sketch"
+msgstr "Skizze"

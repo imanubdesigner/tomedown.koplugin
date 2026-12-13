@@ -1548,3 +1548,6 @@ msgstr "Desactivada (solo canvas)"
 
 msgid "Canvas scale: %1"
 msgstr "Escala del canvas: %1"
+
+msgid "Sketch"
+msgstr "Boceto"

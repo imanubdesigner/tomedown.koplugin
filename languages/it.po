@@ -1547,3 +1547,6 @@ msgstr "Disattivata (solo canvas)"
 
 msgid "Canvas scale: %1"
 msgstr "Scala canvas: %1"
+
+msgid "Sketch"
+msgstr "Schizzo"
