@@ -1921,14 +1921,6 @@ local BOARD_OVERRIDE_KEYS = {
     "board_canvas_vault_folder",
 }
 
-local function hasCustomGlobalBoardSettings()
-    return shared.getBoardCanvas()
-        or shared.getBoardExport() ~= "section"
-        or shared.getBoardCanvasScale() ~= 1
-        or shared.getBoardCanvasEdges() ~= "facing"
-        or shared.getBoardCanvasVaultFolder() ~= ""
-end
-
 local function hasBookBoardOverride(file)
     if not file then
         return false
@@ -1941,10 +1933,8 @@ local function hasBookBoardOverride(file)
     return false
 end
 
-local function showBoardMenu(plugin, file)
-    return Handwritten.isInkAwayPresent(plugin and plugin.ui, file)
-        or hasCustomGlobalBoardSettings()
-        or hasBookBoardOverride(file)
+local function showBoardMenu(plugin)
+    return Handwritten.isInkAwayPresent(plugin and plugin.ui)
 end
 
 function M:genSettingsMenu()
@@ -2758,7 +2748,7 @@ function M:genSettingsMenu()
         }
     end
     buildStyleRows = function()
-    local show_board = showBoardMenu(self, nil)
+    local show_board = showBoardMenu(self)
     local global_board_rows = {}
     local buildGlobalBoardRows
     local function refreshGlobalBoardRows(touchmenu)
@@ -5999,7 +5989,7 @@ function M:genBookStyleMenu(file, target_table)
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
         "chapter_headings", "include_bookmarks", "include_handwritten",
     }
-    if showBoardMenu(self, file) then
+    if showBoardMenu(self) then
         for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
             nh_keys[#nh_keys + 1] = k
         end
@@ -6397,9 +6387,9 @@ function M:genBookStyleMenu(file, target_table)
         )
 
         -- Board in note: one row with exactly the global submenu, writing the
-        -- per-book overrides behind the same labels. Shown only when Ink Away
-        -- (or existing board data/settings) is present.
-        if showBoardMenu(self, file) then
+        -- per-book overrides behind the same labels. Shown only when the Ink
+        -- Away plugin is loaded.
+        if showBoardMenu(self) then
             local board_sub = {}
             local buildBookBoardRows
             local function refreshBookBoard(touchmenu)

@@ -7125,48 +7125,40 @@ do
         return nil
     end
 
-    -- 36a. Visibility gating: hidden without Ink Away / data / custom settings, shown on any signal
+    -- 36a. Visibility gating: tied strictly to the Ink Away plugin being loaded
     T.check(findGlobalBoardRow() == nil and findBookBoardRow(FILE) == nil,
-        "36a: Board in note hidden in Global and Current book when Ink Away is absent")
+        "36a: Board in note hidden in Global and Current book when Ink Away is not loaded")
 
-    -- Existing global customization keeps it visible even without Ink Away
+    -- Leftover global/per-book settings, ink away folder, and sidecar links do not show the row
+    -- once Ink Away is disabled or uninstalled
     store.tomedown.board_canvas = true
-    T.check(findGlobalBoardRow() ~= nil and findBookBoardRow(FILE) ~= nil,
-        "36a: customized global board_canvas keeps Board in note visible without Ink Away")
-    store.tomedown.board_canvas = nil
-
-    -- Existing per-book board override keeps it visible on that book
     shared.setBookStyleOverride(FILE, "board_export", "inline")
-    T.check(findGlobalBoardRow() == nil and findBookBoardRow(FILE) ~= nil,
-        "36a: per-book board override keeps Board in note visible on that book only")
-    shared.clearBookStyleOverrides(FILE)
-
-    -- Multi-device sync: DataStorage/ink away directory shows Board in note without plugin
     local saved_data_dir = DataStorage.data_dir
     local sync_root = saved_data_dir .. "/test_inkaway_menu_sync"
     T.rmrf(sync_root)
     lfs.mkdir(sync_root)
     DataStorage.data_dir = sync_root
     lfs.mkdir(sync_root .. "/ink away")
-    T.check(findGlobalBoardRow() ~= nil and findBookBoardRow(FILE) ~= nil,
-        "36a: existing ink away directory shows Board in note without the plugin")
-    T.rmrf(sync_root .. "/ink away")
-
-    -- Per-book sidecar board link shows Board in note on that book
     local linked_book = sync_root .. "/Linked.epub"
     local lf = io.open(linked_book, "wb"); lf:write("epub"); lf:close()
     lfs.mkdir(linked_book .. ".sdr")
     local sf = io.open(linked_book .. ".sdr/inkaway.lua", "wb")
     sf:write('return { board = "/tmp/boards/demo.inkaway" }\n'); sf:close()
-    T.check(findGlobalBoardRow() == nil and findBookBoardRow(linked_book) ~= nil,
-        "36a: per-book sidecar board link shows Board in note on that book")
+    T.check(findGlobalBoardRow() == nil
+            and findBookBoardRow(FILE) == nil
+            and findBookBoardRow(linked_book) == nil,
+        "36a: leftover board settings, ink away folder, or sidecar link stay hidden without Ink Away")
+    store.tomedown.board_canvas = nil
+    shared.clearBookStyleOverrides(FILE)
     DataStorage.data_dir = saved_data_dir
     T.rmrf(sync_root)
 
-    -- Mount Ink Away widget on ui for the remaining Board & canvas menu tests
+    -- Mount Ink Away widget on ui: row appears in both Global and Current book
     ui[#ui + 1] = { name = "inkaway" }
     local board_row = findGlobalBoardRow()
     local board_menu = board_row and board_row.sub_item_table
+    T.check(board_row ~= nil and findBookBoardRow(FILE) ~= nil,
+        "36a: Board in note appears in Global and Current book once Ink Away is loaded")
     T.check(board_menu and #board_menu == 6,
         "36: global board rows without Off (section, inline, canvas, scale, connections, folder)")
     board_menu[3].callback() -- Export Obsidian .canvas on

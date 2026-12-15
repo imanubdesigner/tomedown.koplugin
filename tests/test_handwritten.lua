@@ -3642,7 +3642,7 @@ do
     T.rmrf(root)
 end
 
--- 4h.96: isInkAwayPresent detects plugin widget, library dir, setting, and per-book board link
+-- 4h.96: isInkAwayPresent checks only whether the Ink Away plugin is loaded on ui
 do
     local DataStorage = require("datastorage")
     local saved_data_dir = DataStorage.data_dir
@@ -3656,34 +3656,24 @@ do
     local book = root .. "/Plain.epub"
     writeBytes(book, "epub")
 
-    T.check(Handwritten.isInkAwayPresent({}, book) == false
-            and Handwritten.isInkAwayPresent(nil, nil) == false,
-        "4h.96a: isInkAwayPresent is false without plugin, library dir, setting, or board link")
-    T.check(Handwritten.isInkAwayPresent({ { name = "inkaway" } }, nil) == true
-            and Handwritten.isInkAwayPresent({ active_widgets = { { name = "inkaway" } } }, nil) == true
-            and Handwritten.isInkAwayPresent({ inkaway = {} }, nil) == true
-            and Handwritten.isInkAwayPresent({ ["ink-away"] = {} }, nil) == true,
+    T.check(Handwritten.isInkAwayPresent({}) == false
+            and Handwritten.isInkAwayPresent(nil) == false,
+        "4h.96a: isInkAwayPresent is false without Ink Away plugin widget")
+    T.check(Handwritten.isInkAwayPresent({ { name = "inkaway" } }) == true
+            and Handwritten.isInkAwayPresent({ active_widgets = { { name = "inkaway" } } }) == true
+            and Handwritten.isInkAwayPresent({ inkaway = {} }) == true
+            and Handwritten.isInkAwayPresent({ ["ink-away"] = {} }) == true,
         "4h.96b: isInkAwayPresent detects Ink Away widget regardless of plugin folder name")
-    T.check(Handwritten.isInkAwayPresent({ { name = "otherplugin" } }, nil) == false,
+    T.check(Handwritten.isInkAwayPresent({ { name = "otherplugin" } }) == false,
         "4h.96c: unrelated plugin widgets do not trigger Ink Away detection")
 
+    -- Leftover folders, settings, or sidecar links without the plugin loaded stay false
     store.inkaway_library_dir = "/mnt/us/ink-custom"
-    T.check(Handwritten.isInkAwayPresent({}, nil) == true,
-        "4h.96d: inkaway_library_dir setting triggers Ink Away detection")
-    store.inkaway_library_dir = nil
-
     lfs.mkdir(root .. "/ink away")
-    T.check(Handwritten.isInkAwayPresent({}, nil) == true,
-        "4h.96e: existing DataStorage ink away directory triggers Ink Away detection")
-    T.rmrf(root .. "/ink away")
-    T.check(Handwritten.isInkAwayPresent({}, nil) == false,
-        "4h.96f: removing ink away directory clears detection")
-
     lfs.mkdir(book .. ".sdr")
     writeBytes(book .. ".sdr/inkaway.lua", 'return { board = "/tmp/boards/demo.inkaway" }\n')
-    T.check(Handwritten.isInkAwayPresent({}, nil) == false
-            and Handwritten.isInkAwayPresent({}, book) == true,
-        "4h.96g: per-book sidecar board link triggers detection only for that book")
+    T.check(Handwritten.isInkAwayPresent({}) == false,
+        "4h.96d: leftover Ink Away data, setting, or sidecar link alone does not show the plugin as loaded")
 
     store.inkaway_library_dir = saved_lib_dir
     DataStorage.data_dir = saved_data_dir

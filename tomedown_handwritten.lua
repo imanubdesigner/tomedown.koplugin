@@ -2818,31 +2818,15 @@ local function hasInkAwayWidget(list)
     return false
 end
 
---- Whether Ink Away is loaded in KOReader or its library/board data exists on
--- this device (including multi-device sync without the plugin installed).
-function handwritten.isInkAwayPresent(ui, file)
-    if type(ui) == "table" then
-        if type(ui.inkaway) == "table" or type(ui["ink-away"]) == "table"
-                or hasInkAwayWidget(ui)
-                or hasInkAwayWidget(ui.active_widgets) then
-            return true
-        end
+--- Whether the Ink Away plugin is currently loaded in KOReader.
+function handwritten.isInkAwayPresent(ui)
+    if type(ui) ~= "table" then
+        return false
     end
-    if G_reader_settings and type(G_reader_settings.readSetting) == "function" then
-        local custom = G_reader_settings:readSetting("inkaway_library_dir")
-        if type(custom) == "string" and custom ~= "" then
-            return true
-        end
-    end
-    for __, root in ipairs(inkAwayLibraryRoots()) do
-        if lfs.attributes(root, "mode") == "directory" then
-            return true
-        end
-    end
-    if type(file) == "string" and file ~= "" and handwritten.hasBoardLink(file) then
-        return true
-    end
-    return false
+    return type(ui.inkaway) == "table"
+        or type(ui["ink-away"]) == "table"
+        or hasInkAwayWidget(ui)
+        or hasInkAwayWidget(ui.active_widgets)
 end
 
 local function jsonEscape(s)
