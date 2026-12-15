@@ -75,12 +75,17 @@ Changing any option in **Index & library** marks the index as stale, so the next
 | *Personal notes format: %1* | **Inline** (smart indented bullet under the quote: italic for brief plain notes, clean roman text with preserved sub-lists and Markdown for rich/multi-line notes, default), **Callout ([!note])** (renders personal notes inside a dedicated `> [!note]` callout in Obsidian), or **Footnotes** (appends notes as numbered Markdown footnotes `[^1]` at the end of the file) |
 | *Chapter headings: %1* | Defaults to **Heading 1 (`# Chapter`)**; can be set to **Heading 2 (`## Chapter`)**, **Heading 3 (`### Chapter`)**, or **None (continuous list)** |
 | *Page bookmarks* | Off by default: adds a `# Page bookmarks` section (bookmarked page + note) after the highlights |
-| *Handwritten notes* | On by default: extracts stylus and pencil drawings from `.sdr` folders (including `ink-away.koplugin` on PDFs and EPUBs, and `pencil.koplugin`), renders them as pure vector SVG or PNG images into `drawings/`, and embeds them into your Markdown notes |
+| *Handwritten notes* | On by default: extracts stylus and pencil drawings from `.sdr` folders (including `ink-away.koplugin` on PDFs and EPUBs, and `pencil.koplugin`), renders them as pure vector SVG or PNG images into `drawings/`, and embeds them into your Markdown notes. Turning it off removes stylus ink while keeping the Ink Away board and its image cards |
+| *Board in note: %1 ▸* | Shown automatically only when `ink-away.koplugin` is loaded in KOReader. Defaults to **Board section** (places passages, titles, sticky notes, connections, images, and sketches in `# 📌 Board` at the end of the note); switch to **Inline with highlights** to place board items inline. Also contains **Export Obsidian .canvas** (JSON Canvas 1.0 alongside the `.md`, unlocking **Off (Canvas only)** when ticked), **Canvas scale** (`0.5×` to `2×`, default `1×`), **Canvas connections** (*Facing sides* or *Top pins*), and **Folder inside the vault** (auto-detected from `.obsidian` when empty). No `.canvas` is written in *Plain text (.txt)* format |
 | *Area snapshots: %1* | Defaults to **Manual only** (normal highlights stay clean text; only **Capture area snapshot** rectangles and **Snapshot**-marked highlights export as PNGs). Choose **Auto (areas & equations)** to also crop PDF/DjVu/CBZ area highlights and suspect math formulas automatically, or **All PDF highlights** to snapshot every paged highlight into `snapshots/*.png`. **Capture area snapshot** works on both PDF/DjVu/CBZ (rendered at up to 4× DPI) and EPUB (clean screen-region capture) and can also be bound under *Gesture manager → Reader → Tomedown: Capture area snapshot* |
 | *Book page ▸* | Opens the submenu for the book note header and visual modules (see [Book page & Section styles](#book-page-section-styles) below) |
 
 <figure class="doc-device-figure doc-device-figure-wide">
   <img src="{{base}}/assets/img/docs-30-pdf-area-snapshots.svg" alt="Settings → Notes &amp; highlights and Area snapshots submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
+</figure>
+
+<figure class="doc-device-figure doc-device-figure-wide">
+  <img src="{{base}}/assets/img/docs-33-board-section.svg" alt="Board in note and Obsidian .canvas settings submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
 </figure>
 
 <a id="book-page-section-styles"></a>

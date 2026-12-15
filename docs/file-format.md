@@ -574,6 +574,36 @@ For devices equipped with a stylus (Kindle Scribe, Kobo Sage/Elipsa, Onyx Boox, 
   <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
 </figure>
 
+## Ink Away boards & Obsidian Canvas
+
+When `ink-away.koplugin` is loaded in KOReader, Tomedown exposes **Board in note** inside **Settings → Notes & highlights** (and per book under **Current book → Format & layout → Notes & highlights**) to export each book's Ink Away board:
+
+1. **Markdown `# 📌 Board` section (default)** or **Inline with highlights**:
+   - **Board section** appends a `# 📌 Board` section at the end of the book note with passages (linking back to highlights and handwritten notes via `[[#^hl-...]]` when block IDs are enabled in Obsidian Markdown), titles, sticky notes, red-string connections, images, and loose sketches (`Sketch`), separated by `---` dividers.
+   - **Inline with highlights** places board items inline alongside your highlights.
+   - Board export works independently of the **Handwritten notes** toggle (turning *Handwritten notes* off hides stylus ink while keeping board text and image cards) and also supports **Plain text (.txt)** export.
+2. **Optional Obsidian JSON Canvas (`.canvas`)**:
+   - Enable **Export Obsidian .canvas** to generate a deterministic JSON Canvas 1.0 file (`Author - Book Title.canvas`) alongside the Markdown note. While canvas export is active, a third radio choice **Off (Canvas only)** lets you keep the board exclusively on the canvas.
+   - Preserves Ink Away board coordinates (`0.5×` to `2×` scale, default `1×`), RGB colors (`#ffec80` notes, `#c82630` default strings), connection anchors (**Facing sides** or **Top pins**), card handwriting SVGs (embedded in text nodes or paired as `td-cardink` companion nodes that follow passage card drags), and vault-relative paths via **Folder inside the vault** (auto-detected from `.obsidian` when empty, or set globally/per book).
+   - **3-way preserve & backups**: with *Keep my notes* on, manual Obsidian moves, resizes, color changes, text edits, custom nodes/edges, and deletions survive future re-exports (board cards modified in Obsidian stay protected with `⚠` if removed on the e-reader; turning *Keep my notes* off parks your customized canvas in `.canvas.bak` and resets `.canvas` to a 1:1 mirror of the Ink Away board). Parked `.canvas.bak` and rotating `.canvas.bak.1` safety copies protect against overwrites, dead `^hl-` embeds convert safely into fallback text cards, and `.canvas` files sync via WebDAV/cloud upload (including offline queue reconciliation).
+   - No `.canvas` is written when *Export format* is **Plain text (.txt)**, since canvas quote nodes link to the `.md` file.
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · Exported Ink Away .canvas</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../assets/obsidian/inkaway-board-canvas.png" alt="Ink Away board exported to Obsidian JSON Canvas showing linked passage cards, a handwritten yellow sticky note SVG, and connecting edges" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Ink Away board rendered in Obsidian as a native <code>.canvas</code> with linked passage cards, handwritten sticky note SVG, and connecting edges.</figcaption>
+</figure>
+
+<figure class="doc-device-figure doc-device-figure-wide">
+  <img src="{{base}}/assets/img/docs-33-board-section.svg" alt="Board in note and Obsidian .canvas settings submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
+</figure>
+
 ## Area snapshots (PDF, DjVu, CBZ, and EPUB)
 
 **Area snapshots** export crisp, full-colour PNG crops of equations, figures, or any selected page region into `snapshots/` instead of raw or garbled text extractions:

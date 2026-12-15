@@ -55,6 +55,8 @@ Not sure? Start with **Standard**. It reads well almost everywhere. Switch to **
 |---|---|---|---|
 | Book cover | `<img>` tag (`400×533` box, `800×1200` JPEG). Needs Obsidian 1.8.1 or newer. | `<img>` tag (width `240`, `800×1200` JPEG) | `![Title](covers/…)`, compact `260×390` JPEG |
 | Handwritten notes (SVG or PNG) and area snapshots (PNG) | Yes: standard image syntax | Yes | Yes |
+| Ink Away board in note (`# 📌 Board` / inline) | Yes (with `[[#^hl-…]]` block links when block IDs are on) | Yes (plain links/text, no `^hl-` IDs) | Yes (plain links/text, no HTML) |
+| Ink Away Obsidian `.canvas` (JSON Canvas 1.0) | Yes (alongside `.md`, optional) | Same `.canvas` file (quote links target Obsidian) | Same `.canvas` file (not written in `.txt`) |
 | YAML frontmatter | Yes: shown as Properties | Yes: shown as a table on GitHub | Yes (Zettlr and Pandoc read it) |
 | Tags display: Collapsible (`<details>`) | Yes | Fallback: First 3 (+N) | Fallback: First 3 (+N) |
 

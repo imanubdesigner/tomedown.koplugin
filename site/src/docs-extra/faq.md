@@ -23,6 +23,10 @@ Yes. On devices supporting a pen or stylus (Kindle Scribe, Kobo Sage/Elipsa, And
 
 Yes. Open **Tomedown → Capture area snapshot** (or bind **Tomedown: Capture area snapshot** under *Gesture manager → Reader*) to draw, move, and resize a Zotero-style selection rectangle on **PDF, DjVu, CBZ, or EPUB** pages and save it as a PNG in `snapshots/`. On PDFs you can also force any highlight to export as a PNG via the **Snapshot** toggle in the highlight menu, or set **Settings → Notes & highlights → Area snapshots** to **Manual only** *(default)*, **Auto (areas & equations)**, or **All PDF highlights**.
 
+### Can Tomedown export Ink Away boards and Obsidian Canvas files?
+
+Yes. Whenever `ink-away.koplugin` is loaded in KOReader, **Settings → Notes & highlights → Board in note** (and its per-book mirror under **Current book → Format & layout → Notes & highlights**) appears automatically. By default it exports passages, titles, sticky notes, red-string connections, images, and sketches into a `# 📌 Board` section at the end of the book note (or inline with highlights). Turn on **Export Obsidian .canvas** to also generate a JSON Canvas 1.0 file alongside the `.md` (or pick **Off (Canvas only)**), with 3-way merging that keeps your manual Obsidian layout, colors, and edits intact across re-exports.
+
 ### Can I backup and restore my Tomedown configuration?
 
 Yes. In **Settings → Export**, tap **Export settings to file** to save a snapshot of all your settings to `tomedown_settings_backup.lua`. You can restore your configuration at any time using **Restore settings from backup…**.

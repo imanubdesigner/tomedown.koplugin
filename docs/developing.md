@@ -51,8 +51,9 @@ book-info modules (metadata sources, publication dates, import and removal),
 every language catalog, the runtime translations and the plugin modules
 (export, menu, dialogs, fallback servers, uploads and retries) against a fake
 KOReader environment (`kostubs/`). It ends with `luac5.1 -p` on the sources,
-the same Lua version that runs on the Kindle. The same suite runs on every
-push.
+the same Lua version that runs on the Kindle. You can also run `luacheck .`
+(configured via `.luacheckrc`) to lint all Lua modules and tests. The test
+suite runs on every push.
 
 ## Release zip
 
@@ -90,7 +91,7 @@ tomedown.koplugin/
 ├── tomedown_cover.lua     cover extraction and resize
 ├── tomedown_areaselect.lua Zotero-style rectangular area selector (PDF/DjVu/CBZ and EPUB)
 ├── tomedown_snapshot.lua  high-DPI area and equation PNG snapshot export
-├── tomedown_handwritten.lua stylus drawings export (ink-away SVG, pencil PNG)
+├── tomedown_handwritten.lua stylus drawings, Ink Away boards and JSON Canvas export
 ├── tomedown_qr_pairing.lua temporary local HTTP server and QR code for phone cloud setup
 ├── tomedown_update.lua    update check and install
 ├── tomedown_i18n.lua      reads languages/<lang>.po (English fallback)

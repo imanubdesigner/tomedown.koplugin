@@ -97,6 +97,7 @@ Every row inside **Current book → Format & layout** displays `Global` on the r
    - **Personal notes format**: **Inline**, **Callout ([!note])**, or **Footnotes** (`[^1]`).
    - **Chapter headings**: **Heading 1**, **Heading 2**, **Heading 3**, or **None (continuous list)**.
    - **Page bookmarks & Handwritten notes**: Enable or disable bookmarks and stylus vector SVG extraction (`drawings/*.svg`) for this book.
+   - **Board in note** *(shown when `ink-away.koplugin` is loaded)*: Override Ink Away board mode (**Board section**, **Inline with highlights**, or **Off (Canvas only)** when canvas is on), **Export Obsidian .canvas**, **Canvas scale**, **Canvas connections**, and **Folder inside the vault** for this book alone (starts with **Follow global setting**).
    - **Area snapshots** *(paged documents only: PDF, DjVu, CBZ)*: Override snapshot mode (**Manual only**, **Auto (areas & equations)**, or **All PDF highlights**) for this book alone.
 4. **Book page ▸**: Full per-book parity with [Settings → Notes & highlights → Book page](settings.md#book-page-section-styles):
    - **Book title in body**, **Book cover**, and **Overview style** (`Inline / Heading`, `Classic blockquote`, `Callout ([!summary])`, or `Table`).
