@@ -7197,6 +7197,12 @@ do
     T.check(shared.getBoardCanvasEdges(FILE) == "top",
         "36: per-book connections top pins")
 
+    shared.setBoardCanvasVaultFolder("Study/BookOnly", FILE)
+    T.check(shared.getBoardCanvasVaultFolder(FILE) == "Study/BookOnly"
+            and shared.getBoardCanvasVaultFolder() == ""
+            and menu[8].text_func() == "Folder inside the vault: Study/BookOnly",
+        "36: per-book Folder inside the vault override updates row text and leaves global empty")
+
     menu = group[14].sub_item_table_func()
     menu[5].callback() -- canvas off
     group = bookBoard()
@@ -7217,7 +7223,8 @@ do
             and shared.getBookStyleOverride(FILE, "board_canvas") == nil
             and shared.getBookStyleOverride(FILE, "board_export") == nil
             and shared.getBookStyleOverride(FILE, "board_canvas_scale") == nil
-            and shared.getBookStyleOverride(FILE, "board_canvas_edges") == nil,
+            and shared.getBookStyleOverride(FILE, "board_canvas_edges") == nil
+            and shared.getBookStyleOverride(FILE, "board_canvas_vault_folder") == nil,
         "36: Follow global setting clears every board override of the book")
 
     shared.clearBookStyleOverrides(FILE)

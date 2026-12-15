@@ -2076,7 +2076,7 @@ function M:runExport(files, opts)
                             end
                             local fresh_canvas = Handwritten.buildCanvas(bd, {
                                 book_md_rel = book.base .. ".md",
-                                vault_prefix = shared.resolveBoardCanvasVaultFolder(dir),
+                                vault_prefix = shared.resolveBoardCanvasVaultFolder(dir, file),
                                 block_ids = render_opts.block_ids,
                                 scale = shared.getBoardCanvasScale(file),
                                 edge_anchor = shared.getBoardCanvasEdges(file),

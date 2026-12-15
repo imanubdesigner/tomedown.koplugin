@@ -1537,6 +1537,9 @@ msgstr "Pasta dentro do vault: %1"
 msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
 msgstr "ex. Books/KOReader; deixe vazio para detectar de .obsidian"
 
+msgid "e.g. Books/KOReader; leave empty to follow the global setting"
+msgstr "ex. Books/KOReader; deixe vazio para seguir a configuração global"
+
 msgid "Board in note: %1"
 msgstr "Quadro na nota: %1"
 

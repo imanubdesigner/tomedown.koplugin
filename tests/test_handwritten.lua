@@ -2701,7 +2701,7 @@ do
             "4h.80b: without an uploaded anchor reconcilePending keeps pending local nodes and cloud moves")
         store.tomedown.exports = saved_rpb_ex
 
-        -- 4h.81a: buildCanvas vault_prefix prefixes all type="file" nodes (.md, cardink, ink, image) and leaves text wikilinks alone
+        -- 4h.81a: buildCanvas vault_prefix prefixes all type="file" nodes and card_svg wikilinks in text nodes
         local vp_board = {
             u = 1,
             items = {
@@ -2710,6 +2710,7 @@ do
                 { id = 2, kind = "note", x = 400, y = 0, w = 200, h = 100, text = "Sticky" },
                 { id = 3, kind = "ink", x = 0, y = 300, strokes = { { points = { { x = 0, y = 0 }, { x = 50, y = 50 } } } } },
                 { id = 4, kind = "image", x = 400, y = 300, w = 200, h = 150, text = "pic" },
+                { id = 5, kind = "title", x = 0, y = -100, w = 400, h = 60, text = "Heading" },
             },
             strings = {},
         }
@@ -2720,6 +2721,7 @@ do
             drawing_rel_by_id = {
                 ["board-1"] = "drawings/Book/board-1.svg",
                 ["board-2"] = "drawings/Book/board-2.svg",
+                ["board-5"] = "drawings/Book/board-5.svg",
                 ["board-ink-3"] = "drawings/Book/board-ink-3.svg",
                 ["board-img-4"] = "drawings/Book/board-img-4.png",
             },
@@ -2734,8 +2736,9 @@ do
             and by_vp["td-cardink-1"] and by_vp["td-cardink-1"].file == "Books/KOReader/drawings/Book/board-1.svg"
             and by_vp["td-ink-3"] and by_vp["td-ink-3"].file == "Books/KOReader/drawings/Book/board-ink-3.svg"
             and by_vp["td-image-4"] and by_vp["td-image-4"].file == "Books/KOReader/drawings/Book/board-img-4.png"
-            and by_vp["td-note-2"] and by_vp["td-note-2"].text == "Sticky\n\n![[drawings/Book/board-2.svg]]",
-            "4h.81a: buildCanvas vault_prefix prefixes all type=file nodes and leaves text wikilinks unchanged")
+            and by_vp["td-note-2"] and by_vp["td-note-2"].text == "Sticky\n\n![[Books/KOReader/drawings/Book/board-2.svg]]"
+            and by_vp["td-title-5"] and by_vp["td-title-5"].text == "# Heading\n\n![[Books/KOReader/drawings/Book/board-5.svg]]",
+            "4h.81a: buildCanvas vault_prefix prefixes type=file nodes and card_svg text wikilinks")
 
         -- 4h.81b: detectVaultFolder walks up to .obsidian; manual setting wins over auto and strips slashes
         local obs_root = bd_root .. "/obs_vault"
@@ -2776,8 +2779,9 @@ do
             and by_vp2["td-image-4"].file == "Books/KOReader/drawings/Book/board-img-4.png"
             and by_vp2["td-image-4"].x == 555 and by_vp2["td-image-4"].color == "#445566"
             and by_vp2["td-ink-3"].file == "Books/KOReader/drawings/Book/board-ink-3.svg"
+            and by_vp2["td-note-2"].text == "Sticky\n\n![[Books/KOReader/drawings/Book/board-2.svg]]"
             and vp_s2.nodes["td-quote-1"].ug == true and vp_s2.nodes["td-quote-1"].uc == true,
-            "4h.81c: mergeCanvas updates file paths while preserving user positions and colors")
+            "4h.81c: mergeCanvas updates file paths and card_svg wikilinks while preserving user positions and colors")
 
         -- 4h.81d: changing Folder inside the vault invalidates export hashes; saving same normalized value does not
         local Menu = require("tomedown_menu")
@@ -2810,6 +2814,122 @@ do
         shared.setBoardCanvasVaultFolder(saved_vf_d or "")
         T.check(changed_ok and unchanged_ok,
             "4h.81d: editBoardCanvasVaultFolder trims slashes and invalidates export hashes only on change")
+        end)();
+
+        (function()
+        -- 4h.81e: inline quote fallback escapes leading # in quoted lines and card text ops, keeps #tag, and prefixes card_svg wikilink
+        local qfb_board = {
+            u = 1,
+            items = {
+                {
+                    id = 10, kind = "quote", x = 0, y = 0, w = 300, h = 200,
+                    text = "# Heading line\r\nNormal #tag\n  ## Indented\n###",
+                    ops = {
+                        {
+                            kind = "text",
+                            paras = {
+                                { spans = { { t = "# Gloss heading" } } },
+                                { spans = { { t = "#keep_tag and text" } } },
+                            },
+                        },
+                    },
+                },
+            },
+            strings = {},
+        }
+        local qfb_cv = Handwritten.buildCanvas(qfb_board, {
+            block_ids = false,
+            vault_prefix = "Books/KOReader",
+            drawing_rel_by_id = { ["board-10"] = "drawings/Book/board-10.svg" },
+        })
+        local qfb_node = qfb_cv.nodes[1]
+        local expected_qfb = "> \\# Heading line\n> Normal #tag\n>   \\## Indented\n> \\###\n\n\\# Gloss heading\n#keep_tag and text\n\n![[Books/KOReader/drawings/Book/board-10.svg]]"
+        T.check(qfb_node and qfb_node.id == "td-quote-10-t" and qfb_node.type == "text"
+            and qfb_node.text == expected_qfb,
+            "4h.81e: inline quote fallback escapes leading # in quote lines and card text ops and prefixes card_svg")
+
+        -- 4h.81f: missing image fallback shows file name from it.path, preserves escaped non-duplicate caption, or falls back to text/image
+        local imgfb_board = {
+            u = 1,
+            items = {
+                { id = 20, kind = "image", x = 0, y = 0, path = "/mnt/onboard/pics/map.png" },
+                { id = 21, kind = "image", x = 0, y = 0, path = "C:\\imgs\\chart.jpg", text = "# Chapter chart\nDetails" },
+                { id = 22, kind = "image", x = 0, y = 0, path = "/dir/same.png", text = "same.png" },
+                { id = 23, kind = "image", x = 0, y = 0, text = "Caption only\n# sub" },
+                { id = 24, kind = "image", x = 0, y = 0, path = "/dir/" },
+            },
+            strings = {},
+        }
+        local imgfb_cv = Handwritten.buildCanvas(imgfb_board, {})
+        local by_ifb = {}
+        for __, n in ipairs(imgfb_cv.nodes) do by_ifb[n.id] = n end
+        T.check(by_ifb["td-image-20-t"] and by_ifb["td-image-20-t"].text == "🖼 map.png"
+            and by_ifb["td-image-21-t"] and by_ifb["td-image-21-t"].text == "🖼 chart.jpg\n\n\\# Chapter chart\nDetails"
+            and by_ifb["td-image-22-t"] and by_ifb["td-image-22-t"].text == "🖼 same.png"
+            and by_ifb["td-image-23-t"] and by_ifb["td-image-23-t"].text == "🖼 Caption only\n\\# sub"
+            and by_ifb["td-image-24-t"] and by_ifb["td-image-24-t"].text == "🖼 image",
+            "4h.81f: missing image fallback uses file name from path, escapes captions, and avoids duplicate labels")
+
+        -- 4h.81g: per-book Folder inside the vault override isolates book, preserves global, and clears on empty input
+        local Menu = require("tomedown_menu")
+        local UIManager = require("ui/uimanager")
+        local saved_show_ui = UIManager.show
+        local saved_close_ui = UIManager.close
+        local saved_ex = store.tomedown.exports
+        local saved_vf = store.tomedown.board_canvas_vault_folder
+        local book_a = "/books/A.epub"
+        local book_b = "/books/B.epub"
+        shared.clearBookStyleOverrides(book_a)
+        shared.clearBookStyleOverrides(book_b)
+        shared.setBoardCanvasVaultFolder("Books/KOReader")
+        store.tomedown.exports = {
+            [book_a] = { hash = "ha", base = "A" },
+            [book_b] = { hash = "hb", base = "B" },
+        }
+        local shown_dlg
+        UIManager.show = function(_, d) shown_dlg = d end
+        UIManager.close = function() end
+        local menu_obj = setmetatable({}, { __index = Menu })
+        local saved_calls = 0
+        local function on_saved() saved_calls = saved_calls + 1 end
+        -- Opening with no override and saving equivalent global value must NOT store override or invalidate
+        menu_obj:editBoardCanvasVaultFolder(nil, book_a, on_saved)
+        local prefill_ok = shown_dlg.input == "Books/KOReader"
+        shown_dlg.getInputText = function() return " /Books/KOReader/ " end
+        shown_dlg.buttons[2][1].callback()
+        local noop_ok = shared.getBookStyleOverride(book_a, "board_canvas_vault_folder") == nil
+            and store.tomedown.exports[book_a].hash == "ha"
+            and saved_calls == 0
+        -- Saving a distinct per-book folder stores override, leaves global & book_b untouched, invalidates only book_a
+        menu_obj:editBoardCanvasVaultFolder(nil, book_a, on_saved)
+        shown_dlg.getInputText = function() return " /Study/Phil/ " end
+        shown_dlg.buttons[2][1].callback()
+        local set_ok = shared.getBookStyleOverride(book_a, "board_canvas_vault_folder") == "Study/Phil"
+            and shared.getBoardCanvasVaultFolder(book_a) == "Study/Phil"
+            and shared.getBoardCanvasVaultFolder() == "Books/KOReader"
+            and shared.getBoardCanvasVaultFolder(book_b) == "Books/KOReader"
+            and shared.resolveBoardCanvasVaultFolder(bd_root, book_a) == "Study/Phil"
+            and store.tomedown.exports[book_a].hash == nil
+            and store.tomedown.exports[book_b].hash == "hb"
+            and saved_calls == 1
+        -- Saving empty clears per-book override back to global and invalidates only book_a
+        store.tomedown.exports[book_a].hash = "ha2"
+        menu_obj:editBoardCanvasVaultFolder(nil, book_a, on_saved)
+        shown_dlg.getInputText = function() return "   " end
+        shown_dlg.buttons[2][1].callback()
+        local clear_ok = shared.getBookStyleOverride(book_a, "board_canvas_vault_folder") == nil
+            and shared.getBoardCanvasVaultFolder(book_a) == "Books/KOReader"
+            and store.tomedown.exports[book_a].hash == nil
+            and store.tomedown.exports[book_b].hash == "hb"
+            and saved_calls == 2
+        shared.clearBookStyleOverrides(book_a)
+        shared.clearBookStyleOverrides(book_b)
+        UIManager.show = saved_show_ui
+        UIManager.close = saved_close_ui
+        store.tomedown.exports = saved_ex
+        shared.setBoardCanvasVaultFolder(saved_vf or "")
+        T.check(prefill_ok and noop_ok and set_ok and clear_ok,
+            "4h.81g: per-book board_canvas_vault_folder override isolates book, skips noop global save, and clears on empty")
         end)()
 
         package.preload["ffi/sha2"] = prev_preload

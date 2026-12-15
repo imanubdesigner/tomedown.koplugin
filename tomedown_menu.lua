@@ -111,13 +111,15 @@ function M:chooseCloudFolder(touchmenu)
     end)
 end
 
-function M:editBoardCanvasVaultFolder(touchmenu)
-    local prev = shared.getBoardCanvasVaultFolder()
+function M:editBoardCanvasVaultFolder(touchmenu, file, on_saved)
+    local prev = shared.getBoardCanvasVaultFolder(file)
     local dialog
     dialog = InputDialog:new{
         title = _("Folder inside the vault"),
         input = prev,
-        hint = _("e.g. Books/KOReader; leave empty to detect from .obsidian"),
+        hint = file
+            and _("e.g. Books/KOReader; leave empty to follow the global setting")
+            or _("e.g. Books/KOReader; leave empty to detect from .obsidian"),
         buttons = {
             {
                 {
@@ -133,12 +135,28 @@ function M:editBoardCanvasVaultFolder(touchmenu)
                     text = _("Save"),
                     callback = function()
                         local value = dialog:getInputText() or ""
-                        shared.setBoardCanvasVaultFolder(value)
-                        if shared.getBoardCanvasVaultFolder() ~= prev then
-                            self:invalidateExportHashes()
+                        if file then
+                            local clean = shared.normalizeVaultFolder(value)
+                            local had_own = getBookStyleOverride(file, "board_canvas_vault_folder") ~= nil
+                            local global = shared.getBoardCanvasVaultFolder()
+                            if not had_own and clean == global then
+                                UIManager:close(dialog)
+                                return
+                            end
+                            shared.setBoardCanvasVaultFolder(clean, file)
+                            if shared.getBoardCanvasVaultFolder(file) ~= prev then
+                                self:invalidateExportHash(file)
+                            end
+                        else
+                            shared.setBoardCanvasVaultFolder(value)
+                            if shared.getBoardCanvasVaultFolder() ~= prev then
+                                self:invalidateExportHashes()
+                            end
                         end
                         UIManager:close(dialog)
-                        if touchmenu and touchmenu.updateItems then
+                        if on_saved then
+                            on_saved(touchmenu)
+                        elseif touchmenu and touchmenu.updateItems then
                             touchmenu:updateItems()
                         end
                     end,
@@ -5946,6 +5964,7 @@ function M:genBookStyleMenu(file, target_table)
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
         "chapter_headings", "include_bookmarks", "include_handwritten",
         "board_export", "board_canvas", "board_canvas_scale", "board_canvas_edges",
+        "board_canvas_vault_folder",
     }
     if is_paged then
         nh_keys[#nh_keys + 1] = "snapshot_mode"
@@ -6357,6 +6376,7 @@ function M:genBookStyleMenu(file, target_table)
         end
         local BOARD_OVERRIDE_KEYS = {
             "board_export", "board_canvas", "board_canvas_scale", "board_canvas_edges",
+            "board_canvas_vault_folder",
         }
         local function hasBoardOverride()
             for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
@@ -6522,7 +6542,7 @@ function M:genBookStyleMenu(file, target_table)
             }
             board_rows[#board_rows + 1] = {
                 text_func = function()
-                    local folder = shared.getBoardCanvasVaultFolder()
+                    local folder = shared.getBoardCanvasVaultFolder(file)
                     if folder ~= "" then
                         return T(_("Folder inside the vault: %1"), folder)
                     end
@@ -6537,7 +6557,7 @@ function M:genBookStyleMenu(file, target_table)
                 end,
                 keep_menu_open = true,
                 callback = function(touchmenu_instance)
-                    self:editBoardCanvasVaultFolder(touchmenu_instance)
+                    self:editBoardCanvasVaultFolder(touchmenu_instance, file, refreshBookBoard)
                 end,
             }
             return board_rows

@@ -3003,7 +3003,7 @@ function handwritten.buildCanvas(board, ctx)
             if w < min_w then w = min_w end
             local t = "# " .. raw_title
             if card_svg then
-                t = t .. "\n\n![[" .. card_svg .. "]]"
+                t = t .. "\n\n![[" .. withVaultPrefix(card_svg) .. "]]"
             end
             pushNode({
                 id = nid, type = "text", text = t,
@@ -3013,7 +3013,7 @@ function handwritten.buildCanvas(board, ctx)
         elseif it.kind == "note" then
             local t = escapeCanvasLines(it.text or "")
             if card_svg then
-                local img_md = "![[" .. card_svg .. "]]"
+                local img_md = "![[" .. withVaultPrefix(card_svg) .. "]]"
                 t = t ~= "" and (t .. "\n\n" .. img_md) or img_md
             end
             pushNode({
@@ -3047,14 +3047,14 @@ function handwritten.buildCanvas(board, ctx)
                     }, nil)
                 end
             else
-                local q = (it.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+                local q = escapeCanvasLines(it.text or "")
                 local quoted = q ~= "" and ("> " .. q:gsub("\n", "\n> ")) or ""
                 if type(it.ops) == "table" then
                     local op_texts = {}
                     for ___, op in ipairs(it.ops) do
                         if type(op) == "table" and not op.hidden and op.kind == "text" then
                             local txt = inkAwayExtractText(op)
-                            if txt then op_texts[#op_texts + 1] = txt end
+                            if txt then op_texts[#op_texts + 1] = escapeCanvasLines(txt) end
                         end
                     end
                     if #op_texts > 0 then
@@ -3063,7 +3063,7 @@ function handwritten.buildCanvas(board, ctx)
                     end
                 end
                 if card_svg then
-                    local img_md = "![[" .. card_svg .. "]]"
+                    local img_md = "![[" .. withVaultPrefix(card_svg) .. "]]"
                     quoted = quoted ~= "" and (quoted .. "\n\n" .. img_md) or img_md
                 end
                 -- Distinct "-t" id for text-mode quotes so switching file <-> text
@@ -3105,9 +3105,22 @@ function handwritten.buildCanvas(board, ctx)
                     color = it.color,
                 }, it.id)
             else
+                local img_name = type(it.path) == "string" and trim(it.path:match("([^/\\]+)$")) or nil
+                local caption = type(it.text) == "string" and trim(it.text) or nil
+                local img_text
+                if img_name then
+                    img_text = "🖼 " .. img_name
+                    if caption and caption ~= img_name then
+                        img_text = img_text .. "\n\n" .. escapeCanvasLines(caption)
+                    end
+                elseif caption then
+                    img_text = "🖼 " .. escapeCanvasLines(caption)
+                else
+                    img_text = "🖼 image"
+                end
                 pushNode({
                     id = nid .. "-t", type = "text",
-                    text = "🖼 " .. ((it.text and it.text ~= "") and it.text or "image"),
+                    text = img_text,
                     x = x, y = y, width = w, height = h,
                     color = it.color,
                 }, it.id)

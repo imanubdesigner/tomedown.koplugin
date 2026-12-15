@@ -1537,6 +1537,9 @@ msgstr "Dossier dans le coffre : %1"
 msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
 msgstr "ex. Books/KOReader ; laisser vide pour détecter depuis .obsidian"
 
+msgid "e.g. Books/KOReader; leave empty to follow the global setting"
+msgstr "ex. Books/KOReader ; laisser vide pour suivre le réglage global"
+
 msgid "Board in note: %1"
 msgstr "Tableau dans la note : %1"
 

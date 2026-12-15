@@ -1353,13 +1353,21 @@ local function normalizeVaultFolder(value)
     return s
 end
 
-local function getBoardCanvasVaultFolder()
+local function getBoardCanvasVaultFolder(file)
+    local override = file and getBookStyleOverride(file, "board_canvas_vault_folder")
+    if override ~= nil then
+        return normalizeVaultFolder(override)
+    end
     return normalizeVaultFolder(getSetting("board_canvas_vault_folder", ""))
 end
 
-local function setBoardCanvasVaultFolder(value)
+local function setBoardCanvasVaultFolder(value, file)
     local clean = normalizeVaultFolder(value)
-    setSetting("board_canvas_vault_folder", clean ~= "" and clean or nil)
+    if file then
+        setBookStyleOverride(file, "board_canvas_vault_folder", clean ~= "" and clean or nil)
+    else
+        setSetting("board_canvas_vault_folder", clean ~= "" and clean or nil)
+    end
 end
 
 --- Walk up from `dir` looking for a parent containing `.obsidian`.
@@ -1405,8 +1413,8 @@ local function detectVaultFolder(dir)
     return ""
 end
 
-local function resolveBoardCanvasVaultFolder(dir)
-    local manual = getBoardCanvasVaultFolder()
+local function resolveBoardCanvasVaultFolder(dir, file)
+    local manual = getBoardCanvasVaultFolder(file)
     if manual ~= "" then
         return manual
     end
