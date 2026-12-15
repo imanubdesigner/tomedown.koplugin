@@ -26,6 +26,7 @@ local _ = require("tomedown_i18n")
 local Update = require("tomedown_update")
 local render = require("tomedown_render")
 local shared = require("tomedown_shared")
+local Handwritten = require("tomedown_handwritten")
 local metadata = require("tomedown_metadata")
 local pubdate = require("tomedown_pubdate")
 
@@ -67,7 +68,6 @@ local getCustomFrontmatterEnabled = shared.getCustomFrontmatterEnabled
 local setCustomFrontmatterEnabled = shared.setCustomFrontmatterEnabled
 local getRawCustomFrontmatterFields = shared.getRawCustomFrontmatterFields
 local getDefinedCustomFrontmatterFields = shared.getDefinedCustomFrontmatterFields
-local getCustomFrontmatterFields = shared.getCustomFrontmatterFields
 local setCustomFrontmatterFields = shared.setCustomFrontmatterFields
 local serializeCustomFields = shared.serializeCustomFields
 local getFrontmatterEnabled = shared.getFrontmatterEnabled
@@ -109,6 +109,62 @@ function M:chooseCloudFolder(touchmenu)
             touchmenu:updateItems()
         end
     end)
+end
+
+function M:editBoardCanvasVaultFolder(touchmenu, file, on_saved)
+    local prev = shared.getBoardCanvasVaultFolder(file)
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Folder inside the vault"),
+        input = prev,
+        hint = file
+            and _("e.g. Books/KOReader; leave empty to follow the global setting")
+            or _("e.g. Books/KOReader; leave empty to detect from .obsidian"),
+        buttons = {
+            {
+                {
+                    text = _("Cancel"),
+                    id = "close",
+                    callback = function()
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+            {
+                {
+                    text = _("Save"),
+                    callback = function()
+                        local value = dialog:getInputText() or ""
+                        if file then
+                            local clean = shared.normalizeVaultFolder(value)
+                            local had_own = getBookStyleOverride(file, "board_canvas_vault_folder") ~= nil
+                            local global = shared.getBoardCanvasVaultFolder()
+                            if not had_own and clean == global then
+                                UIManager:close(dialog)
+                                return
+                            end
+                            shared.setBoardCanvasVaultFolder(clean, file)
+                            if shared.getBoardCanvasVaultFolder(file) ~= prev then
+                                self:invalidateExportHash(file)
+                            end
+                        else
+                            shared.setBoardCanvasVaultFolder(value)
+                            if shared.getBoardCanvasVaultFolder() ~= prev then
+                                self:invalidateExportHashes()
+                            end
+                        end
+                        UIManager:close(dialog)
+                        if on_saved then
+                            on_saved(touchmenu)
+                        elseif touchmenu and touchmenu.updateItems then
+                            touchmenu:updateItems()
+                        end
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
 end
 
 function M:editRemoteFolder(touchmenu)
@@ -365,7 +421,7 @@ function M:tagSuggestions(file, limit)
             end
         end
     end
-    for key, entry in pairs(scores) do
+    for __, entry in pairs(scores) do
         if entry.menu_count and entry.menu_count > entry.count then
             entry.count = entry.menu_count
         end
@@ -1056,7 +1112,6 @@ function M:editDrawingsFolder(touchmenu)
                         shared.setDrawingsFolder(value)
                         local new_folder = shared.getDrawingsFolder()
                         if new_folder ~= old then
-                            local Handwritten = require("tomedown_handwritten")
                             Handwritten.migrateFolder(self:getLocalDir(), old, new_folder)
                             shared.remapPendingFolder(self:getLocalDir(), old, new_folder)
                             self:invalidateExportHashes()
@@ -1438,6 +1493,18 @@ function M:renameBookToTemplate(file, touchmenu)
                 if lfs.attributes(old_md .. slot, "mode") == "file" then
                     os.rename(old_md .. slot, new_md .. slot)
                 end
+            end
+        end
+        local old_cv = dir .. "/" .. old_base .. ".canvas"
+        local new_cv = dir .. "/" .. book.base .. ".canvas"
+        if lfs.attributes(old_cv, "mode") == "file"
+                and not lfs.attributes(new_cv, "mode") then
+            os.rename(old_cv, new_cv)
+        end
+        for __, slot in ipairs(BACKUP_SLOTS) do
+            if lfs.attributes(old_cv .. slot, "mode") == "file"
+                    and not lfs.attributes(new_cv .. slot, "mode") then
+                os.rename(old_cv .. slot, new_cv .. slot)
             end
         end
     end
@@ -1831,6 +1898,45 @@ function M:bookInfoStatusRowLabel(file)
     return T(_("Status: %1"), self:bookInfoStatusLabel(file))
 end
 
+-- Label for the "Board in note" rows. With the .canvas on, Off means the board
+-- leaves the note but still lives in the canvas, so the two read as one state.
+local function boardInNoteLabel(mode, canvas_on)
+    if mode == "off" and canvas_on then
+        return _("Off (Canvas only)")
+    end
+    local labels = {
+        section = _("Board section"),
+        inline = _("Inline with highlights"),
+        off = _("Off"),
+    }
+    local label = labels[mode] or labels.section
+    if canvas_on then
+        label = label .. " + .canvas"
+    end
+    return label
+end
+
+local BOARD_OVERRIDE_KEYS = {
+    "board_export", "board_canvas", "board_canvas_scale", "board_canvas_edges",
+    "board_canvas_vault_folder",
+}
+
+local function hasBookBoardOverride(file)
+    if not file then
+        return false
+    end
+    for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
+        if getBookStyleOverride(file, k) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+local function showBoardMenu(plugin)
+    return Handwritten.isInkAwayPresent(plugin and plugin.ui)
+end
+
 function M:genSettingsMenu()
     -- Group 1: Export (format, markdown style, folders, frontmatter, auto-export, digest, backups).
     local files_table
@@ -1988,9 +2094,6 @@ function M:genSettingsMenu()
         {
             text_func = function()
                 return T(_("Drawings folder: %1"), shared.getDrawingsFolder())
-            end,
-            enabled_func = function()
-                return getSetting("include_handwritten", true) ~= false
             end,
             callback = function(touchmenu)
                 self:editDrawingsFolder(touchmenu)
@@ -2645,6 +2748,178 @@ function M:genSettingsMenu()
         }
     end
     buildStyleRows = function()
+    local show_board = showBoardMenu(self)
+    local global_board_rows = {}
+    local buildGlobalBoardRows
+    local function refreshGlobalBoardRows(touchmenu)
+        local fresh = buildGlobalBoardRows()
+        for i = #global_board_rows, 1, -1 do
+            global_board_rows[i] = nil
+        end
+        for __, item in ipairs(fresh) do
+            global_board_rows[#global_board_rows + 1] = item
+        end
+        if touchmenu and touchmenu.updateItems and touchmenu.item_table == global_board_rows then
+            touchmenu:updateItems()
+        end
+    end
+    buildGlobalBoardRows = function()
+        local board_rows = {
+            {
+                text = _("Board section"),
+                radio = true,
+                keep_menu_open = true,
+                checked_func = function()
+                    return shared.getBoardExport() == "section"
+                end,
+                callback = function()
+                    if shared.getBoardExport() ~= "section" then
+                        shared.setBoardExport("section")
+                        self:invalidateExportHashes()
+                    end
+                end,
+            },
+            {
+                text = _("Inline with highlights"),
+                radio = true,
+                keep_menu_open = true,
+                checked_func = function()
+                    return shared.getBoardExport() == "inline"
+                end,
+                callback = function()
+                    if shared.getBoardExport() ~= "inline" then
+                        shared.setBoardExport("inline")
+                        self:invalidateExportHashes()
+                    end
+                end,
+            },
+        }
+        if shared.getBoardCanvas() then
+            board_rows[#board_rows + 1] = {
+                text_func = function()
+                    -- Off exists only with the .canvas on, so it can read as one state
+                    return boardInNoteLabel("off", true)
+                end,
+                radio = true,
+                keep_menu_open = true,
+                checked_func = function()
+                    return shared.getBoardExport() == "off"
+                end,
+                callback = function()
+                    if shared.getBoardExport() ~= "off" then
+                        shared.setBoardExport("off")
+                        self:invalidateExportHashes()
+                    end
+                end,
+            }
+        end
+        board_rows[#board_rows + 1] = {
+            text = _("Export Obsidian .canvas"),
+            separator = true,
+            checked_func = function()
+                return shared.getBoardCanvas()
+            end,
+            keep_menu_open = true,
+            callback = function(touchmenu)
+                -- ticking the box must never pick Off on its own
+                shared.setBoardCanvas(not shared.getBoardCanvas())
+                self:invalidateExportHashes()
+                refreshGlobalBoardRows(touchmenu)
+            end,
+        }
+        board_rows[#board_rows + 1] = {
+            text_func = function()
+                return T(_("Canvas scale: %1"), shared.getBoardCanvasScale() .. "×")
+            end,
+            enabled_func = function()
+                return shared.getBoardCanvas()
+            end,
+            sub_item_table_func = function()
+                local scale_rows = {}
+                for __, value in ipairs({ 0.5, 0.75, 1, 1.5, 2 }) do
+                    scale_rows[#scale_rows + 1] = {
+                        text = value .. "×",
+                        radio = true,
+                        keep_menu_open = true,
+                        checked_func = function()
+                            return shared.getBoardCanvasScale() == value
+                        end,
+                        callback = function()
+                            if shared.getBoardCanvasScale() ~= value then
+                                shared.setBoardCanvasScale(value)
+                                self:invalidateExportHashes()
+                            end
+                        end,
+                    }
+                end
+                return scale_rows
+            end,
+        }
+        board_rows[#board_rows + 1] = {
+            text_func = function()
+                local mode = shared.getBoardCanvasEdges()
+                local lbl = mode == "top" and _("Top pins") or _("Facing sides")
+                return T(_("Canvas connections: %1"), lbl)
+            end,
+            enabled_func = function()
+                return shared.getBoardCanvas()
+            end,
+            sub_item_table = {
+                {
+                    text = _("Facing sides"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return shared.getBoardCanvasEdges() == "facing"
+                    end,
+                    callback = function()
+                        if shared.getBoardCanvasEdges() ~= "facing" then
+                            shared.setBoardCanvasEdges("facing")
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+                {
+                    text = _("Top pins"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return shared.getBoardCanvasEdges() == "top"
+                    end,
+                    callback = function()
+                        if shared.getBoardCanvasEdges() ~= "top" then
+                            shared.setBoardCanvasEdges("top")
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+            },
+        }
+        board_rows[#board_rows + 1] = {
+            text_func = function()
+                local folder = shared.getBoardCanvasVaultFolder()
+                if folder ~= "" then
+                    return T(_("Folder inside the vault: %1"), folder)
+                end
+                local auto = shared.detectVaultFolder(self:getLocalDir())
+                if auto ~= "" then
+                    return T(_("Folder inside the vault: %1"), auto)
+                end
+                return _("Folder inside the vault")
+            end,
+            enabled_func = function()
+                return shared.getBoardCanvas()
+            end,
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                self:editBoardCanvasVaultFolder(touchmenu_instance)
+            end,
+        }
+        return board_rows
+    end
+    if show_board then
+        refreshGlobalBoardRows(nil)
+    end
     local rows = {
         {
             text_func = function()
@@ -3254,7 +3529,22 @@ function M:genSettingsMenu()
                 self:invalidateExportHashes()
             end,
         },
-        {
+    }
+    if show_board then
+        rows[#rows + 1] = {
+            text_func = function()
+                return T(_("Board in note: %1"),
+                    boardInNoteLabel(shared.getBoardExport(), shared.getBoardCanvas()))
+            end,
+            help_text = _("Wait a few seconds or close the Ink Away board before exporting."),
+            sub_item_table = global_board_rows,
+            sub_item_table_func = function()
+                refreshGlobalBoardRows(nil)
+                return global_board_rows
+            end,
+        }
+    end
+    rows[#rows + 1] = {
             text_func = function()
                 local labels = {
                     manual = _("Manual only"),
@@ -3311,8 +3601,8 @@ function M:genSettingsMenu()
                     end,
                 },
             },
-        },
-        (function()
+        }
+    rows[#rows + 1] = (function()
             local sec_style_table
             local buildSecStyleRows
             local function rebuildSecStyleRows(touchmenu)
@@ -3652,8 +3942,7 @@ function M:genSettingsMenu()
                 text = _("Book page"),
                 sub_item_table = card_table,
             }
-        end)(),
-    }
+        end)()
     return rows
     end
     style_table = buildStyleRows()
@@ -4102,7 +4391,6 @@ function M:showAbout()
     local InputContainer = require("ui/widget/container/inputcontainer")
     local VerticalGroup = require("ui/widget/verticalgroup")
     local VerticalSpan = require("ui/widget/verticalspan")
-    local TextBoxWidget = require("ui/widget/textboxwidget")
     local TextWidget = require("ui/widget/textwidget")
     local Button = require("ui/widget/button")
     local GestureRange = require("ui/gesturerange")
@@ -4162,11 +4450,11 @@ function M:showAbout()
         return w, h
     end
     if plugin_dir then
-        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
-        if ok_lfs and lfs and lfs.attributes then
+        local ok_lfs, logo_lfs = pcall(require, "libs/libkoreader-lfs")
+        if ok_lfs and logo_lfs and logo_lfs.attributes then
             for __, name in ipairs({ "logo.png", "logo.svg" }) do
                 local path = plugin_dir .. "/assets/" .. name
-                if lfs.attributes(path) then
+                if logo_lfs.attributes(path) then
                     local ImageWidget = require("ui/widget/imagewidget")
                     local logo = {
                         file = path,
@@ -5693,13 +5981,19 @@ function M:genBookStyleMenu(file, target_table)
     end
 
     -- Group 1 in Current book -> Format & layout: Notes & highlights (100% parity with Global,
-    -- omitting paged-only snapshot_mode on reflowable books like EPUB).
+    -- omitting paged-only snapshot_mode on reflowable books like EPUB and
+    -- Ink Away's board rows when Ink Away is not present).
     local is_paged = self.ui and self.ui.paging ~= nil
     local nh_keys = {
         "special_marker", "highlight_details", "highlight_context",
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
         "chapter_headings", "include_bookmarks", "include_handwritten",
     }
+    if showBoardMenu(self) then
+        for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
+            nh_keys[#nh_keys + 1] = k
+        end
+    end
     if is_paged then
         nh_keys[#nh_keys + 1] = "snapshot_mode"
     end
@@ -5991,7 +6285,7 @@ function M:genBookStyleMenu(file, target_table)
                     cyan = _("Cyan"),
                 }
                 local aliases = shared.getHighlightColorAliases()
-                local rows = {}
+                local alias_rows = {}
                 local seen = {}
                 local ordered = {}
                 for __, c in ipairs(shared.HIGHLIGHT_COLORS) do
@@ -6008,7 +6302,7 @@ function M:genBookStyleMenu(file, target_table)
                     local color_key = c
                     local display_name = color_names[color_key]
                         or (color_key:sub(1, 1):upper() .. color_key:sub(2))
-                    rows[#rows + 1] = {
+                    alias_rows[#alias_rows + 1] = {
                         text_func = function()
                             local mapped = shared.getHighlightColorAliases()[color_key]
                             if mapped then
@@ -6055,7 +6349,7 @@ function M:genBookStyleMenu(file, target_table)
                         end,
                     }
                 end
-                rows[#rows + 1] = {
+                alias_rows[#alias_rows + 1] = {
                     text = _("Reset all aliases…"),
                     enabled_func = function()
                         return next(shared.getHighlightColorAliases()) ~= nil
@@ -6070,7 +6364,7 @@ function M:genBookStyleMenu(file, target_table)
                         end
                     end,
                 }
-                return rows
+                return alias_rows
             end,
         }
 
@@ -6091,6 +6385,221 @@ function M:genBookStyleMenu(file, target_table)
                 setSetting("digest_dirty", true)
             end
         )
+
+        -- Board in note: one row with exactly the global submenu, writing the
+        -- per-book overrides behind the same labels. Shown only when the Ink
+        -- Away plugin is loaded.
+        if showBoardMenu(self) then
+            local board_sub = {}
+            local buildBookBoardRows
+            local function refreshBookBoard(touchmenu)
+                local fresh = buildBookBoardRows()
+                for i = #board_sub, 1, -1 do
+                    board_sub[i] = nil
+                end
+                for __, item in ipairs(fresh) do
+                    board_sub[#board_sub + 1] = item
+                end
+                if touchmenu and touchmenu.updateItems and touchmenu.item_table == board_sub then
+                    touchmenu:updateItems()
+                end
+            end
+            local function hasBoardOverride()
+                return hasBookBoardOverride(file)
+            end
+        buildBookBoardRows = function()
+            local board_rows = {
+                {
+                    text = _("Follow global setting"),
+                    radio = true,
+                    keep_menu_open = true,
+                    separator = true,
+                    checked_func = function()
+                        return not hasBoardOverride()
+                    end,
+                    callback = function(touchmenu)
+                        for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
+                            setBookStyleOverride(file, k, nil)
+                        end
+                        self:invalidateExportHash(file)
+                        refreshBookBoard(touchmenu)
+                    end,
+                },
+                {
+                    text = _("Board section"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return hasBoardOverride() and shared.getBoardExport(file) == "section"
+                    end,
+                    callback = function(touchmenu)
+                        if getBookStyleOverride(file, "board_export") ~= "section" then
+                            setBookStyleOverride(file, "board_export", "section")
+                            self:invalidateExportHash(file)
+                        end
+                        refreshBookBoard(touchmenu)
+                    end,
+                },
+                {
+                    text = _("Inline with highlights"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return hasBoardOverride() and shared.getBoardExport(file) == "inline"
+                    end,
+                    callback = function(touchmenu)
+                        if getBookStyleOverride(file, "board_export") ~= "inline" then
+                            setBookStyleOverride(file, "board_export", "inline")
+                            self:invalidateExportHash(file)
+                        end
+                        refreshBookBoard(touchmenu)
+                    end,
+                },
+            }
+            if shared.getBoardCanvas(file) then
+                board_rows[#board_rows + 1] = {
+                    text_func = function()
+                        -- Off exists only with the .canvas on, so it can read as one state
+                        return boardInNoteLabel("off", true)
+                    end,
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return hasBoardOverride() and shared.getBoardExport(file) == "off"
+                    end,
+                    callback = function(touchmenu)
+                        if getBookStyleOverride(file, "board_export") ~= "off" then
+                            setBookStyleOverride(file, "board_export", "off")
+                            self:invalidateExportHash(file)
+                        end
+                        refreshBookBoard(touchmenu)
+                    end,
+                }
+            end
+            board_rows[#board_rows + 1] = {
+                text = _("Export Obsidian .canvas"),
+                separator = true,
+                checked_func = function()
+                    return shared.getBoardCanvas(file)
+                end,
+                keep_menu_open = true,
+                callback = function(touchmenu)
+                    -- ticking the box must never pick Off on its own
+                    shared.setBoardCanvas(not shared.getBoardCanvas(file), file)
+                    self:invalidateExportHash(file)
+                    refreshBookBoard(touchmenu)
+                end,
+            }
+            board_rows[#board_rows + 1] = {
+                text_func = function()
+                    return T(_("Canvas scale: %1"), shared.getBoardCanvasScale(file) .. "×")
+                end,
+                enabled_func = function()
+                    return shared.getBoardCanvas(file)
+                end,
+                sub_item_table_func = function()
+                    local scale_rows = {}
+                    for __, value in ipairs({ 0.5, 0.75, 1, 1.5, 2 }) do
+                        scale_rows[#scale_rows + 1] = {
+                            text = value .. "×",
+                            radio = true,
+                            keep_menu_open = true,
+                            checked_func = function()
+                                return shared.getBoardCanvasScale(file) == value
+                            end,
+                            callback = function(touchmenu)
+                                if getBookStyleOverride(file, "board_canvas_scale") ~= value then
+                                    setBookStyleOverride(file, "board_canvas_scale", value)
+                                    self:invalidateExportHash(file)
+                                end
+                                refreshBookBoard(touchmenu)
+                            end,
+                        }
+                    end
+                    return scale_rows
+                end,
+            }
+            board_rows[#board_rows + 1] = {
+                text_func = function()
+                    local mode = shared.getBoardCanvasEdges(file)
+                    local lbl = mode == "top" and _("Top pins") or _("Facing sides")
+                    return T(_("Canvas connections: %1"), lbl)
+                end,
+                enabled_func = function()
+                    return shared.getBoardCanvas(file)
+                end,
+                sub_item_table = {
+                    {
+                        text = _("Facing sides"),
+                        radio = true,
+                        keep_menu_open = true,
+                        checked_func = function()
+                            return shared.getBoardCanvasEdges(file) == "facing"
+                        end,
+                        callback = function(touchmenu)
+                            if getBookStyleOverride(file, "board_canvas_edges") ~= "facing" then
+                                setBookStyleOverride(file, "board_canvas_edges", "facing")
+                                self:invalidateExportHash(file)
+                            end
+                            refreshBookBoard(touchmenu)
+                        end,
+                    },
+                    {
+                        text = _("Top pins"),
+                        radio = true,
+                        keep_menu_open = true,
+                        checked_func = function()
+                            return shared.getBoardCanvasEdges(file) == "top"
+                        end,
+                        callback = function(touchmenu)
+                            if getBookStyleOverride(file, "board_canvas_edges") ~= "top" then
+                                setBookStyleOverride(file, "board_canvas_edges", "top")
+                                self:invalidateExportHash(file)
+                            end
+                            refreshBookBoard(touchmenu)
+                        end,
+                    },
+                },
+            }
+            board_rows[#board_rows + 1] = {
+                text_func = function()
+                    local folder = shared.getBoardCanvasVaultFolder(file)
+                    if folder ~= "" then
+                        return T(_("Folder inside the vault: %1"), folder)
+                    end
+                    local auto = shared.detectVaultFolder(self:getLocalDir())
+                    if auto ~= "" then
+                        return T(_("Folder inside the vault: %1"), auto)
+                    end
+                    return _("Folder inside the vault")
+                end,
+                enabled_func = function()
+                    return shared.getBoardCanvas(file)
+                end,
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    self:editBoardCanvasVaultFolder(touchmenu_instance, file, refreshBookBoard)
+                end,
+            }
+            return board_rows
+        end
+        refreshBookBoard(nil)
+        nh_rows[#nh_rows + 1] = {
+            text_func = function()
+                return T(_("Board in note: %1"),
+                    boardInNoteLabel(shared.getBoardExport(file), shared.getBoardCanvas(file)))
+            end,
+            mandatory_func = function()
+                return hasBoardOverride() and _("Custom") or _("Global")
+            end,
+            help_text = _("Wait a few seconds or close the Ink Away board before exporting."),
+            sub_item_table = board_sub,
+            sub_item_table_func = function()
+                refreshBookBoard(nil)
+                return board_sub
+            end,
+        }
+        end
 
         if is_paged then
             nh_rows[#nh_rows + 1] = choiceRow(

@@ -130,6 +130,7 @@ function M.writeKeywords(file, tags)
             custom = {}
         end
         custom.keywords = table.concat(tags or {}, ", ")
+        cds:saveSetting("custom_props", custom)
         return cds:flushCustomMetadata(file)
     end)
     if not ok or not result then
@@ -322,7 +323,7 @@ end
 -- Each date checks the reader's override first. The automatic answers
 -- are: published from the file, started from the statistics database,
 -- finished from summary.modified (only while the book is complete).
-function M.collect(file, status, summary, props)
+function M.collect(file, status, summary)
     summary = summary or M.summary(file)
     local fields = {
         rating = ratingValue(summary),

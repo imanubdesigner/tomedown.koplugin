@@ -1261,6 +1261,166 @@ local function getIncludeHandwritten(file)
     return getSetting("include_handwritten", true) ~= false
 end
 
+local function getBoardCanvas(file)
+    if file then
+        local override = getBookStyleOverride(file, "board_canvas")
+        if override ~= nil then
+            return override == true
+        end
+    end
+    return getSetting("board_canvas", false) == true
+end
+
+local function getBoardExport(file)
+    local override = file and getBookStyleOverride(file, "board_export")
+    local mode = override or getSetting("board_export", "section")
+    if mode == "inline" then
+        return mode
+    end
+    -- Off only exists while the .canvas is on: the board leaving the note
+    -- only makes sense when the canvas still carries it.
+    if mode == "off" and getBoardCanvas(file) then
+        return "off"
+    end
+    return "section"
+end
+
+local function setBoardExport(mode)
+    if mode == "inline" or mode == "off" then
+        setSetting("board_export", mode)
+    else
+        setSetting("board_export", nil)
+    end
+end
+
+-- enabled: on/off. file set: write the per-book override instead.
+-- A stored Off never survives a canvas toggle: Off reappearing already
+-- selected after ticking the box is the bug this prevents.
+local function setBoardCanvas(enabled, file)
+    local raw = file and getBookStyleOverride(file, "board_export")
+    raw = raw or getSetting("board_export", "section")
+    if raw == "off" then
+        if file then
+            setBookStyleOverride(file, "board_export", "section")
+        else
+            setSetting("board_export", "section")
+        end
+    end
+    if file then
+        setBookStyleOverride(file, "board_canvas", enabled == true)
+    else
+        setSetting("board_canvas", enabled == true and true or nil)
+    end
+end
+
+local function getBoardCanvasScale(file)
+    local override = file and getBookStyleOverride(file, "board_canvas_scale")
+    local s = tonumber(override or getSetting("board_canvas_scale", 1))
+    if not s or s <= 0 then
+        return 1
+    end
+    return s
+end
+
+local function setBoardCanvasScale(scale)
+    local s = tonumber(scale)
+    setSetting("board_canvas_scale", s and s > 0 and s ~= 1 and s or nil)
+end
+
+local function getBoardCanvasEdges(file)
+    local override = file and getBookStyleOverride(file, "board_canvas_edges")
+    local mode = override or getSetting("board_canvas_edges", "facing")
+    if mode == "top" then
+        return "top"
+    end
+    return "facing"
+end
+
+local function setBoardCanvasEdges(mode)
+    if mode == "top" then
+        setSetting("board_canvas_edges", "top")
+    else
+        setSetting("board_canvas_edges", nil)
+    end
+end
+
+local function normalizeVaultFolder(value)
+    if type(value) ~= "string" then
+        return ""
+    end
+    local s = value:gsub("\\", "/"):gsub("^%s+", ""):gsub("%s+$", "")
+    s = s:gsub("^/+", ""):gsub("/+$", "")
+    return s
+end
+
+local function getBoardCanvasVaultFolder(file)
+    local override = file and getBookStyleOverride(file, "board_canvas_vault_folder")
+    if override ~= nil then
+        return normalizeVaultFolder(override)
+    end
+    return normalizeVaultFolder(getSetting("board_canvas_vault_folder", ""))
+end
+
+local function setBoardCanvasVaultFolder(value, file)
+    local clean = normalizeVaultFolder(value)
+    if file then
+        setBookStyleOverride(file, "board_canvas_vault_folder", clean ~= "" and clean or nil)
+    else
+        setSetting("board_canvas_vault_folder", clean ~= "" and clean or nil)
+    end
+end
+
+--- Walk up from `dir` looking for a parent containing `.obsidian`.
+-- Returns the relative folder path from the vault root to `dir` ("" when
+-- `dir` is the vault root or no `.obsidian` directory is found).
+local function detectVaultFolder(dir)
+    if type(dir) ~= "string" or dir == "" then
+        return ""
+    end
+    local cur = dir:gsub("\\", "/"):gsub("/+$", "")
+    if cur == "" then
+        return ""
+    end
+    local parts = {}
+    for __ = 1, 64 do
+        if lfs.attributes(cur .. "/.obsidian", "mode") == "directory" then
+            if #parts == 0 then
+                return ""
+            end
+            local rev = {}
+            for i = #parts, 1, -1 do
+                rev[#rev + 1] = parts[i]
+            end
+            return table.concat(rev, "/")
+        end
+        local parent, leaf = cur:match("^(.*)/([^/]+)$")
+        if not leaf then
+            break
+        end
+        parts[#parts + 1] = leaf
+        if parent == "" then
+            if lfs.attributes("/.obsidian", "mode") == "directory" then
+                local rev = {}
+                for i = #parts, 1, -1 do
+                    rev[#rev + 1] = parts[i]
+                end
+                return table.concat(rev, "/")
+            end
+            break
+        end
+        cur = parent
+    end
+    return ""
+end
+
+local function resolveBoardCanvasVaultFolder(dir, file)
+    local manual = getBoardCanvasVaultFolder(file)
+    if manual ~= "" then
+        return manual
+    end
+    return detectVaultFolder(dir)
+end
+
 local function getSnapshotMode(file)
     local override = file and getBookStyleOverride(file, "snapshot_mode")
     local mode = override or getSetting("snapshot_mode", "manual")
@@ -2032,6 +2192,19 @@ return {
     getBookCovers = getBookCovers,
     getIncludeBookmarks = getIncludeBookmarks,
     getIncludeHandwritten = getIncludeHandwritten,
+    getBoardExport = getBoardExport,
+    setBoardExport = setBoardExport,
+    getBoardCanvas = getBoardCanvas,
+    setBoardCanvas = setBoardCanvas,
+    getBoardCanvasScale = getBoardCanvasScale,
+    setBoardCanvasScale = setBoardCanvasScale,
+    getBoardCanvasEdges = getBoardCanvasEdges,
+    setBoardCanvasEdges = setBoardCanvasEdges,
+    normalizeVaultFolder = normalizeVaultFolder,
+    getBoardCanvasVaultFolder = getBoardCanvasVaultFolder,
+    setBoardCanvasVaultFolder = setBoardCanvasVaultFolder,
+    detectVaultFolder = detectVaultFolder,
+    resolveBoardCanvasVaultFolder = resolveBoardCanvasVaultFolder,
     getSnapshotMode = getSnapshotMode,
     setSnapshotMode = setSnapshotMode,
     getBookHeading = getBookHeading,

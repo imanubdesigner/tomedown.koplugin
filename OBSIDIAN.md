@@ -85,6 +85,27 @@ A consolidated chronological reading journal grouping all highlights across your
 
 For stylus devices, handwritten notes are rendered as pure SVG vector strokes or PNGs in `drawings/` and embedded seamlessly inside your book notes when **Settings → Notes & highlights → Handwritten notes** is enabled.
 
+## Ink Away boards & Obsidian Canvas
+
+When the `ink-away.koplugin` plugin is loaded in KOReader, **Settings → Notes & highlights → Board in note** (and **Current book → Format & layout → Notes & highlights → Board in note**) exports each book's Ink Away board directly into your vault:
+
+- **Markdown `# 📌 Board` section (default)** or **Inline with highlights**: includes passages (linked back to highlights and handwritten notes with `[[#^hl-...]]` block IDs when block IDs are enabled), titles, sticky notes, red-string connections, images, and loose sketches (`Sketch`).
+- **Optional Obsidian JSON Canvas (`.canvas`)**: enable **Export Obsidian .canvas** to generate a JSON Canvas 1.0 file alongside the book note, or pick **Off (Canvas only)** to keep the board only on the canvas. Your Ink Away coordinates (`0.5×` to `2×` scale), card colors, handwriting SVGs, and connections (*Facing sides* or *Top pins*) carry over.
+- **3-way canvas merge**: when *Keep my notes* is enabled, manual card drags, resizes, color changes, text edits, custom nodes/edges, and deletions you make in Obsidian survive future re-exports (and board cards you modified in Obsidian stay protected with `⚠` if removed on the e-reader), with `.bak` and `.bak.1` safety copies and cloud sync support. Turning *Keep my notes* off parks your customized canvas safely in `.canvas.bak` and resets `.canvas` to a 1:1 copy of the Ink Away board.
+- **Vault subfolder links**: **Folder inside the vault** (auto-detected from `.obsidian` when left empty, configurable globally or per book) keeps `.canvas` file links and embedded SVGs working when your export folder lives inside a vault subfolder.
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · Exported Ink Away .canvas</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="assets/obsidian/inkaway-board-canvas.png" alt="Ink Away board exported to Obsidian JSON Canvas showing linked passage cards, a handwritten yellow sticky note SVG, and connecting edges" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Ink Away board rendered in Obsidian as a native <code>.canvas</code> with linked passage cards, handwritten sticky note SVG, and connecting edges.</figcaption>
+</figure>
+
 ## Link to a single highlight
 
 Enable **Settings → Notes & highlights → Link IDs on highlights** to attach stable block IDs (`^hl-xxxxxxxx`) to every quote:

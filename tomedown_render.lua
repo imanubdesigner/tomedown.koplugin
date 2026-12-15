@@ -511,7 +511,7 @@ end
 -- reshaped). A residual clash gets a numeric suffix.
 function render.assignBlockIds(annotations)
     local seen_seed, taken = {}, {}
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         local seed
         if a.id_seed ~= nil and tostring(a.id_seed) ~= "" then
             seed = tostring(a.id_seed)
@@ -592,7 +592,7 @@ local function annotationChapter(a, no_chapter_label)
 end
 
 local function hasAnyChapter(annotations)
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         if type(a.chapter) == "string" and a.chapter ~= "" then
             return true
         end
@@ -634,6 +634,13 @@ opts = { no_chapter_label = _("No chapter"),
 -- annotations also carry, for block_ids: id_seed (creation time),
 -- id_pos, id_text (fallback seed)
 ]]
+local function handwrittenLabel(item)
+    if type(item) == "table" and item.board_kind == "ink" then
+        return _("Sketch")
+    end
+    return _("Handwritten note")
+end
+
 local function formatSnapshotImg(path, page)
     local alt = _("Highlighted area")
     if page and tostring(page) ~= "" then
@@ -650,7 +657,7 @@ function render.buildBookMd(book, opts)
     local annotations = book.annotations or {}
     local count = book.count or #annotations
     local special_count = 0
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         if a.special then
             special_count = special_count + 1
         end
@@ -1234,7 +1241,7 @@ function render.buildBookMd(book, opts)
             add("> [!highlight]- " .. show_heading)
         end
         local first_sp = true
-        for ann_idx, a in ipairs(annotations) do
+        for __, a in ipairs(annotations) do
             if a.special then
                 if not first_sp then
                     if is_std then
@@ -1348,7 +1355,7 @@ function render.buildBookMd(book, opts)
         local as_alert = not is_std and (is_special and marker == "alert")
         if a.handwritten then
             if a.drawing and tostring(a.drawing) ~= "" then
-                local alt = _("Handwritten note")
+                local alt = handwrittenLabel(a)
                 if a.page and tostring(a.page) ~= "" then
                     alt = alt .. " · p. " .. tostring(a.page)
                 end
@@ -1371,7 +1378,7 @@ function render.buildBookMd(book, opts)
                 elseif as_alert then
                     add("> [!IMPORTANT]")
                 end
-                add((as_list_item and "> - ✍️ " or "> ✍️ ") .. tostring(a.text or _("Handwritten note")))
+                add((as_list_item and "> - ✍️ " or "> ✍️ ") .. tostring(a.text or handwrittenLabel(a)))
             end
         else
             if as_callout then
@@ -1434,7 +1441,7 @@ function render.buildBookMd(book, opts)
             meta[#meta + 1] = tostring(a.date)
         end
         if a.handwritten then
-            meta[#meta + 1] = "✍️ " .. _("Handwritten note")
+            meta[#meta + 1] = "✍️ " .. handwrittenLabel(a)
         elseif show_color then
             local col_label = formatHighlightColor(a.color, color_aliases)
             if col_label then
@@ -1462,7 +1469,7 @@ function render.buildBookMd(book, opts)
         if as_list_item then
             local meta_parts = {}
             if a.handwritten then
-                meta_parts[#meta_parts + 1] = "✍️ " .. _("Handwritten note")
+                meta_parts[#meta_parts + 1] = "✍️ " .. handwrittenLabel(a)
             elseif show_color then
                 local col_label = formatHighlightColor(a.color, color_aliases)
                 if col_label then
@@ -1573,7 +1580,6 @@ function render.buildBookMd(book, opts)
                 else
                     add("- [^" .. fn_idx .. "]")
                 end
-                has_top_bullet = true
                 if ctx_line then
                     add("  - **" .. _("Context:") .. "** " .. em .. ctx_line .. em)
                 end
@@ -1639,6 +1645,229 @@ function render.buildBookMd(book, opts)
                 bmeta[1] = "…"
             end
             add("- " .. table.concat(bmeta, " · "))
+        end
+    end
+
+    local board = type(book.board) == "table" and not book.board.hidden and book.board or nil
+    if board then
+        local cards = type(board.cards) == "table" and board.cards or {}
+        local sketches = type(board.sketches) == "table" and board.sketches or {}
+        local images = tonumber(board.images) or 0
+        if #cards > 0 or #sketches > 0 or images > 0 then
+            local btitle = (type(board.title) == "string" and board.title ~= "")
+                and ("# 📌 " .. _("Board") .. ": " .. board.title)
+                or ("# 📌 " .. _("Board"))
+            heading(btitle)
+            local function escapeBoardLine(line)
+                return (line:gsub("^(%s*)(#+)(%s)", "%1\\%2%3"):gsub("^(%s*)(#+)$", "%1\\%2"))
+            end
+            -- Every continuation line carries its own bullet: a bare line is a
+            -- lazy continuation and Obsidian glues it to the one above (an
+            -- escaped "#" line included). Swap this one prefix to restyle all
+            -- multi-line notes and quotes.
+            local CONT_LINE = "  - "
+            local function isListLine(line)
+                return line:match("^%s*[-*+]%s") ~= nil or line:match("^%s*%d+%.%s") ~= nil
+            end
+            local hl_id_by_seed = {}
+            if opts.block_ids and not is_std then
+                for __, a in ipairs(annotations) do
+                    if a.id_seed and a.id and not hl_id_by_seed[a.id_seed] then
+                        hl_id_by_seed[a.id_seed] = a.id
+                    end
+                end
+            end
+            local note_id_by_item = {}
+            local b_quotes, b_titles, b_notes, b_images = {}, {}, {}, {}
+            for __, c in ipairs(cards) do
+                if c.kind == "quote" then
+                    b_quotes[#b_quotes + 1] = c
+                elseif c.kind == "title" then
+                    b_titles[#b_titles + 1] = c
+                elseif c.kind == "image" then
+                    b_images[#b_images + 1] = c
+                else
+                    b_notes[#b_notes + 1] = c
+                    if opts.block_ids and not is_std and c.item_id ~= nil and c.id_seed
+                            and not note_id_by_item[c.item_id] then
+                        note_id_by_item[c.item_id] = render.blockId(c.id_seed)
+                    end
+                end
+            end
+            local function formatTie(tie)
+                local suffix = tie.label and (": " .. tie.label) or ""
+                if tie.to_text and tie.to_text ~= "" then
+                    return "↔ “" .. tie.to_text .. "”" .. suffix
+                end
+                local label
+                if tie.to_kind == "ink" then
+                    label = _("Sketch")
+                elseif tie.to_handwritten then
+                    label = _("Handwritten note")
+                elseif tie.to_kind == "title" then
+                    label = _("Title")
+                elseif tie.to_kind == "note" then
+                    label = _("Sticky note")
+                else
+                    label = _("Card")
+                end
+                local hid = tie.to ~= nil and note_id_by_item[tie.to] or nil
+                if hid then
+                    return "↔ [[#^" .. hid .. "|" .. label:gsub("[|%[%]]", "") .. "]]" .. suffix
+                end
+                return "↔ “" .. label .. "”" .. suffix
+            end
+            local has_group = false
+            local function startGroup()
+                if has_group then
+                    add("")
+                    add("---")
+                end
+                has_group = true
+            end
+            if #b_quotes > 0 then
+                startGroup()
+                for __, c in ipairs(b_quotes) do
+                    if c.quote and tostring(c.quote) ~= "" then
+                        add("")
+                        local qtext = tostring(c.quote):gsub("\r\n", "\n"):gsub("\r", "\n")
+                        for line in (qtext .. "\n"):gmatch("(.-)\n") do
+                            add("> " .. escapeBoardLine(line))
+                        end
+                        if opts.block_ids and not is_std and c.hl_id_seed then
+                            local hid = hl_id_by_seed[c.hl_id_seed] or render.blockId(c.hl_id_seed)
+                            add("> — [[#^" .. hid .. "]]")
+                        end
+                    end
+                    if c.drawing and tostring(c.drawing) ~= "" then
+                        add("")
+                        add("![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
+                    end
+                    local has_meta = (type(c.text) == "string" and c.text ~= "")
+                        or (type(c.ties) == "table" and #c.ties > 0)
+                    if has_meta then
+                        add("")
+                        if type(c.text) == "string" and c.text ~= "" then
+                            local first = true
+                            for line in (c.text:gsub("\r\n", "\n"):gsub("\r", "\n") .. "\n"):gmatch("(.-)\n") do
+                                local esc = escapeBoardLine(line)
+                                if first then
+                                    add("- " .. esc)
+                                elseif esc == "" then
+                                    add("")
+                                elseif isListLine(esc) then
+                                    add("  " .. esc:gsub("^%s+", ""))
+                                else
+                                    add(CONT_LINE .. esc)
+                                end
+                                first = false
+                            end
+                        end
+                        for ___, tie in ipairs(c.ties or {}) do
+                            add("- " .. formatTie(tie))
+                        end
+                    end
+                end
+            end
+            if #b_titles > 0 then
+                startGroup()
+                for __, c in ipairs(b_titles) do
+                    add("")
+                    local ttext = (type(c.text) == "string" and c.text ~= "") and c.text or _("Title")
+                    add("**" .. ttext:gsub("\r\n", " "):gsub("[\r\n]", " ") .. "**")
+                    if c.drawing and tostring(c.drawing) ~= "" then
+                        add("")
+                        add("![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
+                    end
+                    if type(c.ties) == "table" and #c.ties > 0 then
+                        add("")
+                        for ___, tie in ipairs(c.ties) do
+                            add("- " .. formatTie(tie))
+                        end
+                    end
+                end
+            end
+            if #b_notes > 0 then
+                startGroup()
+                add("")
+                for __, c in ipairs(b_notes) do
+                    local bid = (opts.block_ids and not is_std and c.id_seed)
+                        and (" ^" .. render.blockId(c.id_seed)) or ""
+                    local has_text = type(c.text) == "string" and c.text ~= ""
+                    local has_draw = c.drawing and tostring(c.drawing) ~= ""
+                    if has_text then
+                        local lines = {}
+                        for line in (c.text:gsub("\r\n", "\n"):gsub("\r", "\n") .. "\n"):gmatch("(.-)\n") do
+                            lines[#lines + 1] = escapeBoardLine(line)
+                        end
+                        -- the id sits on the note's own first bullet: with every
+                        -- line its own bullet, that first item ends right there
+                        for idx, line in ipairs(lines) do
+                            if idx == 1 then
+                                add("- 📌 " .. line .. bid)
+                            elseif line == "" then
+                                add("")
+                            elseif isListLine(line) then
+                                add("  " .. line:gsub("^%s+", ""))
+                            else
+                                add(CONT_LINE .. line)
+                            end
+                        end
+                        if has_draw then
+                            add("  ![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")")
+                        end
+                    elseif has_draw then
+                        add("- 📌 ![" .. _("Handwritten note") .. "](" .. render.encodeLinkTarget(c.drawing) .. ")" .. bid)
+                    else
+                        add("- 📌 " .. _("Sticky note") .. bid)
+                    end
+                    for ___, tie in ipairs(c.ties or {}) do
+                        add("  - " .. formatTie(tie))
+                    end
+                end
+            end
+            if #b_images > 0 then
+                startGroup()
+                for __, c in ipairs(b_images) do
+                    if c.drawing and tostring(c.drawing) ~= "" then
+                        -- the card's own file name reads better than a generic
+                        -- "Card"; brackets would break the alt text
+                        local alt = (type(c.label) == "string" and c.label ~= "")
+                            and c.label or _("Card")
+                        add("")
+                        add("![" .. alt:gsub("[%[%]]", "") .. "]("
+                            .. render.encodeLinkTarget(c.drawing) .. ")")
+                    end
+                    if type(c.ties) == "table" and #c.ties > 0 then
+                        add("")
+                        for ___, tie in ipairs(c.ties) do
+                            add("- " .. formatTie(tie))
+                        end
+                    end
+                end
+            end
+            local has_sketches = false
+            for __, sk in ipairs(sketches) do
+                if sk.drawing and tostring(sk.drawing) ~= "" then
+                    if not has_sketches then
+                        startGroup()
+                        has_sketches = true
+                    end
+                    add("")
+                    add("![" .. _("Sketch") .. "](" .. render.encodeLinkTarget(sk.drawing) .. ")")
+                end
+            end
+            if images > 0 then
+                local msg = images == 1
+                    and _("1 image card not exported")
+                    or (_("%1 image cards not exported"):gsub("%%1", tostring(images)))
+                add("")
+                if is_std then
+                    add("> _" .. msg .. "_")
+                else
+                    add("> [!note] " .. msg)
+                end
+            end
         end
     end
 
@@ -2266,8 +2495,8 @@ function render.buildIndexMd(books, opts)
         -- one of them is present, the title drops the missing half
         local one_date_column = merged_dates and (has_status or has_last_read)
         local header, align = {}, {}
-        local function column(title, separator)
-            header[#header + 1] = title
+        local function column(label, separator)
+            header[#header + 1] = label
             align[#align + 1] = separator or ":---"
         end
         if with_covers then
@@ -2284,15 +2513,15 @@ function render.buildIndexMd(books, opts)
             column(_("Tags"))
         end
         if one_date_column then
-            local title
+            local date_title
             if has_status and has_last_read then
-                title = _("Status") .. " · " .. _("Last read")
+                date_title = _("Status") .. " · " .. _("Last read")
             elseif has_status then
-                title = _("Status")
+                date_title = _("Status")
             else
-                title = _("Last read")
+                date_title = _("Last read")
             end
-            column(title)
+            column(date_title)
         else
             if has_status then
                 column(_("Status"))
@@ -2405,21 +2634,21 @@ function render.buildIndexMd(books, opts)
         end
     end
 
-    local function addSectionHeading(emoji_icon, min_icon, title, count)
+    local function addSectionHeading(emoji_icon, min_icon, heading, count)
         local h_pfx = idx_std and "## " or "### "
         if idx_std then
             add("---")
             add("")
         end
         if idx_style == "badges" then
-            add(h_pfx .. title .. " `(" .. tostring(count) .. ")`")
+            add(h_pfx .. heading .. " `(" .. tostring(count) .. ")`")
         elseif idx_style == "editorial" then
-            add(h_pfx .. title .. " (" .. tostring(count) .. ")")
+            add(h_pfx .. heading .. " (" .. tostring(count) .. ")")
         elseif idx_style == "emoji" then
-            add(h_pfx .. emoji_icon .. " " .. title .. " (" .. tostring(count) .. ")")
+            add(h_pfx .. emoji_icon .. " " .. heading .. " (" .. tostring(count) .. ")")
         else
             local prefix = min_icon ~= "" and (min_icon .. " ") or ""
-            add(h_pfx .. prefix .. title .. " (" .. tostring(count) .. ")")
+            add(h_pfx .. prefix .. heading .. " (" .. tostring(count) .. ")")
         end
         add("")
     end
@@ -2708,7 +2937,6 @@ function render.buildDigestMd(books, opts)
     }
     local is_pure_cm = (opts.markdown_style == "commonmark")
     local is_std = (opts.markdown_style == "standard" or is_pure_cm)
-    local em = is_pure_cm and "_" or "*"
     local marker_global = opts.special_marker
     if not valid_markers[marker_global] then
         marker_global = "callout"
@@ -2768,7 +2996,7 @@ function render.buildDigestMd(books, opts)
         local as_alert = not digest_std and (is_special and marker == "alert")
         if item.handwritten then
             if item.drawing and tostring(item.drawing) ~= "" then
-                local alt = _("Handwritten note")
+                local alt = handwrittenLabel(item)
                 if item.page and tostring(item.page) ~= "" then
                     alt = alt .. " · p. " .. tostring(item.page)
                 end
@@ -2788,7 +3016,7 @@ function render.buildDigestMd(books, opts)
                 elseif as_alert then
                     add("> [!IMPORTANT]")
                 end
-                add("> ✍️ " .. tostring(item.text or _("Handwritten note")))
+                add("> ✍️ " .. tostring(item.text or handwrittenLabel(item)))
             end
         else
             if as_callout then
@@ -2854,7 +3082,7 @@ function render.buildDigestMd(books, opts)
             meta[#meta + 1] = tostring(item.time)
         end
         if item.handwritten then
-            meta[#meta + 1] = "✍️ " .. _("Handwritten note")
+            meta[#meta + 1] = "✍️ " .. handwrittenLabel(item)
         elseif (item.highlight_color ~= nil and item.highlight_color == true)
                 or (item.highlight_color == nil and opts.highlight_color == true) then
             local col_label = formatHighlightColor(item.color, opts.color_aliases)
@@ -2936,7 +3164,7 @@ function render.buildBookTxt(book, opts)
     local annotations = book.annotations or {}
     local count = book.count or #annotations
     local special_count = 0
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         if a.special then
             special_count = special_count + 1
         end
@@ -3010,7 +3238,7 @@ function render.buildBookTxt(book, opts)
         return nil
     end
 
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         if with_chapters then
             local chapter = annotationChapter(a, opts.no_chapter_label)
             if chapter ~= current_chapter then
@@ -3024,7 +3252,7 @@ function render.buildBookTxt(book, opts)
         local text = tostring(a.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
         local prefix = a.special and "★ " or ""
         if a.handwritten then
-            add(prefix .. "✍️ " .. (text ~= "" and text or _("Handwritten note")))
+            add(prefix .. "✍️ " .. (text ~= "" and text or handwrittenLabel(a)))
         else
             add(prefix .. text)
         end
@@ -3075,6 +3303,50 @@ function render.buildBookTxt(book, opts)
             end
             if #bmeta > 0 then
                 add("[" .. table.concat(bmeta, " · ") .. "]")
+            end
+        end
+    end
+
+    local board = type(book.board) == "table" and not book.board.hidden and book.board or nil
+    if board then
+        local cards = type(board.cards) == "table" and board.cards or {}
+        if #cards > 0 then
+            add("")
+            local bd_title = (type(board.title) == "string" and board.title ~= "")
+                and (_("Board") .. ": " .. board.title)
+                or _("Board")
+            add(bd_title)
+            add(string.rep("-", math.min(72, math.max(3, #bd_title))))
+            local function txtTieTarget(tie)
+                if tie.to_text and tie.to_text ~= "" then return tie.to_text end
+                if tie.to_kind == "ink" then return _("Sketch") end
+                if tie.to_handwritten then return _("Handwritten note") end
+                if tie.to_kind == "title" then return _("Title") end
+                if tie.to_kind == "note" then return _("Sticky note") end
+                return _("Card")
+            end
+            for __, c in ipairs(cards) do
+                if c.kind == "quote" then
+                    if c.quote and tostring(c.quote) ~= "" then
+                        add("")
+                        add(tostring(c.quote):gsub("\r\n", "\n"):gsub("\r", "\n"))
+                    end
+                    if type(c.text) == "string" and c.text ~= "" then
+                        add("NOTE: " .. c.text:gsub("\r\n", "\n"):gsub("\r", "\n"))
+                    end
+                elseif c.kind == "title" then
+                    add("")
+                    add((type(c.text) == "string" and c.text ~= "") and c.text or _("Title"))
+                elseif c.kind == "note" then
+                    if type(c.text) == "string" and c.text ~= "" then
+                        add("")
+                        add("- " .. c.text:gsub("\r\n", "\n"):gsub("\r", "\n"))
+                    end
+                end
+                for ___, tie in ipairs(c.ties or {}) do
+                    local suffix = tie.label and (": " .. tie.label) or ""
+                    add("  <-> \"" .. txtTieTarget(tie) .. "\"" .. suffix)
+                end
             end
         end
     end

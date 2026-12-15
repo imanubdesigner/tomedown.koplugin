@@ -5,7 +5,8 @@ Supports freehand notes, margin sketches, and stylus drawings created on
 e-readers (Kindle Scribe, Kobo Libra Colour, Kobo Sage, Kobo Elipsa, Onyx Boox,
 Android) via KOReader stylus plugins such as `ink-away.koplugin` (`inkaway.lua`
 sidecar strokes, shapes, text boxes, and linked `.inkaway` book/highlight
-notebooks), `pencil.koplugin` (raster PNG previews and bookmark entries inside
+notebooks and the book's board, found again on another reader the way Ink
+Away's own sync does), `pencil.koplugin` (raster PNG previews and bookmark entries inside
 the book's `.sdr` sidecar directory), and `stylus-annotations.koplugin` (raw
 vector stroke coordinates).
 
@@ -881,13 +882,8 @@ local function inkAwayAppendOp(strokes, texts, op, ox, oy, cw, ch)
     end
 end
 
-local function resolveInkAwayNotebookPath(path)
-    if type(path) ~= "string" or path == "" then
-        return nil
-    end
-    if lfs.attributes(path, "mode") == "file" then
-        return path
-    end
+-- Ink Away library roots on this reader, in lookup order.
+local function inkAwayLibraryRoots()
     local roots = {}
     if G_reader_settings and type(G_reader_settings.readSetting) == "function" then
         local custom = G_reader_settings:readSetting("inkaway_library_dir")
@@ -904,12 +900,75 @@ local function resolveInkAwayNotebookPath(path)
             roots[#roots + 1] = DataStorage:getSettingsDir() .. "/ink away"
         end
     end
+    return roots
+end
+
+-- Portable path resolution: the same rules as `ink/sync/portable.lua` in Ink
+-- Away. A notebook or board keeps the full path it had on the reader that
+-- made it ("/mnt/us/koreader/ink away/Boards/x.inkaway"); on another reader
+-- the file lives under another root, or was brought along by the cloud sync
+-- into the library's ".attachments/<hash>/<name>" folder. Only a path that does
+-- not exist is looked for again: by its end under the library root (longest
+-- ending first, never the bare name alone), then among the attachments.
+local INKAWAY_ATTACH_DIR = ".attachments"
+
+local function inkAwayAttachRel(path)
+    local ok, sha2 = pcall(require, "ffi/sha2")
+    if not ok or type(sha2) ~= "table" or type(sha2.sha256) ~= "function" then
+        return nil
+    end
+    local ok_h, hex = pcall(sha2.sha256, path)
+    if not ok_h or type(hex) ~= "string" or #hex < 20 then
+        return nil
+    end
+    return INKAWAY_ATTACH_DIR .. "/" .. hex:sub(1, 20) .. "/" .. (path:match("([^/]+)$") or "file")
+end
+
+local function portableResolve(path, root)
+    local parts = {}
+    for part in path:gmatch("[^/]+") do
+        parts[#parts + 1] = part
+    end
+    for i = 2, #parts - 1 do
+        local cand = root .. "/" .. table.concat(parts, "/", i)
+        if lfs.attributes(cand, "mode") == "file" then
+            return cand
+        end
+    end
+    local rel = inkAwayAttachRel(path)
+    if rel then
+        local cand = root .. "/" .. rel
+        if lfs.attributes(cand, "mode") == "file" then
+            return cand
+        end
+    end
+    return nil
+end
+
+--- Find a notebook / board file of Ink Away on this reader.
+-- @tparam string path the path stored in `inkaway.lua`
+-- @tparam[opt] string subdir library subfolder to also try by bare file name
+--   ("Book notes" for notebooks, "Boards" for boards)
+local function resolveInkAwayNotebookPath(path, subdir)
+    if type(path) ~= "string" or path == "" then
+        return nil
+    end
+    if lfs.attributes(path, "mode") == "file" then
+        return path
+    end
+    local roots = inkAwayLibraryRoots()
+    for __, root in ipairs(roots) do
+        local found = portableResolve(path, root)
+        if found then
+            return found
+        end
+    end
     local leaf = path:match("([^/\\]+)$")
     for __, root in ipairs(roots) do
         if leaf then
-            local in_bn = root .. "/Book notes/" .. leaf
-            if lfs.attributes(in_bn, "mode") == "file" then
-                return in_bn
+            local in_sub = root .. "/" .. (subdir or "Book notes") .. "/" .. leaf
+            if lfs.attributes(in_sub, "mode") == "file" then
+                return in_sub
             end
             local in_root = root .. "/" .. leaf
             if lfs.attributes(in_root, "mode") == "file" then
@@ -928,7 +987,7 @@ local function loadInkAwaySidecar(sdr_dir)
         local p = sdr_dir .. "/" .. name
         if lfs.attributes(p, "mode") == "file" then
             local data = loadLuaData(readFileBytes(p))
-            if data and type(data.items) == "table" then
+            if type(data) == "table" then
                 return data, p
             end
         end
@@ -1190,6 +1249,423 @@ local function openRenderedReflowDoc(file, ds)
     return temp_doc
 end
 
+-- A short, one-line name for a board card, for the "tied to" lines: its
+-- text on one line, cut at 60 characters; nil when the card has no text
+-- (the export names it by its kind, translated).
+local function inkAwayCardLabel(it)
+    local t
+    if it.kind == "image" and type(it.path) == "string" then
+        -- the file name is the stable name of an image card: a caption in
+        -- `text` must not hide which image the card actually holds
+        t = trim(it.path:match("([^/\\]+)$"))
+    end
+    if not t then
+        t = trim(type(it.text) == "string" and (it.text:gsub("%s+", " ")) or nil)
+    end
+    if not t then
+        return nil
+    end
+    if #t > 60 then
+        local cut = 57
+        while cut > 0 do
+            local b = t:byte(cut + 1)
+            if b and b >= 0x80 and b < 0xC0 then cut = cut - 1 else break end
+        end
+        t = t:sub(1, cut) .. "…"
+    end
+    return t
+end
+
+-- Board versions this export was written against. Another version is
+-- still exported, best effort, with a warning in the log.
+local KNOWN_BOARD_VERSIONS = { [1] = true }
+-- Upper bounds that keep a huge board from exhausting a reader's memory.
+local MAX_BOARD_ITEMS = 5000
+local MAX_BOARD_STRINGS = 10000
+local BOARD_KINDS = { quote = true, note = true, title = true, ink = true, image = true }
+local DEFAULT_NOTE_COLOR = "#ffec80" -- Ink Away default sticky yellow {255, 236, 128}
+local DEFAULT_STRING_COLOR = "#c82630" -- Ink Away exact default string red
+
+local function parseBoardColor(c)
+    if type(c) ~= "table" then
+        return nil
+    end
+    local r, g, b = tonumber(c[1]), tonumber(c[2]), tonumber(c[3])
+    if not r or not g or not b then
+        return nil
+    end
+    r = math.max(0, math.min(255, math.floor(r + 0.5)))
+    g = math.max(0, math.min(255, math.floor(g + 0.5)))
+    b = math.max(0, math.min(255, math.floor(b + 0.5)))
+    return string.format("#%02x%02x%02x", r, g, b)
+end
+
+--- Normalize a loaded board table (`kind = "board"`). Unknown fields are
+-- ignored, unknown item kinds kept as "unknown", the first item wins over a
+-- later one with the same id, strings tying a card to itself or to a
+-- missing card are dropped and the same tie given twice is kept once.
+-- Returns the board, or nil and an error.
+local function normalizeBoard(bd)
+    if type(bd) ~= "table" or bd.kind ~= "board" or type(bd.items) ~= "table" then
+        return nil, "not a board"
+    end
+    local binfo = type(bd.book) == "table" and bd.book or {}
+    local unit = type(bd.board) == "table" and tonumber(bd.board.u) or 1
+    if not unit or unit <= 0 then
+        unit = 1
+    end
+    local board = {
+        version = tonumber(bd.v),
+        u = unit,
+        md5 = (type(binfo.md5) == "string" and binfo.md5 ~= "" and binfo.md5)
+            or (type(bd.md5) == "string" and bd.md5 ~= "" and bd.md5) or nil,
+        title = trim(binfo.title) or trim(bd.title),
+        items = {},
+        strings = {},
+        warnings = {},
+    }
+    local function warn(msg)
+        board.warnings[#board.warnings + 1] = msg
+    end
+    if not KNOWN_BOARD_VERSIONS[board.version] then
+        warn("unknown board version " .. tostring(bd.v))
+    end
+
+    local by_id = {}
+    for __, it in ipairs(bd.items) do
+        if #board.items >= MAX_BOARD_ITEMS then
+            warn("more than " .. MAX_BOARD_ITEMS .. " items, the rest is skipped")
+            break
+        end
+        local id = type(it) == "table" and it.id or nil
+        if type(id) == "number" or (type(id) == "string" and id ~= "") then
+            if by_id[id] then
+                warn("duplicate item id " .. tostring(id))
+            else
+                local kind = BOARD_KINDS[it.k] and it.k or "unknown"
+                local item = {
+                    id = id,
+                    kind = kind,
+                    x = tonumber(it.x), y = tonumber(it.y),
+                    w = tonumber(it.w), h = tonumber(it.h),
+                    text = type(it.t) == "string" and it.t or nil,
+                    path = type(it.path) == "string" and it.path ~= "" and it.path or nil,
+                    color = parseBoardColor(it.c) or (kind == "note" and DEFAULT_NOTE_COLOR or nil),
+                    ops = type(it.ops) == "table" and it.ops or nil,
+                    z = #board.items + 1,
+                }
+                if type(it.src) == "table" then
+                    local src = it.src
+                    item.src = {
+                        md5 = type(src.md5) == "string" and src.md5 ~= "" and src.md5 or nil,
+                        pos0 = type(src.pos0) == "string" and src.pos0 or nil,
+                        page = tonumber(src.page) or (type(src.pos0) == "table" and tonumber(src.pos0.page)) or nil,
+                        chapter = trim(src.chapter),
+                        hl_dt = type(src.hl) == "table" and type(src.hl.dt) == "string" and src.hl.dt or nil,
+                    }
+                end
+                by_id[id] = item
+                board.items[#board.items + 1] = item
+            end
+        end
+    end
+
+    local raw_strings = type(bd.board) == "table" and type(bd.board.strings) == "table" and bd.board.strings or {}
+    local seen_tie = {}
+    for __, st in ipairs(raw_strings) do
+        if #board.strings >= MAX_BOARD_STRINGS then
+            warn("more than " .. MAX_BOARD_STRINGS .. " strings, the rest is skipped")
+            break
+        end
+        local a = type(st) == "table" and st.a ~= nil and by_id[st.a] or nil
+        local b = type(st) == "table" and st.b ~= nil and by_id[st.b] or nil
+        if a and b and a ~= b then
+            local label = trim(st.t)
+            local ka, kb = tostring(a.id), tostring(b.id)
+            if ka > kb then ka, kb = kb, ka end
+            local key = ka .. "\31" .. kb .. "\31" .. (label or "")
+            if not seen_tie[key] then
+                seen_tie[key] = true
+                board.strings[#board.strings + 1] = {
+                    a = a.id, b = b.id, label = label,
+                    color = parseBoardColor(st.c) or DEFAULT_STRING_COLOR,
+                }
+            end
+        end
+    end
+    return board
+end
+
+--- Load and normalize an Ink Away board file (`Boards/*.inkaway`).
+-- @treturn table|nil board `{ version, md5, title, items, strings, warnings }`
+-- @treturn string|nil error when the file is missing or is not a board
+function handwritten.loadBoard(path)
+    local data = loadLuaData(readFileBytes(path))
+    if not data then
+        return nil, "unreadable board"
+    end
+    local board, err = normalizeBoard(data)
+    if board then
+        for __, w in ipairs(board.warnings) do
+            logger.warn("tomedown: Ink Away board", path, w)
+        end
+    end
+    return board, err
+end
+
+-- Order of the cards that may show a string: the card that comes first
+-- (passage, then title, then sticky note; the lower id on a draw) owns
+-- the string and is the only one that shows it.
+local TIE_RANK = { quote = 1, title = 2, note = 3, image = 4 }
+local function ownsTie(a, b)
+    local ra, rb = TIE_RANK[a.kind] or 9, TIE_RANK[b.kind] or 9
+    if ra ~= rb then
+        return ra < rb
+    end
+    if type(a.id) == "number" and type(b.id) == "number" then
+        return a.id < b.id
+    end
+    return tostring(a.id) < tostring(b.id)
+end
+
+local function cardHasInk(it)
+    for __, op in ipairs(it.ops or {}) do
+        if type(op) == "table" and not op.hidden and op.kind ~= "text"
+                and op.kind ~= "erase" and op.kind ~= "smudge" and op.kind ~= "link" then
+            return true
+        end
+    end
+    return false
+end
+
+--- Export a normalized Ink Away board (see normalizeBoard) as entries.
+-- A passage card becomes a quote entry (its typed words as the note), the ink
+-- written on it a drawing right after it; sticky notes and titles become
+-- note entries; every loose stroke on the board is gathered in one drawing.
+-- Sticky notes, titles and loose ink belong to the book the board was made
+-- for (its md5); a book that only pins passages on it gets its passages.
+-- A string between two cards exported here is given once, as `board_ties`
+-- on the card that owns it (ownsTie).
+-- A passage that is already one of the book's highlights is not repeated
+-- (only what was added on its card is exported).
+-- ctx = { book_md5, raw, document, datetime, emit(entry, strokes), uniqueId(base) }
+local function collectInkAwayBoard(board, ctx)
+    local by_id = {}
+    for __, it in ipairs(board.items) do
+        by_id[it.id] = it
+    end
+
+    local hl_dt, hl_pos = {}, {}
+    for __, r in ipairs(type(ctx.raw) == "table" and ctx.raw or {}) do
+        if type(r) == "table" and not r.deleted and r.drawer then
+            if type(r.datetime) == "string" then hl_dt[r.datetime] = r end
+            if type(r.pos0) == "string" then hl_pos[r.pos0] = r end
+        end
+    end
+
+    local owns_free = not (ctx.book_md5 and board.md5 and ctx.book_md5 ~= board.md5)
+    local function ofThisBook(it)
+        local item_md5 = (it.src and it.src.md5) or board.md5
+        return not (ctx.book_md5 and item_md5 and item_md5 ~= ctx.book_md5)
+    end
+    local exported = {}
+    local image_resolved = {}
+    local image_count = 0
+    for __, it in ipairs(board.items) do
+        if it.kind == "quote" then
+            exported[it.id] = ofThisBook(it)
+        elseif it.kind == "note" or it.kind == "title" then
+            exported[it.id] = owns_free
+        elseif it.kind == "image" and owns_free then
+            local resolved = it.path and resolveInkAwayNotebookPath(it.path) or nil
+            if resolved then
+                image_resolved[it.id] = resolved
+                exported[it.id] = true
+            else
+                image_count = image_count + 1
+            end
+        end
+    end
+    local board_images = image_count > 0 and image_count or nil
+
+    local ties, tie_ids = {}, {}
+    for __, st in ipairs(board.strings) do
+        local a, b = by_id[st.a], by_id[st.b]
+        tie_ids[a.id] = tie_ids[a.id] or {}
+        tie_ids[a.id][#tie_ids[a.id] + 1] = b.id
+        tie_ids[b.id] = tie_ids[b.id] or {}
+        tie_ids[b.id][#tie_ids[b.id] + 1] = a.id
+        if exported[a.id] and exported[b.id] then
+            local from, to = a, b
+            if ownsTie(b, a) then from, to = b, a end
+            ties[from.id] = ties[from.id] or {}
+            ties[from.id][#ties[from.id] + 1] = {
+                from = from.id, to = to.id, label = st.label,
+                from_text = inkAwayCardLabel(from), to_text = inkAwayCardLabel(to),
+                from_kind = from.kind, to_kind = to.kind,
+                to_handwritten = cardHasInk(to) or nil,
+            }
+        end
+    end
+
+    local card_loc = {}
+    for __, it in ipairs(board.items) do
+        if it.kind == "quote" and exported[it.id] then
+            local src = it.src or {}
+            local pos0 = src.pos0
+            local matched_hl = (src.hl_dt and hl_dt[src.hl_dt]) or (pos0 and hl_pos[pos0]) or nil
+            local pageno = src.page
+                or (matched_hl and (tonumber(matched_hl.pageno) or (type(matched_hl.page) == "number" and matched_hl.page)))
+                or 0
+            if pageno == 0 and pos0 and isDocTocReady(ctx.document) and type(ctx.document.getPageFromXPointer) == "function" then
+                local ok_p, rp = pcall(ctx.document.getPageFromXPointer, ctx.document, pos0)
+                if ok_p and tonumber(rp) and tonumber(rp) > 0 then
+                    pageno = tonumber(rp)
+                end
+            end
+            local chapter = src.chapter or (matched_hl and trim(matched_hl.chapter)) or nil
+            card_loc[it.id] = { pageno = pageno, pos0 = pos0, chapter = chapter }
+        end
+    end
+
+    local function handleCard(it)
+        local kind = it.kind
+        if not exported[it.id] then
+            return -- a passage of another book, or a free card of another book's board
+        end
+        local src = it.src or {}
+        local strokes, texts = {}, {}
+        for __, op in ipairs(it.ops or {}) do
+            inkAwayAppendOp(strokes, texts, op, 0, 0, it.w, it.h)
+        end
+        local notes = {}
+        if kind ~= "quote" then
+            local typed = trim(it.text)
+            if typed then notes[#notes + 1] = typed end
+        end
+        for __, txt in ipairs(texts) do notes[#notes + 1] = txt end
+        local note = #notes > 0 and table.concat(notes, "\n") or nil
+        local card_ties = ties[it.id]
+
+        local pos0 = src.pos0
+        local matched_hl = (src.hl_dt and hl_dt[src.hl_dt]) or (pos0 and hl_pos[pos0]) or nil
+        local loc = card_loc[it.id]
+        local pageno = loc and loc.pageno or 0
+        local chapter = loc and loc.chapter or nil
+        if not loc and kind ~= "quote" then
+            local common_chap, mixed, first_loc = nil, false, nil
+            for __, tid in ipairs(tie_ids[it.id] or {}) do
+                local tl = card_loc[tid]
+                if tl and (tl.chapter or (tl.pageno and tl.pageno > 0)) then
+                    if not first_loc then
+                        first_loc = tl
+                    end
+                    if tl.chapter then
+                        if not common_chap then
+                            common_chap = tl.chapter
+                        elseif common_chap ~= tl.chapter then
+                            mixed = true
+                        end
+                    end
+                end
+            end
+            if first_loc and not mixed then
+                pageno = first_loc.pageno or 0
+                pos0 = first_loc.pos0
+                chapter = common_chap
+            end
+        end
+        local function base(id_base)
+            return {
+                pageno = pageno,
+                pos0 = pos0,
+                chapter = chapter,
+                datetime = ctx.datetime,
+                drawing_id = ctx.uniqueId(id_base .. tostring(it.id)),
+                board = true,
+                board_item_id = it.id,
+                board_kind = kind,
+                board_title = board.title,
+                board_images = board_images,
+                board_order = it.z,
+            }
+        end
+
+        local quote = kind == "quote" and trim(it.text) or nil
+        local is_dup = matched_hl ~= nil
+        if quote and not is_dup then
+            local e = base("board-q")
+            e.quote, e.note, e.board_ties = quote, note, card_ties
+            ctx.emit(e, nil)
+            if #strokes > 0 then
+                ctx.emit(base("board-"), strokes)
+            end
+        elseif is_dup then
+            local e = base("board-")
+            e.note, e.board_ties = note, card_ties
+            e.merge_hl_dt = src.hl_dt or (matched_hl and matched_hl.datetime) or nil
+            e.merge_hl_pos = pos0
+            e.merge_quote = trim(matched_hl.text) or quote
+            e.board_dup_only = (note == nil and card_ties == nil and #strokes == 0) or nil
+            ctx.emit(e, nil)
+            if #strokes > 0 then
+                ctx.emit(base("board-"), strokes)
+            end
+        elseif note or card_ties or #strokes > 0 then
+            local e = base("board-")
+            e.note, e.board_ties = note, card_ties
+            ctx.emit(e, #strokes > 0 and strokes or nil)
+        end
+    end
+
+    local ink_entries = {}
+    for __, it in ipairs(board.items) do
+        if it.kind == "ink" then
+            if owns_free then
+                local item_strokes = {}
+                for ___, op in ipairs(it.ops or {}) do
+                    inkAwayAppendOp(item_strokes, {}, op, it.x or 0, it.y or 0, nil, nil)
+                end
+                if #item_strokes > 0 then
+                    ink_entries[#ink_entries + 1] = { id = it.id, z = it.z, strokes = item_strokes }
+                end
+            end
+        elseif it.kind == "image" then
+            local resolved = image_resolved[it.id]
+            if resolved then
+                local ext = resolved:lower():match("%.([%w]+)$") or "png"
+                ctx.emit({
+                    drawing_id = ctx.uniqueId("board-img-" .. tostring(it.id)),
+                    datetime = ctx.datetime,
+                    board = true,
+                    board_item_id = it.id,
+                    board_kind = "image",
+                    board_title = board.title,
+                    board_images = board_images,
+                    board_order = it.z,
+                    board_ties = ties[it.id],
+                    board_label = inkAwayCardLabel(it),
+                }, nil, { path = resolved, ext = ext })
+            end
+        elseif it.kind == "quote" or it.kind == "note" or it.kind == "title" then
+            handleCard(it)
+        end
+    end
+    for __, ie in ipairs(ink_entries) do
+        local did = #ink_entries == 1 and "board-ink" or ("board-ink-" .. tostring(ie.id))
+        ctx.emit({
+            drawing_id = ctx.uniqueId(did),
+            datetime = ctx.datetime,
+            board = true,
+            board_item_id = ie.id,
+            board_kind = "ink",
+            board_title = board.title,
+            board_images = board_images,
+            board_order = ie.z,
+        }, ie.strokes)
+    end
+end
+
 local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     local data, ink_path = loadInkAwaySidecar(sdr_dir)
     if not data then
@@ -1204,8 +1680,15 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     local nb = nb_path and loadLuaData(readFileBytes(nb_path)) or nil
     local nb_mtime = (nb_path and lfs.attributes(nb_path, "modification")) or 0
 
+    -- The book's board (`data.board`, a file of the library's "Boards" folder)
+    local bd_path = resolveInkAwayNotebookPath(data.board, "Boards")
+    local bd_attr = bd_path and lfs.attributes(bd_path) or nil
+    local bd_mtime = (type(bd_attr) == "table" and bd_attr.modification) or 0
+    local bd_size = (type(bd_attr) == "table" and bd_attr.size) or 0
+
     local has_reflow_items = false
-    for __, item in ipairs(data.items) do
+    local items = type(data.items) == "table" and data.items or {}
+    for __, item in ipairs(items) do
         local a = type(item) == "table" and item.a or nil
         if type(a) == "table" and (type(a.xp0) == "string" or type(a.pxp) == "string") then
             has_reflow_items = true
@@ -1213,12 +1696,26 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
         end
     end
 
+    -- a board passage is matched against the book's highlights, so with a
+    -- board the highlights are part of the key too
+    local hl_sig = ""
+    if bd_path and type(raw) == "table" then
+        local parts = {}
+        for __, r in ipairs(raw) do
+            if type(r) == "table" and not r.deleted and r.drawer then
+                parts[#parts + 1] = string.format("%s\30%s\30%s\30%s\30%s", tostring(r.datetime), tostring(r.pos0),
+                    tostring(r.pageno or r.page), tostring(r.chapter), tostring(r.text))
+            end
+        end
+        hl_sig = md5(table.concat(parts, "\31"))
+    end
     local cache_key = (document == nil and ink_path)
-        and string.format("%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size), tostring(nb_mtime))
+        and string.format("%s\31%s\31%s\31%s\31%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size),
+            tostring(nb_mtime), tostring(bd_path), tostring(bd_mtime), tostring(bd_size), hl_sig)
         or nil
     if cache_key and type(inkaway_cache[cache_key]) == "table" then
         for __, cached in ipairs(inkaway_cache[cache_key]) do
-            addEntry(cached.entry, nil, cached.strokes)
+            addEntry(cached.entry, cached.img_file, cached.strokes)
         end
         return
     end
@@ -1248,7 +1745,7 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     local raw_items = {}
     local pages_to_visit = {}
     local offline_blocks = {}
-    for idx, item in ipairs(data.items) do
+    for idx, item in ipairs(items) do
         if type(item) == "table" and type(item.op) == "table" and type(item.a) == "table" then
             local a = item.a
             local pos0
@@ -1357,7 +1854,8 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
 
     for __, ri in ipairs(raw_items) do
         local a = ri.a
-        local bkey, ox, oy, is_fixed, id_prefix = nil, 0, 0, false, nil
+        local bkey
+        local ox, oy, is_fixed, id_prefix = 0, 0, false, nil
         if type(a.page) == "number" then
             bkey = "page:" .. tostring(a.page)
             ox = tonumber(a.x) or 0
@@ -1559,6 +2057,41 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
                         }, #strokes > 0 and strokes or nil)
                     end
                 end
+            end
+        end
+    end
+
+    -- The book's board: passages, sticky notes, titles and the ink on them
+    if bd_path then
+        local bd, bd_err = handwritten.loadBoard(bd_path)
+        if not bd then
+            logger.warn("tomedown: Ink Away board unreadable", bd_path, bd_err)
+        else
+            local bd_dt = (bd_mtime and bd_mtime > 0) and os.date("%Y-%m-%d %H:%M:%S", bd_mtime) or fallback_dt
+            -- a board this export cannot read is skipped whole, never half
+            -- written, and never stops the book's export
+            local pending = {}
+            local ok, err = pcall(collectInkAwayBoard, bd, {
+                book_md5 = ds and type(ds.readSetting) == "function" and ds:readSetting("partial_md5_checksum") or nil,
+                raw = raw,
+                document = document,
+                datetime = bd_dt,
+                emit = function(entry, strokes, img_file) pending[#pending + 1] = { entry, strokes, img_file } end,
+                uniqueId = uniqueCustomId,
+            })
+            if ok then
+                for __, p in ipairs(pending) do
+                    if p[3] then
+                        if collected_for_cache then
+                            collected_for_cache[#collected_for_cache + 1] = { entry = p[1], img_file = p[3] }
+                        end
+                        addEntry(p[1], p[3], nil)
+                    else
+                        emitEntry(p[1], p[2])
+                    end
+                end
+            else
+                logger.warn("tomedown: Ink Away board skipped", bd_path, err)
             end
         end
     end
@@ -1846,6 +2379,19 @@ function handwritten.collect(file, ds, raw, document, toc_module)
             datetime = datetime,
             datetime_updated = item.datetime_updated,
             note = user_note,
+            quote = trim(item.quote),
+            board = item.board,
+            board_item_id = item.board_item_id,
+            board_kind = item.board_kind,
+            board_title = item.board_title,
+            board_images = item.board_images,
+            board_order = item.board_order,
+            merge_hl_dt = item.merge_hl_dt,
+            merge_hl_pos = item.merge_hl_pos,
+            merge_quote = item.merge_quote,
+            board_dup_only = item.board_dup_only,
+            board_ties = item.board_ties,
+            board_label = item.board_label,
             special = item.tomedown_special or nil,
             drawing_source = img_file and img_file.path or nil,
             drawing_strokes = strokes,
@@ -2085,7 +2631,7 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
     local uploaded_assets = not force and opts and opts.uploaded_assets or nil
     local pending_uploads = opts and opts.pending_uploads or nil
 
-    for __, a in ipairs(book.annotations) do
+    local function processDrawing(a)
         if a.handwritten and a.drawing_id then
             local rel = handwritten.relPath(leaf, a.drawing_id, a.drawing_ext, sub)
             local abs_target = dir .. "/" .. rel
@@ -2139,28 +2685,67 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
         end
     end
 
+    for __, a in ipairs(book.annotations) do
+        processDrawing(a)
+    end
+    if type(book.board) == "table" then
+        for __, c in ipairs(book.board.cards or {}) do
+            processDrawing(c)
+        end
+        for __, sk in ipairs(book.board.sketches or {}) do
+            processDrawing(sk)
+        end
+    end
+
+    if not (opts and opts.defer_prune) then
+        handwritten.pruneDrawings(book, dir, folder, {
+            prune = opts and opts.prune == true,
+            keep_stale = opts and opts.keep_stale,
+            has_vector = has_vector,
+            active_files = active_files,
+            queued_paths = opts and opts.queued_paths,
+            keep_names = opts and opts.keep_names,
+        })
+    end
+
+    return written, active_files, has_vector
+end
+
+--- Remove stale drawing files for `book` that are not active, queued, or
+-- referenced by a preserved/parked `.canvas` (`opts.keep_names`).
+function handwritten.pruneDrawings(book, dir, folder, opts)
+    if type(book) ~= "table" or type(dir) ~= "string" or dir == "" then
+        return
+    end
     local prune_all = opts and opts.prune == true
+    local has_vector = opts and opts.has_vector == true
+    if not (has_vector or prune_all) or (opts and opts.keep_stale) then
+        return
+    end
+    local sub = (type(folder) == "string" and folder ~= "") and folder or DEFAULT_FOLDER
+    local base = tostring(book.base or "book")
+    local leaf = base:match("([^/]+)$") or base
+    local active_files = opts and opts.active_files or {}
     local queued = opts and opts.queued_paths or {}
-    if has_vector or prune_all then
-        local target_folder = dir .. "/" .. sub
-        if lfs.attributes(target_folder, "mode") == "directory" then
-            local prefix = leaf .. " - "
-            local ok_iter, iter, obj = pcall(lfs.dir, target_folder)
-            if ok_iter and iter then
-                for entry in iter, obj do
-                    if entry ~= "." and entry ~= ".." and entry:sub(1, #prefix) == prefix then
-                        local rest = entry:sub(#prefix + 1)
-                        -- `drawing_id` never contains spaces (`relPath` sanitizes to `[%w_%-]`),
-                        -- so `not rest:find(" ")` never touches another book like `"Title - Sequel - p1-1.svg"`
-                        if not rest:find(" ", 1, true) then
-                            local ext = rest:lower():match("%.([^%.]+)$")
-                            local can_prune = (ext == "svg") or (prune_all and (ext == "png" or ext == "jpg" or ext == "jpeg"))
-                            if can_prune then
-                                local full = target_folder .. "/" .. entry
-                                if not active_files[full] and not queued[full]
-                                        and lfs.attributes(full, "mode") == "file" then
-                                    os.remove(full)
-                                end
+    local keep_names = opts and opts.keep_names or nil
+    local target_folder = dir .. "/" .. sub
+    if lfs.attributes(target_folder, "mode") == "directory" then
+        local prefix = leaf .. " - "
+        local ok_iter, iter, obj = pcall(lfs.dir, target_folder)
+        if ok_iter and iter then
+            for entry in iter, obj do
+                if entry ~= "." and entry ~= ".." and entry:sub(1, #prefix) == prefix then
+                    local rest = entry:sub(#prefix + 1)
+                    -- `drawing_id` never contains spaces (`relPath` sanitizes to `[%w_%-]`),
+                    -- so `not rest:find(" ")` never touches another book like `"Title - Sequel - p1-1.svg"`
+                    if not rest:find(" ", 1, true) then
+                        local ext = rest:lower():match("%.([^%.]+)$")
+                        local can_prune = (ext == "svg") or (prune_all and (ext == "png" or ext == "jpg" or ext == "jpeg"))
+                        if can_prune and not (keep_names and keep_names[entry]) then
+                            local full = target_folder .. "/" .. entry
+                            if not active_files[full] and not queued[full]
+                                    and lfs.attributes(full, "mode") == "file" then
+                                os.remove(full)
                             end
                         end
                     end
@@ -2168,8 +2753,6 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
             end
         end
     end
-
-    return written
 end
 
 --- Remove uploaded drawing files from the local transfer buffer (same rule as covers).
@@ -2203,6 +2786,1032 @@ function handwritten.migrateFolder(dir, old_folder, new_folder)
         logger.info("tomedown: migrated drawings folder from", old_folder, "to", new_folder)
     end
     return ok
+end
+
+--- Resolve the Ink Away board file path linked from a book's `.sdr/inkaway.lua`.
+function handwritten.findBoardPath(file)
+    local sdr_dir = handwritten.getSidecarDir(file)
+    local data = loadInkAwaySidecar(sdr_dir)
+    if not data or type(data.board) ~= "string" or data.board == "" then
+        return nil
+    end
+    return resolveInkAwayNotebookPath(data.board, "Boards")
+end
+
+--- Whether the sidecar still links a board, found on this device or not
+-- (SD card not mounted, library moved): an unreachable board is not an
+-- unlinked one.
+function handwritten.hasBoardLink(file)
+    local data = loadInkAwaySidecar(handwritten.getSidecarDir(file))
+    return data ~= nil and type(data.board) == "string" and data.board ~= ""
+end
+
+local function hasInkAwayWidget(list)
+    if type(list) ~= "table" then
+        return false
+    end
+    for __, child in ipairs(list) do
+        if type(child) == "table" and child.name == "inkaway" then
+            return true
+        end
+    end
+    return false
+end
+
+--- Whether the Ink Away plugin is currently loaded in KOReader.
+function handwritten.isInkAwayPresent(ui)
+    if type(ui) ~= "table" then
+        return false
+    end
+    return type(ui.inkaway) == "table"
+        or type(ui["ink-away"]) == "table"
+        or hasInkAwayWidget(ui)
+        or hasInkAwayWidget(ui.active_widgets)
+end
+
+local function jsonEscape(s)
+    return (tostring(s):gsub('[\\"%c]', function(c)
+        if c == "\\" then return "\\\\" end
+        if c == '"' then return '\\"' end
+        if c == "\b" then return "\\b" end
+        if c == "\f" then return "\\f" end
+        if c == "\n" then return "\\n" end
+        if c == "\r" then return "\\r" end
+        if c == "\t" then return "\\t" end
+        return string.format("\\u%04x", c:byte())
+    end))
+end
+
+local function jsonVal(v)
+    local tv = type(v)
+    if tv == "string" then
+        return '"' .. jsonEscape(v) .. '"'
+    elseif tv == "number" then
+        if v ~= v or v == math.huge or v == -math.huge then
+            return "0"
+        end
+        return tostring(v)
+    elseif tv == "boolean" then
+        return v and "true" or "false"
+    elseif tv == "table" then
+        local keys = {}
+        for k in pairs(v) do
+            if type(k) == "string" then keys[#keys + 1] = k end
+        end
+        if #keys == 0 and (#v > 0 or getmetatable(v) ~= nil) then
+            local arr = {}
+            for i = 1, #v do
+                arr[#arr + 1] = jsonVal(v[i])
+            end
+            return "[" .. table.concat(arr, ",") .. "]"
+        end
+        table.sort(keys)
+        local parts = {}
+        for __, k in ipairs(keys) do
+            parts[#parts + 1] = '"' .. jsonEscape(k) .. '":' .. jsonVal(v[k])
+        end
+        return "{" .. table.concat(parts, ",") .. "}"
+    end
+    return "null"
+end
+
+local NODE_KEY_ORDER = { "id", "type", "x", "y", "width", "height", "color", "text", "file", "subpath" }
+local EDGE_KEY_ORDER = { "id", "fromNode", "fromSide", "fromEnd", "toNode", "toSide", "toEnd", "color", "label" }
+
+local function encodeCanvasObj(obj, order)
+    local seen, parts = {}, {}
+    for __, k in ipairs(order) do
+        if obj[k] ~= nil then
+            seen[k] = true
+            parts[#parts + 1] = '"' .. k .. '":' .. jsonVal(obj[k])
+        end
+    end
+    local extra = {}
+    for k in pairs(obj) do
+        if type(k) == "string" and not seen[k] then
+            extra[#extra + 1] = k
+        end
+    end
+    table.sort(extra)
+    for __, k in ipairs(extra) do
+        parts[#parts + 1] = '"' .. jsonEscape(k) .. '":' .. jsonVal(obj[k])
+    end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+--- Deterministically encode a JSON Canvas 1.0 table (`{ nodes, edges }`).
+function handwritten.encodeCanvas(canvas)
+    local nodes_out, edges_out = {}, {}
+    for __, n in ipairs(type(canvas) == "table" and canvas.nodes or {}) do
+        nodes_out[#nodes_out + 1] = "    " .. encodeCanvasObj(n, NODE_KEY_ORDER)
+    end
+    for __, e in ipairs(type(canvas) == "table" and canvas.edges or {}) do
+        edges_out[#edges_out + 1] = "    " .. encodeCanvasObj(e, EDGE_KEY_ORDER)
+    end
+    local nodes_str = #nodes_out > 0 and ("[\n" .. table.concat(nodes_out, ",\n") .. "\n  ]") or "[]"
+    local edges_str = #edges_out > 0 and ("[\n" .. table.concat(edges_out, ",\n") .. "\n  ]") or "[]"
+    return "{\n  \"nodes\": " .. nodes_str .. ",\n  \"edges\": " .. edges_str .. "\n}\n"
+end
+
+local function roundCoord(v)
+    return math.floor(v + 0.5)
+end
+
+local function itemStrokeBbox(it)
+    if type(it.ops) ~= "table" then
+        return nil
+    end
+    local strokes = {}
+    for __, op in ipairs(it.ops) do
+        inkAwayAppendOp(strokes, {}, op, it.x or 0, it.y or 0, nil, nil)
+    end
+    local min_x, min_y, max_x, max_y
+    for __, s in ipairs(strokes) do
+        for ___, pt in ipairs(s.points or {}) do
+            local px, py = tonumber(pt.x), tonumber(pt.y)
+            if px and py then
+                if not min_x or px < min_x then min_x = px end
+                if not min_y or py < min_y then min_y = py end
+                if not max_x or px > max_x then max_x = px end
+                if not max_y or py > max_y then max_y = py end
+            end
+        end
+    end
+    if not min_x then
+        return nil
+    end
+    return min_x, min_y, max_x, max_y
+end
+
+local function facingEdgeSides(a, b)
+    local ax, ay = a.x + a.width * 0.5, a.y + a.height * 0.5
+    local bx, by = b.x + b.width * 0.5, b.y + b.height * 0.5
+    local dx, dy = bx - ax, by - ay
+    if math.abs(dx) >= math.abs(dy) then
+        if dx >= 0 then
+            return "right", "left"
+        end
+        return "left", "right"
+    end
+    if dy >= 0 then
+        return "bottom", "top"
+    end
+    return "top", "bottom"
+end
+
+--- Build a JSON Canvas 1.0 table from a normalized Ink Away board.
+-- Coordinates are divided by `board.u` (screen-independent units) and then
+-- multiplied by `ctx.scale` (default 1). Unknown item kinds are skipped.
+-- ctx = { book_md_rel, vault_prefix, block_ids, scale, drawing_rel_by_id, hl_id_by_seed, hl_id_by_pos }
+function handwritten.buildCanvas(board, ctx)
+    ctx = type(ctx) == "table" and ctx or {}
+    local scale = tonumber(ctx.scale) or 1
+    if scale <= 0 then scale = 1 end
+    local unit = (type(board) == "table" and tonumber(board.u)) or 1
+    if unit <= 0 then unit = 1 end
+    local factor = scale / unit
+    local hl_seed = type(ctx.hl_id_by_seed) == "table" and ctx.hl_id_by_seed or {}
+    local hl_pos = type(ctx.hl_id_by_pos) == "table" and ctx.hl_id_by_pos or {}
+    local draw_rel = type(ctx.drawing_rel_by_id) == "table" and ctx.drawing_rel_by_id or {}
+    local vault_prefix = ""
+    if type(ctx.vault_prefix) == "string" then
+        vault_prefix = ctx.vault_prefix:gsub("\\", "/"):gsub("^%s+", ""):gsub("%s+$", "")
+            :gsub("^/+", ""):gsub("/+$", "")
+    end
+    local function withVaultPrefix(rel)
+        if type(rel) ~= "string" or rel == "" or vault_prefix == "" then
+            return rel
+        end
+        return vault_prefix .. "/" .. rel:gsub("^/+", "")
+    end
+    -- Obsidian renders a canvas text node as Markdown too, so a note line that
+    -- starts with "#" would become a heading there as well: escape it the same
+    -- way the Markdown export does. Titles keep their intentional "# " prefix.
+    local function escapeCanvasLines(text)
+        local out = {}
+        local body = tostring(text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+        for line in (body .. "\n"):gmatch("(.-)\n") do
+            out[#out + 1] = line:gsub("^(%s*)(#+)(%s)", "%1\\%2%3")
+                :gsub("^(%s*)(#+)$", "%1\\%2")
+        end
+        return table.concat(out, "\n")
+    end
+
+    local single_ink_used = false
+    local nodes, edges = {}, {}
+    local node_id_by_item, node_by_id = {}, {}
+    local function pushNode(n, item_id)
+        nodes[#nodes + 1] = n
+        node_by_id[n.id] = n
+        if item_id ~= nil then
+            node_id_by_item[item_id] = n.id
+        end
+    end
+
+    for __, it in ipairs(type(board) == "table" and board.items or {}) do
+        local x = roundCoord((it.x or 0) * factor)
+        local y = roundCoord((it.y or 0) * factor)
+        local def_w = it.kind == "title" and 400 or 300
+        local def_h = it.kind == "title" and 60 or 200
+        local w = math.max(40, roundCoord(it.w and (it.w * factor) or (def_w * scale)))
+        local h = math.max(40, roundCoord(it.h and (it.h * factor) or (def_h * scale)))
+        local nid = "td-" .. tostring(it.kind) .. "-" .. tostring(it.id)
+        -- duplicate-highlight passages emit text as `board-<id>` and ink as `board-<id>-2`
+        local card_svg = draw_rel["board-" .. tostring(it.id)]
+            or draw_rel["board-" .. tostring(it.id) .. "-2"]
+
+        if it.kind == "title" then
+            local raw_title = (it.text and it.text ~= "") and it.text or "Title"
+            local _, nchars = raw_title:gsub("[^\128-\191]", "")
+            local min_w = roundCoord(math.min(1200, math.max(120, nchars * 18 + 64)) * scale)
+            if w < min_w then w = min_w end
+            local t = "# " .. raw_title
+            if card_svg then
+                t = t .. "\n\n![[" .. withVaultPrefix(card_svg) .. "]]"
+            end
+            pushNode({
+                id = nid, type = "text", text = t,
+                x = x, y = y, width = w, height = h,
+                color = it.color,
+            }, it.id)
+        elseif it.kind == "note" then
+            local t = escapeCanvasLines(it.text or "")
+            if card_svg then
+                local img_md = "![[" .. withVaultPrefix(card_svg) .. "]]"
+                t = t ~= "" and (t .. "\n\n" .. img_md) or img_md
+            end
+            pushNode({
+                id = nid, type = "text", text = t,
+                x = x, y = y, width = w, height = h,
+                color = it.color,
+            }, it.id)
+        elseif it.kind == "quote" then
+            local src = it.src or {}
+            local hid = (src.hl_dt and hl_seed[src.hl_dt])
+                or (src.pos0 and hl_pos[src.pos0]) or nil
+            if ctx.block_ids and hid and type(ctx.book_md_rel) == "string" and ctx.book_md_rel ~= "" then
+                pushNode({
+                    id = nid, type = "file",
+                    file = withVaultPrefix(ctx.book_md_rel),
+                    subpath = "#^" .. hid,
+                    x = x, y = y, width = w, height = h,
+                    color = it.color,
+                }, it.id)
+                if card_svg then
+                    -- the drawing was written on the card, so keep it in the
+                    -- card's lower band: a companion node under the card would
+                    -- overlap the next stacked card and cross its strings
+                    local ih = math.min(h, math.max(60, roundCoord(h * 0.45)))
+                    pushNode({
+                        id = "td-cardink-" .. tostring(it.id),
+                        type = "file",
+                        file = withVaultPrefix(card_svg),
+                        x = x, y = y + h - ih,
+                        width = w, height = ih,
+                    }, nil)
+                end
+            else
+                local q = escapeCanvasLines(it.text or "")
+                local quoted = q ~= "" and ("> " .. q:gsub("\n", "\n> ")) or ""
+                if type(it.ops) == "table" then
+                    local op_texts = {}
+                    for ___, op in ipairs(it.ops) do
+                        if type(op) == "table" and not op.hidden and op.kind == "text" then
+                            local txt = inkAwayExtractText(op)
+                            if txt then op_texts[#op_texts + 1] = escapeCanvasLines(txt) end
+                        end
+                    end
+                    if #op_texts > 0 then
+                        local gloss = table.concat(op_texts, "\n")
+                        quoted = quoted ~= "" and (quoted .. "\n\n" .. gloss) or gloss
+                    end
+                end
+                if card_svg then
+                    local img_md = "![[" .. withVaultPrefix(card_svg) .. "]]"
+                    quoted = quoted ~= "" and (quoted .. "\n\n" .. img_md) or img_md
+                end
+                -- Distinct "-t" id for text-mode quotes so switching file <-> text
+                -- replaces the node cleanly in Obsidian (which does not recreate an
+                -- in-memory CanvasFileNode when only `type` changes under the same id).
+                pushNode({
+                    id = nid .. "-t", type = "text", text = quoted,
+                    x = x, y = y, width = w, height = h,
+                    color = it.color,
+                }, it.id)
+            end
+        elseif it.kind == "ink" then
+            local ink_rel = draw_rel["board-ink-" .. tostring(it.id)]
+            local ink_id = "td-ink-" .. tostring(it.id)
+            if not ink_rel and not single_ink_used and draw_rel["board-ink"] then
+                ink_rel = draw_rel["board-ink"]
+                ink_id = "td-ink-board"
+                single_ink_used = true
+            end
+            if ink_rel then
+                local bx0, by0, bx1, by1 = itemStrokeBbox(it)
+                local ix = bx0 and roundCoord(bx0 * factor) or x
+                local iy = by0 and roundCoord(by0 * factor) or y
+                local iw = (bx0 and bx1) and math.max(40, roundCoord((bx1 - bx0) * factor)) or w
+                local ih = (by0 and by1) and math.max(40, roundCoord((by1 - by0) * factor)) or h
+                pushNode({
+                    id = ink_id, type = "file",
+                    file = withVaultPrefix(ink_rel),
+                    x = ix, y = iy, width = iw, height = ih,
+                }, it.id)
+            end
+        elseif it.kind == "image" then
+            local img_rel = draw_rel["board-img-" .. tostring(it.id)]
+            if img_rel then
+                pushNode({
+                    id = nid, type = "file",
+                    file = withVaultPrefix(img_rel),
+                    x = x, y = y, width = w, height = h,
+                    color = it.color,
+                }, it.id)
+            else
+                local img_name = type(it.path) == "string" and trim(it.path:match("([^/\\]+)$")) or nil
+                local caption = type(it.text) == "string" and trim(it.text) or nil
+                local img_text
+                if img_name then
+                    img_text = "🖼 " .. img_name
+                    if caption and caption ~= img_name then
+                        img_text = img_text .. "\n\n" .. escapeCanvasLines(caption)
+                    end
+                elseif caption then
+                    img_text = "🖼 " .. escapeCanvasLines(caption)
+                else
+                    img_text = "🖼 image"
+                end
+                pushNode({
+                    id = nid .. "-t", type = "text",
+                    text = img_text,
+                    x = x, y = y, width = w, height = h,
+                    color = it.color,
+                }, it.id)
+            end
+        end
+        -- unknown kinds are skipped
+    end
+
+    local pair_count = {}
+    for __, st in ipairs(type(board) == "table" and board.strings or {}) do
+        local fn = node_id_by_item[st.a]
+        local tn = node_id_by_item[st.b]
+        local na, nb = fn and node_by_id[fn], tn and node_by_id[tn]
+        if na and nb and fn ~= tn then
+            local ka, kb = tostring(st.a), tostring(st.b)
+            local pk = ka .. "\31" .. kb
+            pair_count[pk] = (pair_count[pk] or 0) + 1
+            local fside, tside
+            if ctx.edge_anchor == "top" then
+                fside, tside = "top", "top"
+            else
+                fside, tside = facingEdgeSides(na, nb)
+            end
+            edges[#edges + 1] = {
+                id = "td-e-" .. ka .. "-" .. kb .. "-" .. tostring(pair_count[pk]),
+                fromNode = fn,
+                fromSide = fside,
+                fromEnd = "none",
+                toNode = tn,
+                toSide = tside,
+                toEnd = "none",
+                color = st.color,
+                label = st.label,
+            }
+        end
+    end
+
+    return { nodes = nodes, edges = edges }
+end
+
+local function isTdCanvasId(id)
+    return type(id) == "string" and id:sub(1, 3) == "td-"
+end
+
+local function twinCanvasId(id)
+    if type(id) ~= "string" then return nil end
+    if id:sub(-2) == "-t" then
+        return id:sub(1, -3)
+    end
+    if id:match("^td%-quote%-") or id:match("^td%-image%-") then
+        return id .. "-t"
+    end
+    return nil
+end
+
+local function canvasNodeDigest(n)
+    return md5(table.concat({
+        tostring(n.type or ""),
+        tostring(n.x or 0), tostring(n.y or 0),
+        tostring(n.width or 0), tostring(n.height or 0),
+        tostring(n.color or ""),
+        tostring(n.text or ""),
+        tostring(n.file or ""),
+        tostring(n.subpath or ""),
+    }, "\31"))
+end
+
+local function canvasEdgeDigest(e)
+    return md5(table.concat({
+        tostring(e.fromNode or ""), tostring(e.toNode or ""),
+        tostring(e.fromSide or ""), tostring(e.toSide or ""),
+        -- JSON Canvas 1.0 defaults: fromEnd "none", toEnd "arrow".
+        -- Obsidian omits a default it rewrites, so compare the canonical
+        -- value, not the presence of the key.
+        tostring(e.fromEnd or "none"), tostring(e.toEnd or "arrow"),
+        tostring(e.color or ""), tostring(e.label or ""),
+    }, "\31"))
+end
+
+local function canvasNodeGeom(n)
+    return tostring(n.x or 0) .. "," .. tostring(n.y or 0)
+        .. "," .. tostring(n.width or 0) .. "," .. tostring(n.height or 0)
+end
+
+local function canvasNodeSnap(n, user_moved, user_recolored, kept, user_text)
+    return {
+        d = canvasNodeDigest(n),
+        g = canvasNodeGeom(n),
+        c = tostring(n.color or ""),
+        ug = user_moved and true or nil,
+        uc = user_recolored and true or nil,
+        t = md5(tostring(n.text or "")),
+        ut = user_text and true or nil,
+        kept = kept and true or nil,
+    }
+end
+
+local function canvasEdgeSides(e)
+    return tostring(e.fromSide or "") .. ":" .. tostring(e.toSide or "")
+end
+
+local function canvasEdgeEnds(e)
+    return tostring(e.fromEnd or "none") .. ":" .. tostring(e.toEnd or "arrow")
+end
+
+local function canvasEdgeSnap(e, user_recolored, user_sided, kept, user_labeled, user_ended)
+    return {
+        d = canvasEdgeDigest(e),
+        c = tostring(e.color or ""),
+        s = canvasEdgeSides(e),
+        e = canvasEdgeEnds(e),
+        uc = user_recolored and true or nil,
+        us = user_sided and true or nil,
+        l = tostring(e.label or ""),
+        ul = user_labeled and true or nil,
+        ue = user_ended and true or nil,
+        kept = kept and true or nil,
+    }
+end
+
+local function snapDigest(entry)
+    return type(entry) == "table" and entry.d or entry
+end
+
+local function shallowCopy(t)
+    local out = {}
+    for k, v in pairs(t) do out[k] = v end
+    return out
+end
+
+local function isCallable(fn)
+    if type(fn) == "function" then
+        return true
+    end
+    local mt = (type(fn) == "table" or type(fn) == "userdata") and getmetatable(fn) or nil
+    return type(mt) == "table" and mt.__call ~= nil
+end
+
+local function stripJsonNulls(t, null_val, depth)
+    if type(t) ~= "table" or (depth or 0) > 16 then
+        return t
+    end
+    for k, v in pairs(t) do
+        if v == null_val or type(v) == "function" or type(v) == "userdata" then
+            t[k] = nil
+        elseif type(v) == "table" then
+            stripJsonNulls(v, null_val, (depth or 0) + 1)
+        end
+    end
+    return t
+end
+
+local function decodeCanvas(str)
+    if type(str) ~= "string" or str == "" then
+        return nil
+    end
+    if str:sub(1, 3) == "\239\187\191" then
+        str = str:sub(4)
+    end
+    local ok_j, json = pcall(require, "json")
+    if not ok_j or type(json) ~= "table" or not isCallable(json.decode) then
+        return nil
+    end
+    local ok_d, dec = pcall(json.decode, str)
+    if not ok_d or type(dec) ~= "table"
+            or (dec.nodes ~= nil and type(dec.nodes) ~= "table")
+            or (dec.edges ~= nil and type(dec.edges) ~= "table") then
+        return nil
+    end
+    local null_val = type(json.util) == "table" and json.util.null or nil
+    return stripJsonNulls(dec, null_val, 0)
+end
+handwritten.decodeCanvas = decodeCanvas
+
+--- Merge a fresh JSON Canvas into an existing `.canvas` string, preserving user
+-- positions, sizes, colors, custom nodes/edges, and deletions.
+-- `opts` may carry `local_canvas`, `local_snap` and `cloud_snap`: on a merge
+-- against a copy pulled from the cloud, it keeps the local-only nodes and edges
+-- that were never uploaded (see the extra-node loops below).
+-- `keep_unsynced_local` also stops a node or edge missing from a cloud base
+-- this device never uploaded from being read as a deletion.
+-- Returns `merged_canvas, new_snapshot, info`. On invalid JSON returns `nil, prev_snap, { invalid_json = true }`.
+local function urlDecodeHex(s)
+    return (s:gsub("%%(%x%x)", function(h)
+        return string.char(tonumber(h, 16))
+    end))
+end
+
+--- Collect basenames of drawing/image files referenced by a `.canvas` JSON
+-- string (both `type="file"` nodes and `![[...]]` / `![...](...)` embeds).
+function handwritten.canvasReferencedNames(canvas_str, out)
+    local names = type(out) == "table" and out or {}
+    local dec = decodeCanvas(canvas_str)
+    if not dec then
+        return names
+    end
+    local function addTarget(raw)
+        if type(raw) ~= "string" or raw == "" then return end
+        local clean = raw:gsub("[#|].*$", "")
+        local leaf = clean:match("([^/\\]+)$") or clean
+        if leaf ~= "" then
+            names[leaf] = true
+            local decoded = urlDecodeHex(leaf)
+            if decoded ~= "" then
+                names[decoded] = true
+            end
+        end
+    end
+    for __, n in ipairs(type(dec.nodes) == "table" and dec.nodes or {}) do
+        if type(n) == "table" then
+            if n.type == "file" and type(n.file) == "string" then
+                addTarget(n.file)
+            elseif n.type == "text" and type(n.text) == "string" then
+                for target in n.text:gmatch("!%[%[([^%]]+)%]%]") do
+                    addTarget(target)
+                end
+                for target in n.text:gmatch("!%[[^%]]*%]%(([^%)]+)%)") do
+                    addTarget(target)
+                end
+            end
+        end
+    end
+    return names
+end
+
+function handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
+    local snap_nodes = type(prev_snap) == "table" and type(prev_snap.nodes) == "table" and prev_snap.nodes or {}
+    local snap_edges = type(prev_snap) == "table" and type(prev_snap.edges) == "table" and prev_snap.edges or {}
+    local fresh_nodes = type(fresh) == "table" and type(fresh.nodes) == "table" and fresh.nodes or {}
+    local fresh_edges = type(fresh) == "table" and type(fresh.edges) == "table" and fresh.edges or {}
+    local local_canvas = type(opts) == "table" and opts.local_canvas or nil
+    local local_snap = type(opts) == "table" and type(opts.local_snap) == "table" and opts.local_snap or nil
+    local cloud_snap = type(opts) == "table" and type(opts.cloud_snap) == "table" and opts.cloud_snap or nil
+    -- The base is a copy pulled from the cloud but this device never uploaded:
+    -- a node missing from it may simply be pending, not deleted elsewhere.
+    local keep_unsynced_local = type(opts) == "table" and opts.keep_unsynced_local == true
+    local valid_block_ids = type(opts) == "table" and type(opts.valid_block_ids) == "table" and opts.valid_block_ids or nil
+    local fallback_quotes = type(opts) == "table" and type(opts.fallback_quotes) == "table" and opts.fallback_quotes or nil
+
+    local parsed
+    if type(existing_str) == "string" and existing_str ~= "" then
+        parsed = decodeCanvas(existing_str)
+        if not parsed then
+            return nil, prev_snap, { invalid_json = true }
+        end
+    end
+    local local_dec = decodeCanvas(local_canvas)
+
+    local new_snap = { nodes = {}, edges = {} }
+    if not parsed then
+        for __, n in ipairs(fresh_nodes) do
+            if isTdCanvasId(n.id) then new_snap.nodes[n.id] = canvasNodeSnap(n) end
+        end
+        for __, e in ipairs(fresh_edges) do
+            if isTdCanvasId(e.id) then new_snap.edges[e.id] = canvasEdgeSnap(e) end
+        end
+        return { nodes = fresh_nodes, edges = fresh_edges }, new_snap, { invalid_json = false }
+    end
+
+    local fresh_node_by_id = {}
+    for __, n in ipairs(fresh_nodes) do
+        if n.id then fresh_node_by_id[n.id] = n end
+    end
+    local fresh_edge_by_id = {}
+    for __, e in ipairs(fresh_edges) do
+        if e.id then fresh_edge_by_id[e.id] = e end
+    end
+    local cloud_node_ids, cloud_edge_ids = {}, {}
+    for __, ex in ipairs(parsed.nodes or {}) do
+        if type(ex) == "table" and ex.id then cloud_node_ids[ex.id] = true end
+    end
+    for __, ex in ipairs(parsed.edges or {}) do
+        if type(ex) == "table" and ex.id then cloud_edge_ids[ex.id] = true end
+    end
+    local local_node_ids, local_edge_ids
+    if local_dec then
+        local_node_ids, local_edge_ids = {}, {}
+        for __, ln in ipairs(type(local_dec.nodes) == "table" and local_dec.nodes or {}) do
+            if type(ln) == "table" and ln.id then local_node_ids[ln.id] = true end
+        end
+        for __, le in ipairs(type(local_dec.edges) == "table" and local_dec.edges or {}) do
+            if type(le) == "table" and le.id then local_edge_ids[le.id] = true end
+        end
+    end
+
+    local merged_nodes, placed_nodes, kept_node_ids, id_remap = {}, {}, {}, {}
+    for __, ex in ipairs(parsed.nodes or {}) do
+        if type(ex) == "table" and ex.id then
+            if not isTdCanvasId(ex.id) then
+                merged_nodes[#merged_nodes + 1] = ex
+                kept_node_ids[ex.id] = true
+            else
+                local fn = fresh_node_by_id[ex.id]
+                if not fn then
+                    local twin = twinCanvasId(ex.id)
+                    if twin and not placed_nodes[twin] then
+                        fn = fresh_node_by_id[twin]
+                    end
+                end
+                if fn then
+                    -- 3-way merge: once the user edits geometry/color in Obsidian,
+                    -- keep their choice across all future exports; otherwise apply
+                    -- fresh geometry/color from Ink Away on every export
+                    local prev = snap_nodes[ex.id] or snap_nodes[fn.id]
+                    local user_moved = type(prev) == "table" and (prev.ug == true
+                        or (prev.g ~= nil and canvasNodeGeom(ex) ~= prev.g))
+                    local user_recolored = type(prev) == "table" and (prev.uc == true
+                        or (prev.c ~= nil and tostring(ex.color or "") ~= prev.c))
+                    -- same rule for the text of stickies and titles
+                    local user_text = type(prev) == "table"
+                        and ex.type == "text" and fn.type == "text"
+                        and (prev.ut == true or (prev.t ~= nil
+                            and md5(tostring(ex.text or "")) ~= prev.t))
+                        and ex.text ~= fn.text
+                    local m = shallowCopy(ex)
+                    m.id = fn.id
+                    m.type = fn.type
+                    if not user_text then
+                        m.text = fn.text
+                    end
+                    m.file = fn.file
+                    m.subpath = fn.subpath
+                    if not user_moved then
+                        m.x, m.y, m.width, m.height = fn.x, fn.y, fn.width, fn.height
+                    end
+                    if not user_recolored then
+                        m.color = fn.color
+                    end
+                    if fn.id ~= ex.id then
+                        id_remap[ex.id] = fn.id
+                    end
+                    merged_nodes[#merged_nodes + 1] = m
+                    placed_nodes[fn.id] = true
+                    kept_node_ids[fn.id] = true
+                    new_snap.nodes[fn.id] = canvasNodeSnap(m, user_moved, user_recolored, false, user_text)
+                else
+                    -- removed from board: keep permanently if the user ever modified it
+                    local prev = snap_nodes[ex.id]
+                    local prev_d = snapDigest(prev)
+                    local user_touched = (type(prev) == "table" and (prev.ug or prev.uc or prev.ut or prev.kept))
+                        or (prev_d and canvasNodeDigest(ex) ~= prev_d)
+                    if user_touched then
+                        local m = shallowCopy(ex)
+                        local dead_hid = m.type == "file" and type(m.subpath) == "string"
+                            and m.subpath:match("^#%^(hl%-[%w%-]+)$") or nil
+                        if dead_hid and valid_block_ids and not valid_block_ids[dead_hid] then
+                            if m.id:sub(-2) ~= "-t" then
+                                m.id = m.id .. "-t"
+                                id_remap[ex.id] = m.id
+                            end
+                            m.type = "text"
+                            m.file = nil
+                            m.subpath = nil
+                            local q = fallback_quotes and fallback_quotes[dead_hid] or nil
+                            m.text = "⚠ " .. (q or "Removed highlight")
+                        elseif m.type == "text" and type(m.text) == "string" and m.text:sub(1, 4) ~= "⚠ " then
+                            m.text = "⚠ " .. m.text
+                        end
+                        merged_nodes[#merged_nodes + 1] = m
+                        kept_node_ids[m.id] = true
+                        new_snap.nodes[m.id] = canvasNodeSnap(m,
+                            type(prev) == "table" and prev.ug,
+                            type(prev) == "table" and prev.uc,
+                            true, type(prev) == "table" and prev.ut)
+                    end
+                end
+            end
+        end
+    end
+
+    for __, fn in ipairs(fresh_nodes) do
+        if fn.id and not placed_nodes[fn.id] then
+            local twin = twinCanvasId(fn.id)
+            local prev = snap_nodes[fn.id] or (twin and snap_nodes[twin])
+            -- A missing cloud anchor cannot prove a node was deleted
+            -- elsewhere, but the local canvas still can: a node this device
+            -- already dropped stays deleted. Only unsynced work survives.
+            -- (When the caller passes no local canvas, `fresh` IS the local
+            -- canvas, so everything in it is still present by definition.)
+            local in_local = not local_node_ids or local_node_ids[fn.id] or (twin and local_node_ids[twin])
+            if prev and not (keep_unsynced_local and in_local) then
+                -- previously exported and deleted by the user: keep deleted
+                new_snap.nodes[fn.id] = prev
+            else
+                merged_nodes[#merged_nodes + 1] = shallowCopy(fn)
+                kept_node_ids[fn.id] = true
+                new_snap.nodes[fn.id] = canvasNodeSnap(fn,
+                    type(prev) == "table" and prev.ug,
+                    type(prev) == "table" and prev.uc,
+                    type(prev) == "table" and prev.kept,
+                    type(prev) == "table" and prev.ut)
+            end
+        end
+    end
+
+    -- A cloud copy pulled from another device cannot know about local-only
+    -- nodes (or a local ⚠ card) that were never uploaded: keep them instead
+    -- of dropping them. A node that WAS uploaded and is now gone from the
+    -- cloud copy was deleted elsewhere, and stays deleted.
+    if local_dec then
+        for __, ln in ipairs(type(local_dec.nodes) == "table" and local_dec.nodes or {}) do
+            local id = type(ln) == "table" and ln.id
+            local twin = id and twinCanvasId(id) or nil
+            if id and not id_remap[id] and not fresh_node_by_id[id]
+                    and not (twin and fresh_node_by_id[twin])
+                    and not cloud_node_ids[id] and not (twin and cloud_node_ids[twin]) then
+                local in_cloud_snap = type(cloud_snap) == "table"
+                    and type(cloud_snap.nodes) == "table"
+                    and (cloud_snap.nodes[id] ~= nil or (twin and cloud_snap.nodes[twin] ~= nil))
+                if not in_cloud_snap then
+                    merged_nodes[#merged_nodes + 1] = ln
+                    kept_node_ids[id] = true
+                    local prev = type(local_snap) == "table" and type(local_snap.nodes) == "table"
+                        and local_snap.nodes[id] or nil
+                    if type(prev) == "table" then
+                        -- flags and the ⚠ marker are the local device's, not fresh ones
+                        new_snap.nodes[id] = shallowCopy(prev)
+                    else
+                        new_snap.nodes[id] = canvasNodeSnap(ln)
+                    end
+                end
+            end
+        end
+    end
+
+    local merged_edges, placed_edges = {}, {}
+    for __, ex in ipairs(parsed.edges or {}) do
+        local fn_id = type(ex) == "table" and (id_remap[ex.fromNode] or ex.fromNode) or nil
+        local tn_id = type(ex) == "table" and (id_remap[ex.toNode] or ex.toNode) or nil
+        if type(ex) == "table" and ex.id and kept_node_ids[fn_id] and kept_node_ids[tn_id] then
+            if not isTdCanvasId(ex.id) then
+                if fn_id ~= ex.fromNode or tn_id ~= ex.toNode then
+                    local me = shallowCopy(ex)
+                    me.fromNode, me.toNode = fn_id, tn_id
+                    merged_edges[#merged_edges + 1] = me
+                else
+                    merged_edges[#merged_edges + 1] = ex
+                end
+            else
+                local fe = fresh_edge_by_id[ex.id]
+                if fe then
+                    local prev = snap_edges[ex.id]
+                    local user_recolored = type(prev) == "table" and (prev.uc == true
+                        or (prev.c ~= nil and tostring(ex.color or "") ~= prev.c))
+                    local user_sided = type(prev) == "table" and (prev.us == true
+                        or (prev.s ~= nil and canvasEdgeSides(ex) ~= prev.s))
+                    -- same rule for arrowheads: a key Obsidian omits is the
+                    -- JSON Canvas default, not an absent value
+                    local user_ended = type(prev) == "table" and (prev.ue == true
+                        or (prev.e ~= nil and canvasEdgeEnds(ex) ~= prev.e))
+                    local user_labeled = type(prev) == "table" and (prev.ul == true
+                        or (prev.l ~= nil and tostring(ex.label or "") ~= prev.l))
+                        and tostring(ex.label or "") ~= tostring(fe.label or "")
+                    local m = shallowCopy(ex)
+                    m.fromNode = fe.fromNode
+                    m.toNode = fe.toNode
+                    if not user_ended then
+                        m.fromEnd = fe.fromEnd
+                        m.toEnd = fe.toEnd
+                    end
+                    if not user_labeled then
+                        m.label = fe.label
+                    end
+                    if not user_recolored then
+                        m.color = fe.color
+                    end
+                    if not user_sided then
+                        m.fromSide = fe.fromSide
+                        m.toSide = fe.toSide
+                    end
+                    merged_edges[#merged_edges + 1] = m
+                    placed_edges[ex.id] = true
+                    new_snap.edges[ex.id] = canvasEdgeSnap(m, user_recolored, user_sided, false, user_labeled, user_ended)
+                else
+                    local prev = snap_edges[ex.id]
+                    local prev_d = snapDigest(prev)
+                    local user_touched = (type(prev) == "table" and (prev.uc or prev.us or prev.ul or prev.ue or prev.kept))
+                        or (prev_d and canvasEdgeDigest(ex) ~= prev_d)
+                    if user_touched then
+                        local me = (fn_id ~= ex.fromNode or tn_id ~= ex.toNode) and shallowCopy(ex) or ex
+                        if me ~= ex then me.fromNode, me.toNode = fn_id, tn_id end
+                        merged_edges[#merged_edges + 1] = me
+                        new_snap.edges[ex.id] = canvasEdgeSnap(me,
+                            type(prev) == "table" and prev.uc,
+                            type(prev) == "table" and prev.us,
+                            true, type(prev) == "table" and prev.ul,
+                            type(prev) == "table" and prev.ue)
+                    end
+                end
+            end
+        end
+    end
+
+    for __, fe in ipairs(fresh_edges) do
+        if fe.id and not placed_edges[fe.id] and kept_node_ids[fe.fromNode] and kept_node_ids[fe.toNode] then
+            local prev = snap_edges[fe.id]
+            -- same rule as the nodes above: without a cloud anchor, only an
+            -- edge still present in the local canvas counts as unsynced
+            if prev and not (keep_unsynced_local and (not local_edge_ids or local_edge_ids[fe.id])) then
+                new_snap.edges[fe.id] = prev
+            else
+                merged_edges[#merged_edges + 1] = fe
+                new_snap.edges[fe.id] = canvasEdgeSnap(fe,
+                    type(prev) == "table" and prev.uc,
+                    type(prev) == "table" and prev.us,
+                    type(prev) == "table" and prev.kept,
+                    type(prev) == "table" and prev.ul,
+                    type(prev) == "table" and prev.ue)
+            end
+        end
+    end
+
+    -- same rule for local-only edges: keep them only while both endpoints
+    -- are still in the merged canvas
+    if local_dec then
+        for __, le in ipairs(type(local_dec.edges) == "table" and local_dec.edges or {}) do
+            local id = type(le) == "table" and le.id
+            local lfn = type(le) == "table" and (id_remap[le.fromNode] or le.fromNode) or nil
+            local ltn = type(le) == "table" and (id_remap[le.toNode] or le.toNode) or nil
+            if id and not fresh_edge_by_id[id] and not cloud_edge_ids[id]
+                    and kept_node_ids[lfn] and kept_node_ids[ltn] then
+                local in_cloud_snap = type(cloud_snap) == "table"
+                    and type(cloud_snap.edges) == "table" and cloud_snap.edges[id] ~= nil
+                if not in_cloud_snap then
+                    local mle = (lfn ~= le.fromNode or ltn ~= le.toNode) and shallowCopy(le) or le
+                    if mle ~= le then mle.fromNode, mle.toNode = lfn, ltn end
+                    merged_edges[#merged_edges + 1] = mle
+                    local prev = type(local_snap) == "table" and type(local_snap.edges) == "table"
+                        and local_snap.edges[id] or nil
+                    if type(prev) == "table" then
+                        new_snap.edges[id] = shallowCopy(prev)
+                    else
+                        new_snap.edges[id] = canvasEdgeSnap(mle)
+                    end
+                end
+            end
+        end
+    end
+
+    -- A passage card's handwriting is a companion node (`td-cardink-<id>`)
+    -- sitting inside the card (`td-quote-<id>`): when the user drags the card
+    -- in Obsidian, move the handwriting by the same amount. A card ink the
+    -- user positioned by hand keeps its own place.
+    local merged_node_by_id = {}
+    for __, n in ipairs(merged_nodes) do
+        if type(n) == "table" and n.id then merged_node_by_id[n.id] = n end
+    end
+    for __, n in ipairs(merged_nodes) do
+        local item_id = type(n) == "table" and type(n.id) == "string"
+            and n.id:match("^td%-cardink%-(.+)$")
+        if item_id then
+            local fn_ink = fresh_node_by_id[n.id]
+            local fn_owner = fresh_node_by_id["td-quote-" .. item_id]
+            local m_owner = merged_node_by_id["td-quote-" .. item_id]
+            local cur_snap = new_snap.nodes[n.id]
+            local user_moved_ink = type(cur_snap) == "table" and cur_snap.ug == true
+            if fn_ink and fn_owner and m_owner and not user_moved_ink then
+                local dx = (tonumber(m_owner.x) or 0) - (tonumber(fn_owner.x) or 0)
+                local dy = (tonumber(m_owner.y) or 0) - (tonumber(fn_owner.y) or 0)
+                if dx ~= 0 or dy ~= 0 then
+                    n.x = (tonumber(n.x) or 0) + dx
+                    n.y = (tonumber(n.y) or 0) + dy
+                    if type(cur_snap) == "table" then
+                        -- store the shifted geometry, or the next merge reads
+                        -- it as a manual move and stops following the card
+                        cur_snap.d = canvasNodeDigest(n)
+                        cur_snap.g = canvasNodeGeom(n)
+                    end
+                end
+            end
+        end
+    end
+
+    return { nodes = merged_nodes, edges = merged_edges }, new_snap, { invalid_json = false }
+end
+
+--- After a merge based on the last uploaded snapshot, keep the "edited by
+-- the user" flags this device already knew about.
+function handwritten.carryCanvasFlags(snap, local_snap)
+    if type(snap) ~= "table" or type(local_snap) ~= "table" then return snap end
+    for section, flags in pairs({ nodes = { "ug", "uc", "ut" }, edges = { "uc", "us", "ul", "ue" } }) do
+        local from = type(local_snap[section]) == "table" and local_snap[section] or {}
+        for id, entry in pairs(type(snap[section]) == "table" and snap[section] or {}) do
+            local old = from[id]
+            if type(entry) == "table" and type(old) == "table" then
+                for __, k in ipairs(flags) do
+                    entry[k] = entry[k] or old[k]
+                end
+            end
+        end
+    end
+    return snap
+end
+
+--- Whether an on-disk `.canvas` or its snapshot carries user edits (custom
+-- nodes/edges, modified flags, or deleted board nodes/edges). Used to migrate
+-- legacy beta records written before `canvas_preserved` existed.
+function handwritten.canvasHasUserEdits(canvas_str, snap)
+    local sn = type(snap) == "table" and type(snap.nodes) == "table" and snap.nodes or nil
+    local se = type(snap) == "table" and type(snap.edges) == "table" and snap.edges or nil
+    if sn then
+        for __, v in pairs(sn) do
+            if type(v) == "table" and (v.ug or v.uc or v.ut or v.kept) then
+                return true
+            end
+        end
+    end
+    if se then
+        for __, v in pairs(se) do
+            if type(v) == "table" and (v.uc or v.us or v.ul or v.ue or v.kept) then
+                return true
+            end
+        end
+    end
+    local dec = decodeCanvas(canvas_str)
+    if not dec then
+        return false
+    end
+    local seen_n, seen_e = {}, {}
+    for __, n in ipairs(type(dec.nodes) == "table" and dec.nodes or {}) do
+        if type(n) == "table" and n.id then
+            if not isTdCanvasId(n.id) then return true end
+            seen_n[n.id] = true
+        end
+    end
+    for __, e in ipairs(type(dec.edges) == "table" and dec.edges or {}) do
+        if type(e) == "table" and e.id then
+            if not isTdCanvasId(e.id) then return true end
+            seen_e[e.id] = true
+        end
+    end
+    if sn then
+        for id in pairs(sn) do
+            if not seen_n[id] then return true end
+        end
+    end
+    if se then
+        for id in pairs(se) do
+            if not seen_e[id] then return true end
+        end
+    end
+    return false
+end
+
+--- Merge and atomically write a `.canvas` file. On invalid existing JSON, backs
+-- it up to `.bak.1` (safety copy, never touching parked `.bak`) and refuses to
+-- overwrite. `opts` is forwarded to mergeCanvas.
+function handwritten.writeCanvas(path, existing_str, fresh, prev_snap, opts)
+    local merged, new_snap, info = handwritten.mergeCanvas(existing_str, fresh, prev_snap, opts)
+    if not merged then
+        if type(existing_str) == "string" and existing_str ~= "" then
+            shared.keepSafety(path, existing_str)
+        end
+        logger.warn("tomedown: invalid canvas JSON, backed up to .bak.1:", path)
+        return false, prev_snap, nil, info
+    end
+    local encoded = handwritten.encodeCanvas(merged)
+    local on_disk = readFileBytes(path)
+    if on_disk == encoded then
+        return true, new_snap, encoded, { invalid_json = false, unchanged = true }
+    end
+    local target_dir = path:match("^(.*)/[^/]+$")
+    if target_dir then
+        util.makePath(target_dir)
+    end
+    local ok = shared.replaceFile(path, encoded)
+    return ok, new_snap, encoded, { invalid_json = false, unchanged = false }
 end
 
 return handwritten

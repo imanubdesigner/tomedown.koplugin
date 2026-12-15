@@ -2627,4 +2627,16 @@ do
         "snapshot digest: forwards snapshot_vault_rel and emits only image line")
 end
 
+-- hidden board (board in note "off"): the .txt carries no board either
+do
+    local book = { title = "Hidden", author = "Tester", annotations = {}, bookmarks = {},
+        board = { title = "Secret board", cards = { { kind = "quote", quote = "Hidden card text" } },
+            sketches = {} } }
+    T.check(T.contains(render.buildBookTxt(book, {}), "Hidden card text"), "txt shows a visible board")
+    book.board.hidden = true
+    local txt = render.buildBookTxt(book, {})
+    T.check(not T.contains(txt, "Secret board") and not T.contains(txt, "Hidden card text"),
+        "txt leaves out a hidden board")
+end
+
 T.finish("test_render")

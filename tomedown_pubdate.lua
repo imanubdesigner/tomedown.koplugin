@@ -201,15 +201,7 @@ function M.fromPdfInfo(meta)
     return M.parseDate(meta.creationDate)
 end
 
--- Big-endian unsigned integers out of a byte string, 0-based offsets.
-local function u16(s, o)
-    local a, b = s:byte(o + 1, o + 2)
-    if not b then
-        return nil
-    end
-    return a * 256 + b
-end
-
+-- Big-endian unsigned integer out of a byte string, 0-based offset.
 local function u32(s, o)
     local a, b, c, d = s:byte(o + 1, o + 4)
     if not d then
@@ -249,7 +241,7 @@ function M.fromMobi(head)
         return nil
     end
     local pos = exth + 12
-    for _i = 1, math.min(count, 500) do
+    for __ = 1, math.min(count, 500) do
         local rtype, rlen = u32(head, pos), u32(head, pos + 4)
         if not (rtype and rlen) or rlen < 8 then
             return nil
@@ -306,7 +298,7 @@ local function findEntry(rd, pred)
     if type(rd.entries) ~= "table" then
         return nil
     end
-    for _i, e in ipairs(rd.entries) do
+    for __, e in ipairs(rd.entries) do
         if type(e) == "table" and type(e.path) == "string" and pred(e.path) then
             return e.path
         end
@@ -418,9 +410,9 @@ function M.read(fp)
     if not reader then
         return nil
     end
-    local attr = lfs.attributes(fp)
-    local key = fp .. "\0" .. tostring(attr and attr.modification or "")
-        .. "\0" .. tostring(attr and attr.size or "")
+    local file_attr = lfs.attributes(fp)
+    local key = fp .. "\0" .. tostring(file_attr and file_attr.modification or "")
+        .. "\0" .. tostring(file_attr and file_attr.size or "")
     local cached = cache[key]
     if cached ~= nil then
         return cached or nil

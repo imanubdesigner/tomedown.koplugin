@@ -552,9 +552,8 @@ local function canonicalQuoteKey(quote_lines)
     local raw_content = {}
     local img_alt
     for idx, raw in ipairs(quote_lines) do
-        if not is_list_item and idx == #quote_lines and isEditorialAttrLine(raw) then
-            -- editorial attribution line at end of quote
-        else
+        -- skip editorial attribution line at end of quote
+        if is_list_item or idx ~= #quote_lines or not isEditorialAttrLine(raw) then
             if is_list_item and raw:find("^>%s%s+%- %*%*[^*\n]+:%*%*") then
                 break
             end
@@ -958,7 +957,8 @@ local function recoverSplit(disk_md, rendered)
     if not region then
         return nil
     end
-    local after, risky = 1, false
+    local after
+    local risky = false
     local bs = body:find("tomedown:begin", 1, true)
     if bs then
         local nl = body:find("\n", bs, true)

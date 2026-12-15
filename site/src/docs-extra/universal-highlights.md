@@ -184,6 +184,30 @@ If your device supports a stylus (e.g. Kindle Scribe, Kobo Sage/Elipsa, Android 
   <figcaption>Handwritten InkAway strokes drawn in KOReader alongside the exported vector SVG and <code>✍️ Handwritten note</code> metadata in Obsidian.</figcaption>
 </figure>
 
+## Ink Away boards & Obsidian Canvas
+
+When `ink-away.koplugin` is loaded in KOReader, **Settings → Notes & highlights → Board in note** (and **Current book → Format & layout → Notes & highlights → Board in note**) exports your book's Ink Away board alongside your highlights:
+
+- **Board section** *(default)* appends a `# 📌 Board` section at the end of the book note with passages (linked via `[[#^hl-...]]` block IDs when enabled in Obsidian Markdown), titles, sticky notes, red-string connections, images, and loose sketches (`Sketch`). Switch to **Inline with highlights** to place board items inline.
+- **Export Obsidian .canvas** generates a JSON Canvas 1.0 file alongside the `.md` (unlocking **Off (Canvas only)** when you want the board only on the canvas), preserving Ink Away coordinates (`0.5×` to `2×` scale), colors, connections (*Facing sides* or *Top pins*), handwriting SVGs, and vault subfolder links (**Folder inside the vault**, auto-detected from `.obsidian` when empty).
+- With **Keep my notes** enabled, 3-way canvas merging preserves your manual Obsidian card positions, sizes, colors, text edits, custom nodes/edges, and deletions across re-exports and cloud syncs.
+
+<figure class="doc-specimen">
+  <div class="doc-specimen-mat">
+    <div class="doc-specimen-head">
+      <span class="doc-specimen-label">Obsidian · Exported Ink Away .canvas</span>
+    </div>
+    <div class="doc-specimen-viewport">
+      <img src="../../../assets/obsidian/inkaway-board-canvas.png" alt="Ink Away board exported to Obsidian JSON Canvas showing linked passage cards, a handwritten yellow sticky note SVG, and connecting edges" loading="lazy" decoding="async" />
+    </div>
+  </div>
+  <figcaption>Ink Away board rendered in Obsidian as a native <code>.canvas</code> with linked passage cards, handwritten sticky note SVG, and connecting edges.</figcaption>
+</figure>
+
+<figure class="doc-device-figure doc-device-figure-wide">
+  <img src="{{base}}/assets/img/docs-33-board-section.svg" alt="Board in note and Obsidian .canvas settings submenu in KOReader" width="746" height="647" loading="lazy" decoding="async" />
+</figure>
+
 ## Area snapshots (equations, figures & regions)
 
 For equations, diagrams, or any region that does not extract cleanly as text, Tomedown exports crisp full-colour PNGs into `snapshots/` (customizable via **Settings → Export → File names & folders → Snapshots folder**):

@@ -331,9 +331,10 @@
               <div class="arch-copy">
                 <span class="arch-num">02 / VISUAL &amp; HANDWRITTEN FIDELITY</span>
                 <h3>Covers, stylus sketches, and area snapshots</h3>
-                <p>Export book covers, custom renamed KOReader highlight colors, freehand stylus strokes from <code>ink-away.koplugin</code> as crisp vector SVGs, and Zotero-style <strong>Capture area snapshot</strong> crops (plus per-highlight <strong>Snapshot</strong> toggles) across PDF, DjVu, CBZ, and EPUB.</p>
+                <p>Export book covers, custom renamed KOReader highlight colors, freehand stylus strokes and full <strong>Ink Away boards</strong> (as Markdown or optional native <strong>Obsidian <code>.canvas</code></strong>), and Zotero-style <strong>Capture area snapshot</strong> crops (plus per-highlight <strong>Snapshot</strong> toggles) across PDF, DjVu, CBZ, and EPUB.</p>
                 <div class="arch-meta">
                   <span>drawings/*.svg</span>
+                  <span>*.canvas</span>
                   <span>snapshots/*.png</span>
                   <span>covers/*.jpg</span>
                   <a href="{{base}}/docs/universal-highlights/">Highlight styles &rarr;</a>
@@ -549,6 +550,10 @@
               <details>
                 <summary>Can I capture equations, figures, or page areas as images?</summary>
                 <p>Yes. Use <strong>Tomedown → Capture area snapshot</strong> (also bindable under <em>Gesture manager → Reader</em>) to draw, move, and resize a rectangle on PDF, DjVu, CBZ, or EPUB pages and save it as a crisp PNG in <code>snapshots/</code>. On PDFs you can also tap the per-highlight <strong>Snapshot</strong> toggle, or switch <strong>Area snapshots</strong> between <em>Manual only</em> (default), <em>Auto (areas &amp; equations)</em>, and <em>All PDF highlights</em>.</p>
+              </details>
+              <details>
+                <summary>Does Tomedown export Ink Away boards and Obsidian Canvas files?</summary>
+                <p>Yes. When <code>ink-away.koplugin</code> is loaded in KOReader, <strong>Settings → Notes &amp; highlights → Board in note</strong> (and its per-book mirror) exports passages, sticky notes, titles, connections, images, and sketches into a <code># 📌 Board</code> section or inline, with optional <strong>Obsidian JSON Canvas (<code>.canvas</code>)</strong> output and 3-way layout preservation.</p>
               </details>
               <details>
                 <summary>Will re-exporting erase notes I wrote in my vault?</summary>

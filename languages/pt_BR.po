@@ -1491,3 +1491,66 @@ msgstr "Pasta sidecar não encontrada para a captura"
 
 msgid "Failed to capture area snapshot"
 msgstr "Falha ao capturar a área"
+
+msgid "Sticky note"
+msgstr "Nota adesiva"
+
+msgid "Card"
+msgstr "Cartão"
+
+msgid "Board"
+msgstr "Quadro"
+
+msgid "1 image card not exported"
+msgstr "1 cartão de imagem não exportado"
+
+msgid "%1 image cards not exported"
+msgstr "%1 cartões de imagem não exportados"
+
+msgid "Board section"
+msgstr "Seção do quadro"
+
+msgid "Inline with highlights"
+msgstr "Em linha com os destaques"
+
+msgid "Export Obsidian .canvas"
+msgstr "Exportar .canvas do Obsidian"
+
+msgid "Wait a few seconds or close the Ink Away board before exporting."
+msgstr "Aguarde alguns segundos ou feche o quadro do Ink Away antes de exportar."
+
+msgid "Canvas connections: %1"
+msgstr "Conexões do canvas: %1"
+
+msgid "Facing sides"
+msgstr "Lados opostos"
+
+msgid "Top pins"
+msgstr "Pinos no topo"
+
+msgid "Folder inside the vault"
+msgstr "Pasta dentro do vault"
+
+msgid "Folder inside the vault: %1"
+msgstr "Pasta dentro do vault: %1"
+
+msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
+msgstr "ex. Books/KOReader; deixe vazio para detectar de .obsidian"
+
+msgid "e.g. Books/KOReader; leave empty to follow the global setting"
+msgstr "ex. Books/KOReader; deixe vazio para seguir a configuração global"
+
+msgid "Board in note: %1"
+msgstr "Quadro na nota: %1"
+
+msgid "Off"
+msgstr "Desativado"
+
+msgid "Off (Canvas only)"
+msgstr "Desativada (somente canvas)"
+
+msgid "Canvas scale: %1"
+msgstr "Escala do canvas: %1"
+
+msgid "Sketch"
+msgstr "Esboço"

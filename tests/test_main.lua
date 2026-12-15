@@ -1291,10 +1291,10 @@ do
     T.check(index_group[7].checked_func() == true, "Reading now on by default")
 end
 
--- Notes & highlights: 15 static rows
+-- Notes & highlights: 15 rows by default (Board in note hidden without Ink Away)
 do
     local style_group = settings[3].sub_item_table
-    T.check(#style_group == 15, "notes & highlights rows: " .. #style_group)
+    T.check(#style_group == 15, "notes & highlights rows without Ink Away: " .. #style_group)
     T.check(type(style_group[1].text_func) == "function", "special marker row present")
     T.check(T.contains(style_group[1].text_func(), "Callout"),
         "special marker default Callout")
@@ -1311,11 +1311,36 @@ do
     T.check(style_group[10].checked_func() == false, "list-item highlights off by default")
     T.check(style_group[12].text == "Page bookmarks", "page bookmarks entry")
     T.check(style_group[12].checked_func() == false, "page bookmarks off by default")
+    T.check(style_group[13].text == "Handwritten notes", "handwritten notes stays visible without Ink Away")
     T.check(style_group[14].text_func() == "Area snapshots: Manual only", "area snapshots entry")
     T.check(style_group[15].text == "Book page", "book page submenu")
     local book_page = style_group[15].sub_item_table
     T.check(book_page[2].text == "Book cover image" and book_page[2].checked_func() == false,
         "book cover image sits in Book page and starts off")
+
+    -- With Ink Away loaded, Board in note appears between Handwritten notes and Area snapshots
+    ui[#ui + 1] = { name = "inkaway" }
+    local ia_group = settings[3].sub_item_table_func()
+    T.check(#ia_group == 16 and ia_group[14].text_func() == "Board in note: Board section",
+        "board export entry appears when Ink Away is present")
+    local board_rows = ia_group[14].sub_item_table_func()
+    T.check(#board_rows == 6 and board_rows[3].text == "Export Obsidian .canvas",
+        "board menu hides Off while the .canvas is off")
+    board_rows[3].callback() -- Export Obsidian .canvas on
+    board_rows = ia_group[14].sub_item_table_func()
+    T.check(#board_rows == 7 and board_rows[3].text_func() == "Off (Canvas only)"
+            and board_rows[4].text == "Export Obsidian .canvas",
+        "Off appears with the .canvas and sits next to the toggle")
+    T.check(board_rows[3].checked_func() == false,
+        "ticking the .canvas does not select Off on its own")
+    T.check(ia_group[14].text_func() == "Board in note: Board section + .canvas",
+        "board export entry reflects active .canvas toggle")
+    board_rows[4].callback() -- Export Obsidian .canvas off
+    T.check(ia_group[14].text_func() == "Board in note: Board section"
+            and #ia_group[14].sub_item_table_func() == 6,
+        "turning the .canvas off hides Off again")
+    ui[#ui] = nil
+    settings[3].sub_item_table = settings[3].sub_item_table_func()
 end
 
 -- ------------------------------- 5a3. deleting tags from every book
@@ -3277,7 +3302,7 @@ do
             and not T.contains(per_book_index, "## My notes..."),
         "15d: and not the global one")
     -- a note written in the index survives the next export of a book
-    index_file = io.open(INDEX_PATH, "wb")
+    local index_file = io.open(INDEX_PATH, "wb")
     if index_file then
         index_file:write(per_book_index .. "\nA note of mine\n")
         index_file:close()
@@ -5296,13 +5321,21 @@ do
             and bnh[10].key == "include_bookmarks"
             and bnh[11].key == "highlight_color"
             and bnh[13].key == "include_handwritten",
-        "28: Current book -> Notes & highlights hides snapshot_mode on reflowable books")
+        "28: Current book -> Notes & highlights omits Board in note when Ink Away is absent")
     ui.paging = {}
     local paged_bstyle = plugin:genBookStyleMenu(FILE)
     local paged_bnh = paged_bstyle[3].sub_item_table_func()
     T.check(#paged_bnh == 14 and paged_bnh[14].key == "snapshot_mode",
         "28: Current book -> Notes & highlights shows snapshot_mode on paged books")
     ui.paging = nil
+    ui[#ui + 1] = { name = "inkaway" }
+    local ia_bstyle = plugin:genBookStyleMenu(FILE)
+    local ia_bnh = ia_bstyle[3].sub_item_table_func()
+    T.check(#ia_bnh == 14
+            and ia_bnh[14].text_func() == "Board in note: Board section"
+            and #ia_bnh[14].sub_item_table == 7,
+        "28: Current book -> Notes & highlights appends Board in note when Ink Away is present")
+    ui[#ui] = nil
 
     -- Pin FILE to chapter_headings = "none", highlight_details = "none", include_bookmarks = true,
     -- block_ids = true, and special_marker = "highlight" via submenu callbacks
@@ -5431,7 +5464,7 @@ do
         T.check(book_fm_rows[14].key == "doi" and book_fm_rows[14].checked_func() == true,
             "28: book-specific custom key appears as checkbox in Current book")
         -- Verify 'doi' does NOT appear in Global or FILE2
-        local file2_fm_rows = plugin:genBookStyleMenu(FILE2)[6].sub_item_table
+        local file2_fm_rows = plugin:genBookStyleMenu(FILE2)[5].sub_item_table
         for __, r in ipairs(file2_fm_rows) do
             T.check(r.key ~= "doi", "28: book-only custom key doi does not leak to FILE2")
         end
@@ -6247,7 +6280,7 @@ do
         provider.downloadFile = function(url, local_path)
             local f = io.open(local_path, "w")
             if f then f:close() end -- WebDavApi creates empty file before http.request times out
-            if T.contains(url, util.urlEncode and BASE or "Impostors") or T.contains(url, "Impostors") then
+            if T.contains(url, BASE) or T.contains(url, "Impostors") then
                 return "wantread"
             end
             return saved_dl(url, local_path)
@@ -7055,6 +7088,218 @@ do
         plugin.openReader = saved_open
         end)()
     end
+end
+
+-- 36. Board & canvas: same rows in Global and Current book -> Notes & highlights
+do
+    local shared = require("tomedown_shared")
+    local saved_export = store.tomedown.board_export
+    local saved_canvas = store.tomedown.board_canvas
+    local saved_scale = store.tomedown.board_canvas_scale
+    local saved_records = store.tomedown.exports
+    shared.clearBookStyleOverrides(FILE)
+
+    store.tomedown.board_export, store.tomedown.board_canvas = nil, nil
+    store.tomedown.board_canvas_scale = nil
+    store.tomedown.board_canvas_edges = nil
+    store.tomedown.board_canvas_vault_folder = nil
+
+    local function findGlobalBoardRow()
+        for __, row in ipairs(plugin:genSettingsMenu()[3].sub_item_table_func()) do
+            if row.text_func and row.text_func():find("Board in note", 1, true) == 1 then
+                return row
+            end
+        end
+        return nil
+    end
+    local function findBookBoardRow(target_file)
+        for __, row in ipairs(plugin:genBookStyleMenu(target_file or FILE)) do
+            if row.key == "book_notes_highlights" then
+                for __, item in ipairs(row.sub_item_table_func()) do
+                    if item.text_func and item.text_func():find("Board in note", 1, true) == 1 then
+                        return item
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    -- 36a. Visibility gating: tied strictly to the Ink Away plugin being loaded
+    T.check(findGlobalBoardRow() == nil and findBookBoardRow(FILE) == nil,
+        "36a: Board in note hidden in Global and Current book when Ink Away is not loaded")
+
+    -- Leftover global/per-book settings, ink away folder, and sidecar links do not show the row
+    -- once Ink Away is disabled or uninstalled
+    store.tomedown.board_canvas = true
+    shared.setBookStyleOverride(FILE, "board_export", "inline")
+    local saved_data_dir = DataStorage.data_dir
+    local sync_root = saved_data_dir .. "/test_inkaway_menu_sync"
+    T.rmrf(sync_root)
+    lfs.mkdir(sync_root)
+    DataStorage.data_dir = sync_root
+    lfs.mkdir(sync_root .. "/ink away")
+    local linked_book = sync_root .. "/Linked.epub"
+    local lf = io.open(linked_book, "wb"); lf:write("epub"); lf:close()
+    lfs.mkdir(linked_book .. ".sdr")
+    local sf = io.open(linked_book .. ".sdr/inkaway.lua", "wb")
+    sf:write('return { board = "/tmp/boards/demo.inkaway" }\n'); sf:close()
+    T.check(findGlobalBoardRow() == nil
+            and findBookBoardRow(FILE) == nil
+            and findBookBoardRow(linked_book) == nil,
+        "36a: leftover board settings, ink away folder, or sidecar link stay hidden without Ink Away")
+    store.tomedown.board_canvas = nil
+    shared.clearBookStyleOverrides(FILE)
+    DataStorage.data_dir = saved_data_dir
+    T.rmrf(sync_root)
+
+    -- Mount Ink Away widget on ui: row appears in both Global and Current book
+    ui[#ui + 1] = { name = "inkaway" }
+    local board_row = findGlobalBoardRow()
+    local board_menu = board_row and board_row.sub_item_table
+    T.check(board_row ~= nil and findBookBoardRow(FILE) ~= nil,
+        "36a: Board in note appears in Global and Current book once Ink Away is loaded")
+    T.check(board_menu and #board_menu == 6,
+        "36: global board rows without Off (section, inline, canvas, scale, connections, folder)")
+    board_menu[3].callback() -- Export Obsidian .canvas on
+    T.check(store.tomedown.board_canvas == true and store.tomedown.board_export == nil,
+        "36: global .canvas toggle on leaves the mode alone")
+    board_menu = board_row.sub_item_table_func()
+    T.check(#board_menu == 7 and board_menu[3].text_func() == "Off (Canvas only)"
+            and board_menu[3].checked_func() == false,
+        "36: global Off appears with the canvas and starts unselected")
+    local g_scale_ok = true
+    for __, sr in ipairs(board_menu[5].sub_item_table_func()) do
+        if sr.keep_menu_open ~= true then g_scale_ok = false end
+    end
+    local g_edges_ok = true
+    for __, er in ipairs(board_menu[6].sub_item_table) do
+        if er.keep_menu_open ~= true then g_edges_ok = false end
+    end
+    T.check(board_menu[1].keep_menu_open == true
+            and board_menu[2].keep_menu_open == true
+            and board_menu[3].keep_menu_open == true
+            and g_scale_ok and g_edges_ok,
+        "36: global board/canvas radio items set keep_menu_open = true")
+    board_menu[3].callback() -- Off
+    T.check(store.tomedown.board_export == "off" and store.tomedown.board_canvas == true
+            and board_row.text_func() == "Board in note: Off (Canvas only)",
+        "36: global Off + .canvas is canvas only")
+    board_menu[4].callback() -- canvas back off
+    T.check(store.tomedown.board_export == "section",
+        "36: hiding the canvas clears the stale Off")
+    T.check(#board_row.sub_item_table_func() == 6
+            and board_row.text_func() == "Board in note: Board section",
+        "36: global Off row disappears with the canvas")
+
+    store.tomedown.board_export, store.tomedown.board_canvas = nil, nil
+    store.tomedown.board_canvas_scale = 1.5
+    store.tomedown.exports = { [FILE] = { hash = "x" }, ["/books/other.epub"] = { hash = "y" } }
+    local function bookBoard()
+        for __, row in ipairs(plugin:genBookStyleMenu(FILE)) do
+            if row.key == "book_notes_highlights" then
+                return row.sub_item_table_func()
+            end
+        end
+    end
+    local group = bookBoard()
+    T.check(group[14].text_func() == "Board in note: Board section"
+            and group[14].mandatory_func and group[14].mandatory_func() == "Global"
+            and #group[14].sub_item_table_func() == 7,
+        "36: per-book Board in note opens Follow global plus the six global rows")
+    local menu = group[14].sub_item_table_func()
+    T.check(menu[1].text == "Follow global setting" and menu[1].checked_func() == true
+            and menu[2].checked_func() == false and menu[3].checked_func() == false,
+        "36: per-book board starts on Follow global without checking inherited mode radio")
+    menu[4].callback() -- Export Obsidian .canvas on
+    group = bookBoard()
+    menu = group[14].sub_item_table_func()
+    T.check(shared.getBookStyleOverride(FILE, "board_canvas") == true
+            and shared.getBookStyleOverride(FILE, "board_export") == nil
+            and group[14].mandatory_func() == "Custom"
+            and #menu == 8,
+        "36: per-book .canvas toggle on leaves the mode alone and marks row Custom")
+    T.check(menu[4].text_func() == "Off (Canvas only)" and menu[4].checked_func() == false
+            and menu[1].checked_func() == false
+            and menu[2].checked_func() == true and menu[3].checked_func() == false,
+        "36: per-book Off appears unselected while inherited Board section stays checked")
+    local b_scale_ok = true
+    for __, sr in ipairs(menu[6].sub_item_table_func()) do
+        if sr.keep_menu_open ~= true then b_scale_ok = false end
+    end
+    local b_edges_ok = true
+    for __, er in ipairs(menu[7].sub_item_table) do
+        if er.keep_menu_open ~= true then b_edges_ok = false end
+    end
+    T.check(menu[2].keep_menu_open == true
+            and menu[3].keep_menu_open == true
+            and menu[4].keep_menu_open == true
+            and b_scale_ok and b_edges_ok,
+        "36: per-book board/canvas radio items set keep_menu_open = true")
+    menu[4].callback() -- Off
+    group = bookBoard()
+    menu = group[14].sub_item_table_func()
+    T.check(shared.getBookStyleOverride(FILE, "board_export") == "off"
+            and store.tomedown.board_export == nil and store.tomedown.board_canvas == nil,
+        "36: per-book Off writes the override only")
+    T.check(group[14].text_func() == "Board in note: Off (Canvas only)"
+            and menu[1].checked_func() == false
+            and menu[4].checked_func() == true
+            and menu[2].checked_func() == false and menu[3].checked_func() == false,
+        "36: per-book parent row mirrors the state, Follow global unchecks, only Off is checked")
+    T.check(store.tomedown.exports[FILE].hash == nil
+            and store.tomedown.exports["/books/other.epub"].hash == "y",
+        "36: per-book Off invalidates this book only")
+
+    local scale_row = menu[6].sub_item_table_func()
+    T.check(#scale_row == 5, "36: per-book scale has no Follow global row of its own")
+    scale_row[1].callback() -- 0.5
+    T.check(shared.getBoardCanvasScale(FILE) == 0.5, "36: per-book scale 0.5")
+    scale_row[5].callback() -- 2
+    T.check(shared.getBoardCanvasScale(FILE) == 2 and shared.getBoardCanvasScale() == 1.5,
+        "36: per-book scale 2 leaves the global value")
+
+    local edges_row = menu[7].sub_item_table
+    edges_row[2].callback() -- top pins
+    T.check(shared.getBoardCanvasEdges(FILE) == "top",
+        "36: per-book connections top pins")
+
+    shared.setBoardCanvasVaultFolder("Study/BookOnly", FILE)
+    T.check(shared.getBoardCanvasVaultFolder(FILE) == "Study/BookOnly"
+            and shared.getBoardCanvasVaultFolder() == ""
+            and menu[8].text_func() == "Folder inside the vault: Study/BookOnly",
+        "36: per-book Folder inside the vault override updates row text and leaves global empty")
+
+    menu = group[14].sub_item_table_func()
+    menu[5].callback() -- canvas off
+    group = bookBoard()
+    menu = group[14].sub_item_table_func()
+    T.check(shared.getBookStyleOverride(FILE, "board_canvas") == false
+            and shared.getBookStyleOverride(FILE, "board_export") == "section"
+            and menu[2].checked_func() == true
+            and #menu == 7 and menu[4].text == "Export Obsidian .canvas"
+            and group[14].text_func() == "Board in note: Board section",
+        "36: per-book canvas off clears Off and hides its row")
+
+    menu[1].callback() -- Follow global setting
+    group = bookBoard()
+    menu = group[14].sub_item_table_func()
+    T.check(menu[1].checked_func() == true
+            and menu[2].checked_func() == false and menu[3].checked_func() == false
+            and group[14].mandatory_func() == "Global"
+            and shared.getBookStyleOverride(FILE, "board_canvas") == nil
+            and shared.getBookStyleOverride(FILE, "board_export") == nil
+            and shared.getBookStyleOverride(FILE, "board_canvas_scale") == nil
+            and shared.getBookStyleOverride(FILE, "board_canvas_edges") == nil
+            and shared.getBookStyleOverride(FILE, "board_canvas_vault_folder") == nil,
+        "36: Follow global setting clears every board override of the book")
+
+    ui[#ui] = nil
+    shared.clearBookStyleOverrides(FILE)
+    store.tomedown.board_export = saved_export
+    store.tomedown.board_canvas = saved_canvas
+    store.tomedown.board_canvas_scale = saved_scale
+    store.tomedown.exports = saved_records
 end
 
 T.finish("test_main")

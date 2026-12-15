@@ -1491,3 +1491,66 @@ msgstr "Sidecar-Ordner für Snapshot nicht gefunden"
 
 msgid "Failed to capture area snapshot"
 msgstr "Aufnahme des Bereichs-Snapshots fehlgeschlagen"
+
+msgid "Sticky note"
+msgstr "Haftnotiz"
+
+msgid "Card"
+msgstr "Karte"
+
+msgid "Board"
+msgstr "Board"
+
+msgid "1 image card not exported"
+msgstr "1 Bildkarte nicht exportiert"
+
+msgid "%1 image cards not exported"
+msgstr "%1 Bildkarten nicht exportiert"
+
+msgid "Board section"
+msgstr "Board-Abschnitt"
+
+msgid "Inline with highlights"
+msgstr "Inline bei Markierungen"
+
+msgid "Export Obsidian .canvas"
+msgstr "Obsidian-.canvas exportieren"
+
+msgid "Wait a few seconds or close the Ink Away board before exporting."
+msgstr "Warte ein paar Sekunden oder schließe das Ink-Away-Board vor dem Export."
+
+msgid "Canvas connections: %1"
+msgstr "Canvas-Verbindungen: %1"
+
+msgid "Facing sides"
+msgstr "Zugewandte Seiten"
+
+msgid "Top pins"
+msgstr "Obere Pins"
+
+msgid "Folder inside the vault"
+msgstr "Ordner im Vault"
+
+msgid "Folder inside the vault: %1"
+msgstr "Ordner im Vault: %1"
+
+msgid "e.g. Books/KOReader; leave empty to detect from .obsidian"
+msgstr "z. B. Books/KOReader; leer lassen für automatische Erkennung über .obsidian"
+
+msgid "e.g. Books/KOReader; leave empty to follow the global setting"
+msgstr "z. B. Books/KOReader; leer lassen, um der globalen Einstellung zu folgen"
+
+msgid "Board in note: %1"
+msgstr "Board in der Notiz: %1"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Off (Canvas only)"
+msgstr "Aus (nur Canvas)"
+
+msgid "Canvas scale: %1"
+msgstr "Canvas-Maßstab: %1"
+
+msgid "Sketch"
+msgstr "Skizze"

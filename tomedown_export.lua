@@ -463,9 +463,65 @@ function M:assignHandwrittenChapters(hw, annotations)
 end
 
 -- collects handwritten/stylus annotations from .sdr and DocSettings
-function M:cleanHandwritten(file, ds, raw, document, toc_module)
+local function boardKindLabel(kind)
+    if kind == "title" then return _("Title") end
+    if kind == "note" then return _("Sticky note") end
+    return _("Card")
+end
+
+local function formatBoardTies(ties)
+    if type(ties) ~= "table" or #ties == 0 then
+        return nil
+    end
+    local lines = {}
+    for __, tie in ipairs(ties) do
+        local target = tie.to_text
+            or (tie.to_kind == "ink" and _("Sketch"))
+            or (tie.to_handwritten and _("Handwritten note"))
+            or boardKindLabel(tie.to_kind)
+        local suffix = tie.label and (": " .. tie.label) or ""
+        lines[#lines + 1] = "↔ “" .. target .. "”" .. suffix
+    end
+    return table.concat(lines, "\n")
+end
+
+-- "Handwritten notes" off: the drawings go, the Ink Away board stays.
+-- Image cards are kept whole; a card with ink keeps its typed text, quote
+-- and strings; loose handwriting and ink-only entries are dropped. The
+-- items are copied because Handwritten.collect may serve them from a cache.
+local function withoutInk(items)
+    local out = {}
+    for __, item in ipairs(items) do
+        if item.board and item.board_kind == "image" then
+            out[#out + 1] = item
+        elseif item.board and item.board_kind ~= "ink" then
+            if not (item.drawing_strokes or item.drawing_source) then
+                out[#out + 1] = item
+            else
+                local has_text = trim(item.quote) or trim(item.note)
+                    or (item.board_ties and #item.board_ties > 0)
+                local is_merge = item.merge_hl_dt or item.merge_hl_pos
+                if has_text or is_merge then
+                    local copy = {}
+                    for k, v in pairs(item) do copy[k] = v end
+                    copy.drawing_strokes, copy.drawing_source, copy.drawing_digest = nil, nil, nil
+                    if is_merge and not has_text then
+                        copy.board_dup_only = true
+                    end
+                    out[#out + 1] = copy
+                end
+            end
+        end
+    end
+    return out
+end
+
+function M:cleanHandwritten(file, ds, raw, document, toc_module, opts)
     local out = {}
     local items = Handwritten.collect(file, ds, raw, document, toc_module)
+    if opts and opts.no_ink and type(items) == "table" then
+        items = withoutInk(items)
+    end
     if type(items) ~= "table" or #items == 0 then
         return out
     end
@@ -478,9 +534,40 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
         end
         local pageno = tonumber(item.pageno) or 0
         local drawing_id = item.drawing_id or ("note-" .. tostring(idx))
+        -- a board passage is a quote, not a drawing: it reads like a highlight;
+        -- text-only board sticky notes/titles also render as text with a pin
+        local quote = trim(item.quote)
+        local item_note = trim(item.note)
+        local tie_text = formatBoardTies(item.board_ties)
+        local combined_note
+        if item_note and tie_text then
+            combined_note = item_note .. "\n" .. tie_text
+        else
+            combined_note = item_note or tie_text
+        end
+        local is_board_text = item.board and not quote
+            and not item.drawing_source and not item.drawing_strokes
+            and not item.merge_hl_dt and not item.merge_hl_pos
+        local is_board_merge = item.board and not quote
+            and not item.drawing_source and not item.drawing_strokes
+            and (item.merge_hl_dt ~= nil or item.merge_hl_pos ~= nil)
+        local out_text = quote
+        local out_note = combined_note
+        if is_board_text then
+            if item_note then
+                out_text = "📌 " .. item_note
+                out_note = tie_text
+            else
+                out_text = "📌 " .. (item.board_kind == "title" and _("Title") or _("Sticky note"))
+                out_note = tie_text
+            end
+        elseif is_board_merge then
+            out_text = trim(item.merge_quote) or ("📌 " .. _("Sticky note"))
+            out_note = combined_note
+        end
         out[#out + 1] = {
-            text = _("Handwritten note"),
-            note = trim(item.note),
+            text = out_text or (item.board_kind == "ink" and _("Sketch") or _("Handwritten note")),
+            note = out_note,
             chapter = trim(item.chapter),
             page = pageLabel(item),
             date = render.fmtDateTime(datetime),
@@ -488,7 +575,20 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             sort_page = pageno,
             sort_time = tostring(datetime or ""),
             special = item.special or nil,
-            handwritten = true,
+            handwritten = (quote == nil and not is_board_text and not is_board_merge),
+            board = item.board,
+            board_item_id = item.board_item_id,
+            board_kind = item.board_kind,
+            board_body = item_note,
+            board_quote = quote or trim(item.merge_quote),
+            board_dup_only = item.board_dup_only,
+            board_title = item.board_title,
+            board_images = item.board_images,
+            board_order = item.board_order,
+            board_ties = item.board_ties,
+            board_label = item.board_label,
+            merge_hl_dt = item.merge_hl_dt,
+            merge_hl_pos = item.merge_hl_pos,
             drawing_source = item.drawing_source,
             drawing_strokes = item.drawing_strokes,
             drawing_width = item.drawing_width,
@@ -496,7 +596,8 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module)
             drawing_ext = item.drawing_ext or "png",
             drawing_id = drawing_id,
             drawing_digest = item.drawing_digest,
-            id_seed = item.datetime or ("hw:" .. tostring(drawing_id)),
+            id_seed = item.board and ("board:" .. tostring(drawing_id))
+                or item.datetime or ("hw:" .. tostring(drawing_id)),
             id_pos = pos or ("p:" .. tostring(pageno)),
             id_text = "handwritten:" .. tostring(drawing_id),
         }
@@ -515,9 +616,8 @@ function M:cleanBookmarks(raw, skip_pencil_notes)
         if type(item) == "table" and not item.deleted
             and item.page ~= nil and not (item.pos0 and item.pos1) then
             local note = trim(item.note) or trim(item.text)
-            if skip_pencil_notes and note and Handwritten.isPencilBookmarkNote(note) then
-                -- already exported as a visual handwritten annotation
-            else
+            -- skip pencil bookmark notes already exported as visual handwritten annotations
+            if not (skip_pencil_notes and note and Handwritten.isPencilBookmarkNote(note)) then
                 if note and note:match("^@ %d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d$") then
                     note = nil
                 end
@@ -594,13 +694,13 @@ local function bookinfoMeta(fields, tags)
     return table.concat(parts, "\31")
 end
 
-local function hashBook(title, author, annotations, meta, bookmarks)
+local function hashBook(title, author, annotations, meta, bookmarks, board)
     local parts = {
         -- render format version: bumping it makes every stored hash stale,
         -- so the next export rewrites all the .md files with the new layout
         -- (render options stay out of here on purpose, see
         -- invalidateExportHashes)
-        "fmt:8",
+        "fmt:9",
         "title:" .. tostring(title or ""),
         "author:" .. tostring(author or ""),
         "count:" .. tostring(#annotations),
@@ -639,6 +739,33 @@ local function hashBook(title, author, annotations, meta, bookmarks)
             tostring(b.page or ""),
             tostring(b.text or ""),
         }, "\31")
+    end
+    if type(board) == "table" then
+        parts[#parts + 1] = "bd:" .. tostring(board.title or "") .. "\31" .. tostring(board.images or 0)
+        if board.hidden then
+            parts[#parts + 1] = "bdh"
+        end
+        for __, c in ipairs(board.cards or {}) do
+            local tie_parts = {}
+            for ___, t in ipairs(c.ties or {}) do
+                tie_parts[#tie_parts + 1] = tostring(t.to or "") .. ":"
+                    .. tostring(t.to_text or t.to_kind or "") .. ":" .. tostring(t.label or "")
+            end
+            parts[#parts + 1] = "bdc:" .. table.concat({
+                tostring(c.kind or ""),
+                tostring(c.quote or ""),
+                tostring(c.text or ""),
+                tostring(c.hl_id_seed or ""),
+                table.concat(tie_parts, "\30"),
+                tostring(c.drawing_id or ""),
+                tostring(c.drawing_digest or ""),
+                -- the image card's name is its Markdown alt text
+                tostring(c.label or ""),
+            }, "\31")
+        end
+        for __, sk in ipairs(board.sketches or {}) do
+            parts[#parts + 1] = "bds:" .. tostring(sk.drawing_id or "") .. ":" .. tostring(sk.drawing_digest or "")
+        end
     end
     return md5(table.concat(parts, "\n"))
 end
@@ -847,19 +974,107 @@ function M:buildBook(file, live_annotations)
             end
             local annotations = self:cleanAnnotations(raw, shared.getSnapshotMode(file))
             local include_hw = getIncludeHandwritten(file)
-            local hw = include_hw
-                and self:cleanHandwritten(file, ds, raw, open and open.document, open and open.toc)
+            -- the board does not depend on "Handwritten notes": a linked
+            -- board is collected even with the ink switched off
+            local hw = (include_hw or Handwritten.findBoardPath(file))
+                and self:cleanHandwritten(file, ds, raw, open and open.document, open and open.toc,
+                    { no_ink = not include_hw })
                 or {}
+            local board
             if #hw > 0 then
                 self:assignHandwrittenChapters(hw, annotations)
+                local board_mode = shared.getBoardExport(file)
+                -- "off" keeps the board out of the note; its cards are still
+                -- gathered for the .canvas and its drawings
+                local board_section = board_mode ~= "inline"
+                local board_wanted = board_mode ~= "off" or shared.getBoardCanvas(file)
+                local board_raw, board_title, board_images = {}, nil, nil
+                local remaining_hw = {}
                 for __, h in ipairs(hw) do
+                    if h.board then
+                        if not board_title and h.board_title then board_title = h.board_title end
+                        if not board_images and h.board_images then board_images = h.board_images end
+                    end
+                    if board_section and h.board then
+                        if (h.merge_hl_dt or h.merge_hl_pos) and not h.drawing_strokes and not h.drawing_source then
+                            for ___, a in ipairs(annotations) do
+                                if (h.merge_hl_dt and a.id_seed == h.merge_hl_dt)
+                                        or (h.merge_hl_pos and a.id_pos == h.merge_hl_pos) then
+                                    h.hl_id_seed = a.id_seed
+                                    break
+                                end
+                            end
+                        end
+                        board_raw[#board_raw + 1] = h
+                    elseif not h.board_dup_only then
+                        local merged = false
+                        if (h.merge_hl_dt or h.merge_hl_pos) and not h.drawing_strokes and not h.drawing_source and h.note then
+                            for ___, a in ipairs(annotations) do
+                                if (h.merge_hl_dt and a.id_seed == h.merge_hl_dt)
+                                        or (h.merge_hl_pos and a.id_pos == h.merge_hl_pos) then
+                                    a.note = a.note and (a.note .. "\n" .. h.note) or h.note
+                                    merged = true
+                                    break
+                                end
+                            end
+                        end
+                        if not merged then
+                            remaining_hw[#remaining_hw + 1] = h
+                        end
+                    end
+                end
+                if board_section and board_wanted
+                        and (#board_raw > 0 or (board_images and board_images > 0)) then
+                    table.sort(board_raw, function(a, b)
+                        local oa, ob = a.board_order or 1e9, b.board_order or 1e9
+                        if oa ~= ob then return oa < ob end
+                        -- keep a card's text entry before its attached ink drawing
+                        return (not a.handwritten) and b.handwritten
+                    end)
+                    local cards, sketches = {}, {}
+                    for __, h in ipairs(board_raw) do
+                        if h.board_kind == "ink" then
+                            sketches[#sketches + 1] = h
+                        else
+                            cards[#cards + 1] = {
+                                item_id = h.board_item_id,
+                                kind = h.board_kind,
+                                quote = h.board_quote,
+                                text = h.board_body,
+                                label = h.board_label,
+                                ties = h.board_ties,
+                                hl_id_seed = h.hl_id_seed,
+                                handwritten = h.handwritten,
+                                drawing_id = h.drawing_id,
+                                drawing_strokes = h.drawing_strokes,
+                                drawing_source = h.drawing_source,
+                                drawing_width = h.drawing_width,
+                                drawing_height = h.drawing_height,
+                                drawing_ext = h.drawing_ext,
+                                drawing_digest = h.drawing_digest,
+                                id_seed = h.id_seed,
+                            }
+                        end
+                    end
+                    board = {
+                        title = board_title,
+                        cards = cards,
+                        sketches = sketches,
+                        images = board_images,
+                        hidden = board_mode == "off" or nil,
+                    }
+                end
+                for __, h in ipairs(remaining_hw) do
                     annotations[#annotations + 1] = h
                 end
                 sortAnnotationItems(annotations)
             end
             local bookmarks = getIncludeBookmarks(file)
-                and self:cleanBookmarks(raw, #hw > 0) or {}
-            if #annotations > 0 or #bookmarks > 0 then
+                and self:cleanBookmarks(raw, include_hw and #hw > 0) or {}
+            local prev_rec = getSetting("exports", {})[file]
+            local had_export = type(prev_rec) == "table"
+                and type(prev_rec.base) == "string" and prev_rec.base ~= ""
+            if #annotations > 0 or #bookmarks > 0 or board ~= nil or had_export then
                 -- the open book's props are the ones KOReader read from
                 -- the file; the .sdr copy is the last flush and may not
                 -- know the series yet
@@ -1000,8 +1215,9 @@ function M:buildBook(file, live_annotations)
                     count = #annotations,
                     annotations = annotations,
                     bookmarks = bookmarks,
+                    board = board,
                     exported = os.date("%Y-%m-%d"),
-                    hash = hashBook(title, author, annotations, meta, bookmarks),
+                    hash = hashBook(title, author, annotations, meta, bookmarks, board),
                 }
             end
         end
@@ -1160,18 +1376,26 @@ function M:buildDigestBooks(opts)
                 book = nil
             end
             if book and book.annotations and #book.annotations > 0 then
-                if getIncludeHandwritten(file) then
-                    local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, {
-                        prune = true,
-                        queued_paths = queued_paths,
-                        uploaded_assets = uploaded_assets,
-                        pending_uploads = pending_uploads,
-                    })
-                    for __, p in ipairs(hw or {}) do
-                        if not seen_drawings[p] then
-                            seen_drawings[p] = true
-                            drawings[#drawings + 1] = p
-                        end
+                -- board images are not ink, so they are written either way;
+                -- with "Handwritten notes" off nothing old is pruned
+                local digest_cpath = dir .. "/" .. book.base .. ".canvas"
+                local digest_keep_names = Handwritten.canvasReferencedNames(
+                    readIfExists(digest_cpath))
+                Handwritten.canvasReferencedNames(
+                    readIfExists(digest_cpath .. ".bak"), digest_keep_names)
+                local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, {
+                    prune = getIncludeHandwritten(file),
+                    keep_stale = Handwritten.hasBoardLink(file)
+                        and not Handwritten.findBoardPath(file),
+                    keep_names = digest_keep_names,
+                    queued_paths = queued_paths,
+                    uploaded_assets = uploaded_assets,
+                    pending_uploads = pending_uploads,
+                })
+                for __, p in ipairs(hw or {}) do
+                    if not seen_drawings[p] then
+                        seen_drawings[p] = true
+                        drawings[#drawings + 1] = p
                     end
                 end
                 local snap_mode = shared.getSnapshotMode(file)
@@ -1470,9 +1694,29 @@ function M:runExport(files, opts)
                 local write_md = export_fmt ~= "txt"
                 local write_txt = export_fmt == "txt" or export_fmt == "both"
                 local txt_path = dir .. "/" .. book.base .. ".txt"
+                local canvas_wanted = write_md and shared.getBoardCanvas(file)
+                local canvas_bd_path = canvas_wanted and Handwritten.findBoardPath(file) or nil
+                local canvas_bd_sig
+                if canvas_bd_path then
+                    local attr = lfs.attributes(canvas_bd_path)
+                    if type(attr) == "table" then
+                        canvas_bd_sig = tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)
+                    end
+                end
+                local old_cpath = record and record.base and record.base ~= book.base
+                    and (dir .. "/" .. record.base .. ".canvas") or nil
+                local canvas_clear_stale = canvas_wanted and not canvas_bd_path
+                    and record and record.canvas_src ~= nil
+                    and not Handwritten.hasBoardLink(file)
+                    and (lfs.attributes(dir .. "/" .. book.base .. ".canvas", "mode") == "file"
+                        or (old_cpath and lfs.attributes(old_cpath, "mode") == "file"))
+                local want_canvas_path = canvas_bd_path and (dir .. "/" .. book.base .. ".canvas") or nil
                 if opts.only_updated and record and record.hash == book.hash
+                    and not canvas_clear_stale
                     and (not write_md or lfs.attributes(md_path))
-                    and (not write_txt or lfs.attributes(txt_path)) then
+                    and (not write_txt or lfs.attributes(txt_path))
+                    and (not want_canvas_path
+                        or (lfs.attributes(want_canvas_path) and record.canvas_src == canvas_bd_sig)) then
                     skipped = skipped + 1
                 else
                     local md_dir = md_path:match("^(.*)/[^/]+$")
@@ -1491,21 +1735,27 @@ function M:runExport(files, opts)
                     if book_cover and book.base:find("/", 1, true) then
                         book_cover = "../" .. book_cover
                     end
-                    local hw_written = (write_md and getIncludeHandwritten(file))
-                        and Handwritten.ensureDrawings(book, dir, current_drawings, {
-                            prune = true,
-                            force = opts.force,
-                            queued_paths = queued_paths,
-                            uploaded_assets = book_uploaded_assets,
-                            pending_uploads = pending_uploads,
-                        }) or {}
+                    local hw_written, hw_active, hw_has_vector = {}, nil, false
+                    if write_md then
+                        hw_written, hw_active, hw_has_vector = Handwritten.ensureDrawings(
+                            book, dir, current_drawings, {
+                                prune = getIncludeHandwritten(file),
+                                keep_stale = Handwritten.hasBoardLink(file)
+                                    and not Handwritten.findBoardPath(file),
+                                defer_prune = true,
+                                force = opts.force,
+                                queued_paths = queued_paths,
+                                uploaded_assets = book_uploaded_assets,
+                                pending_uploads = pending_uploads,
+                            })
+                    end
                     local snap_mode = shared.getSnapshotMode(file)
                     local snap_written, snap_failed = {}, false
                     if write_md then
-                        local open = self:openReader(file)
+                        local snap_open = self:openReader(file)
                         snap_written, snap_failed = Snapshot.ensure(book, dir, current_snapshots, {
                             mode = snap_mode,
-                            document = open and open.document or nil,
+                            document = snap_open and snap_open.document or nil,
                             sdr_dir = Handwritten.getSidecarDir(file),
                             prune = true,
                             force = opts.force,
@@ -1646,35 +1896,46 @@ function M:runExport(files, opts)
                                     custom_owned[f.key:lower()] = true
                                 end
                             end
-                            local merged, info = merge.apply(old, md,
+                            local merged, merge_info = merge.apply(old, md,
                                 record and record.regions,
                                 { mode = mode, notes_title = getNotesTitle(file),
                                   bookinfo = book.imported,
                                   custom_owned = custom_owned })
                             content = merged
-                            if restored or recovered then
-                                -- the parked file stays in .bak as it is: it is
-                                -- replaced only when preserve goes off again
-                                -- with whatever the file holds by then
-                            elseif info.backup
-                                    and not ownCopy(record and record.disk, old) then
-                                -- the reader had written inside the block (or
-                                -- the file has to be rebuilt from scratch): the
-                                -- previous file is kept whole, as the safety
-                                -- copy, before the rebuilt one replaces it
-                                if keepSafety(md_path, old) then
-                                    backups = backups + 1
-                                else
-                                    hold = hold_msg
-                                end
-                            elseif not preserve and isZoned(old) then
-                                -- the book goes from zoned to plain, which is
-                                -- what turning preserve off does: the file is
-                                -- parked in .bak until preserve comes back
-                                if parkZone(md_path, old) then
-                                    backups = backups + 1
-                                else
-                                    hold = hold_msg
+                            -- when restored or recovered, the parked file stays in .bak as it is:
+                            -- it is replaced only when preserve goes off again
+                            if not restored and not recovered then
+                                if merge_info.backup
+                                        and not ownCopy(record and record.disk, old) then
+                                    -- the reader had written inside the block (or
+                                    -- the file has to be rebuilt from scratch): the
+                                    -- previous file is kept whole, as the safety
+                                    -- copy, before the rebuilt one replaces it
+                                    if keepSafety(md_path, old) then
+                                        backups = backups + 1
+                                    else
+                                        hold = hold_msg
+                                    end
+                                elseif not preserve and isZoned(old) then
+                                    -- the book goes from zoned to plain, which is
+                                    -- what turning preserve off does: the file is
+                                    -- parked in .bak until preserve comes back
+                                    if parkZone(md_path, old) then
+                                        backups = backups + 1
+                                    else
+                                        hold = hold_msg
+                                    end
+                                elseif not preserve and (book.board == nil or book.board.hidden)
+                                        and #book.annotations == 0
+                                        and #book.bookmarks == 0
+                                        and not ownCopy(record and record.disk, old) then
+                                    -- nothing left to export: the empty note must
+                                    -- not take the reader's text with it
+                                    if keepSafety(md_path, old) then
+                                        backups = backups + 1
+                                    else
+                                        hold = hold_msg
+                                    end
                                 end
                             end
                         end
@@ -1726,6 +1987,202 @@ function M:runExport(files, opts)
                             end
                         end
                     end
+                    local canvas_path
+                    local canvas_queue = false
+                    local canvas_snap = record and record.canvas_snap or nil
+                    local canvas_disk = record and record.canvas_disk or nil
+                    local canvas_src = record and record.canvas_src or nil
+                    local canvas_preserved = record and record.canvas_preserved
+                    local canvas_parked = record and record.canvas_parked or nil
+                    local cpath = dir .. "/" .. book.base .. ".canvas"
+                    if written_ok and old_cpath then
+                        local function moveIfMissing(src, dst)
+                            if lfs.attributes(src, "mode") ~= "file"
+                                    or lfs.attributes(dst, "mode") then
+                                return
+                            end
+                            if os.rename(src, dst) then
+                                return
+                            end
+                            local data = readIfExists(src)
+                            if data and shared.replaceFile(dst, data) then
+                                os.remove(src)
+                            end
+                        end
+                        moveIfMissing(old_cpath, cpath)
+                        for __, slot in ipairs(shared.BACKUP_SLOTS) do
+                            moveIfMissing(old_cpath .. slot, cpath .. slot)
+                        end
+                    end
+                    if written_ok and (canvas_bd_path or canvas_clear_stale) then
+                        local bd = canvas_bd_path and Handwritten.loadBoard(canvas_bd_path)
+                            or (canvas_clear_stale and { items = {}, strings = {} } or nil)
+                        if bd then
+                            local valid_block_ids = {}
+                            if type(content) == "string" then
+                                for hid in (content .. "\n"):gmatch("[ \t]%^(hl%-[%w%-]+)[ \t]*\r?\n") do
+                                    valid_block_ids[hid] = true
+                                end
+                            end
+                            local fallback_quotes = {}
+                            if type(old) == "string" then
+                                local buf = {}
+                                for line in (old .. "\n"):gmatch("(.-)\n") do
+                                    local q = line:match("^>%s?(.*)$")
+                                    if q then
+                                        if not q:match("^%[!%w+%]") then
+                                            local clean, hid = q:match("^(.-)%s+%^(hl%-[%w%-]+)%s*$")
+                                            if hid then
+                                                if clean ~= "" then buf[#buf + 1] = clean end
+                                                if #buf > 0 and not fallback_quotes[hid] then
+                                                    fallback_quotes[hid] = table.concat(buf, "\n")
+                                                end
+                                                buf = {}
+                                            else
+                                                buf[#buf + 1] = q
+                                            end
+                                        end
+                                    else
+                                        buf = {}
+                                    end
+                                end
+                            end
+                            local hl_id_by_seed, hl_id_by_pos, draw_rel_by_id = {}, {}, {}
+                            for __, a in ipairs(book.annotations or {}) do
+                                if a.id and valid_block_ids[a.id] then
+                                    if a.id_seed and not hl_id_by_seed[a.id_seed] then
+                                        hl_id_by_seed[a.id_seed] = a.id
+                                    end
+                                    if a.id_pos and not hl_id_by_pos[a.id_pos] then
+                                        hl_id_by_pos[a.id_pos] = a.id
+                                    end
+                                end
+                                if a.drawing_id and (a.drawing_vault_rel or a.drawing) then
+                                    draw_rel_by_id[a.drawing_id] = a.drawing_vault_rel or a.drawing
+                                end
+                            end
+                            if type(book.board) == "table" then
+                                for __, c in ipairs(book.board.cards or {}) do
+                                    if c.drawing_id and (c.drawing_vault_rel or c.drawing) then
+                                        draw_rel_by_id[c.drawing_id] = c.drawing_vault_rel or c.drawing
+                                    end
+                                end
+                                for __, sk in ipairs(book.board.sketches or {}) do
+                                    if sk.drawing_id and (sk.drawing_vault_rel or sk.drawing) then
+                                        draw_rel_by_id[sk.drawing_id] = sk.drawing_vault_rel or sk.drawing
+                                    end
+                                end
+                            end
+                            local fresh_canvas = Handwritten.buildCanvas(bd, {
+                                book_md_rel = book.base .. ".md",
+                                vault_prefix = shared.resolveBoardCanvasVaultFolder(dir, file),
+                                block_ids = render_opts.block_ids,
+                                scale = shared.getBoardCanvasScale(file),
+                                edge_anchor = shared.getBoardCanvasEdges(file),
+                                drawing_rel_by_id = draw_rel_by_id,
+                                hl_id_by_seed = hl_id_by_seed,
+                                hl_id_by_pos = hl_id_by_pos,
+                            })
+                            local existing_canvas, local_canvas, snap_in, pulled = nil, nil, nil, false
+                            -- same two copies as the note: .bak is the canvas
+                            -- parked while preserve is off, .bak.1 a safety copy
+                            local base_snap, safe = canvas_snap, true
+                            if preserve then
+                                local_canvas = readIfExists(cpath)
+                                local parked = canvas_parked and readIfExists(cpath .. ".bak")
+                                if parked then
+                                    if local_canvas and not ownCopy(canvas_disk, local_canvas) then
+                                        safe = keepSafety(cpath, local_canvas)
+                                        if safe then backups = backups + 1 end
+                                    end
+                                    local_canvas, base_snap = parked, canvas_parked.snap
+                                end
+                                existing_canvas, pulled = mergeBase(book.base .. ".canvas", cpath, local_canvas, true)
+                                -- a cloud copy descends from the last upload,
+                                -- not from what was written here since
+                                snap_in = pulled and record and record.canvas_cloud_snap
+                                    or base_snap
+                            else
+                                local on_disk = readIfExists(cpath)
+                                local was_preserved = canvas_preserved
+                                if on_disk and was_preserved == nil then
+                                    was_preserved = (old and isZoned(old))
+                                        or (canvas_snap ~= nil and ownCopy(canvas_disk, on_disk)
+                                            and Handwritten.canvasHasUserEdits(on_disk, canvas_snap))
+                                end
+                                if on_disk and was_preserved then
+                                    local older = readIfExists(cpath .. ".bak")
+                                    if older and not canvas_parked then
+                                        safe = keepSafety(cpath, older)
+                                    end
+                                    safe = safe and shared.replaceFile(cpath .. ".bak", on_disk)
+                                    if safe then
+                                        canvas_parked = { snap = canvas_snap }
+                                        canvas_preserved = false
+                                        backups = backups + 1
+                                    end
+                                elseif on_disk and not ownCopy(canvas_disk, on_disk) then
+                                    safe = keepSafety(cpath, on_disk)
+                                    if safe then backups = backups + 1 end
+                                end
+                            end
+                            if not safe then
+                                logger.warn("tomedown: no backup, canvas left as it is:", cpath)
+                            elseif not unread[cpath] then
+                                local merge_opts = {
+                                    valid_block_ids = valid_block_ids,
+                                    fallback_quotes = fallback_quotes,
+                                }
+                                if pulled then
+                                    -- never-uploaded local nodes must survive
+                                    -- a cloud copy pulled from another device
+                                    merge_opts.local_canvas = local_canvas
+                                    merge_opts.local_snap = base_snap
+                                    merge_opts.cloud_snap = record and record.canvas_cloud_snap
+                                    merge_opts.keep_unsynced_local = not (record and record.canvas_cloud_snap)
+                                end
+                                local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
+                                    cpath, existing_canvas, fresh_canvas, snap_in, merge_opts)
+                                if cinfo and cinfo.invalid_json then
+                                    backups = backups + 1
+                                elseif cok and encoded then
+                                    local new_digest = md5(encoded)
+                                    if pulled then
+                                        Handwritten.carryCanvasFlags(new_snap, base_snap)
+                                    end
+                                    local prev_preserved = record and record.canvas_preserved
+                                    local want_preserved = preserve and true or false
+                                    local preserve_flipped = prev_preserved ~= nil
+                                        and prev_preserved ~= want_preserved
+                                    canvas_snap = new_snap
+                                    canvas_preserved = want_preserved
+                                    if preserve then canvas_parked = nil end
+                                    canvas_src = canvas_bd_sig
+                                    if opts.force or preserve_flipped
+                                            or old_cpath or not canvas_disk or canvas_disk ~= new_digest then
+                                        canvas_path = cpath
+                                        canvas_queue = true
+                                    end
+                                    canvas_disk = new_digest
+                                end
+                            end
+                        end
+                    end
+                    if written_ok and write_md then
+                        local keep_names = Handwritten.canvasReferencedNames(
+                            readIfExists(cpath))
+                        Handwritten.canvasReferencedNames(
+                            readIfExists(cpath .. ".bak"), keep_names)
+                        Handwritten.pruneDrawings(book, dir, current_drawings, {
+                            prune = getIncludeHandwritten(file),
+                            keep_stale = Handwritten.hasBoardLink(file)
+                                and not Handwritten.findBoardPath(file),
+                            has_vector = hw_has_vector,
+                            active_files = hw_active,
+                            queued_paths = queued_paths,
+                            keep_names = keep_names,
+                        })
+                    end
                     if written_ok then
                         exported = exported + 1
                         if #exported_titles < 10 and book.title and tostring(book.title) ~= "" then
@@ -1733,6 +2190,9 @@ function M:runExport(files, opts)
                         end
                         if write_md then
                             written[#written + 1] = md_path
+                        end
+                        if canvas_queue and canvas_path then
+                            written[#written + 1] = canvas_path
                         end
                         if write_txt then
                             written[#written + 1] = txt_path
@@ -1757,6 +2217,12 @@ function M:runExport(files, opts)
                             -- the file as it left our hands: proof that the
                             -- next run needs no copy of it (ownCopy above)
                             disk = md5(content),
+                            canvas_snap = canvas_snap,
+                            canvas_cloud_snap = record and record.canvas_cloud_snap or nil,
+                            canvas_disk = canvas_disk,
+                            canvas_src = canvas_src,
+                            canvas_preserved = canvas_preserved,
+                            canvas_parked = canvas_parked,
                         }
                         if shared.getBookInfoRemoval(file) then
                             -- the fields are gone from the note: the book
@@ -1862,27 +2328,28 @@ function M:runExport(files, opts)
                 end
             end
             if old_index then
-                local merged, info = merge.apply(old_index, index_md,
+                local merged, merge_info = merge.apply(old_index, index_md,
                     getSetting("index_regions"),
                     { mode = index_preserve and "preserve" or "overwrite",
                       notes_title = index_title })
                 content = merged
-                if restored_index or recovered_index then
-                    -- the parked index stays in .bak as it is
-                elseif info.backup
-                        and not ownCopy(index_disk, old_index) then
-                    if keepSafety(index_path, old_index) then
-                        backups = backups + 1
-                    else
-                        hold_index = hold_msg
-                    end
-                elseif not index_preserve and isZoned(old_index) then
-                    -- the index goes from zoned to plain: it is parked
-                    -- in .bak until preserve comes back
-                    if parkZone(index_path, old_index) then
-                        backups = backups + 1
-                    else
-                        hold_index = hold_msg
+                -- when restored or recovered, the parked index stays in .bak as it is
+                if not restored_index and not recovered_index then
+                    if merge_info.backup
+                            and not ownCopy(index_disk, old_index) then
+                        if keepSafety(index_path, old_index) then
+                            backups = backups + 1
+                        else
+                            hold_index = hold_msg
+                        end
+                    elseif not index_preserve and isZoned(old_index) then
+                        -- the index goes from zoned to plain: it is parked
+                        -- in .bak until preserve comes back
+                        if parkZone(index_path, old_index) then
+                            backups = backups + 1
+                        else
+                            hold_index = hold_msg
+                        end
                     end
                 end
             end

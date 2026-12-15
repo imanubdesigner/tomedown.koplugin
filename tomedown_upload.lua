@@ -184,12 +184,11 @@ function M:cleanupUploadedAssets(ok_paths, dir, include_covers)
             Cover.deleteUploaded(deletable, dir, "covers")
         end
     end
-    if getSetting("include_handwritten", true) ~= false then
-        local df = getDrawingsFolder()
-        Handwritten.deleteUploaded(deletable, dir, df)
-        if df ~= "drawings" then
-            Handwritten.deleteUploaded(deletable, dir, "drawings")
-        end
+    -- not gated on "Handwritten notes": board images land here too
+    local df = getDrawingsFolder()
+    Handwritten.deleteUploaded(deletable, dir, df)
+    if df ~= "drawings" then
+        Handwritten.deleteUploaded(deletable, dir, "drawings")
     end
     local sf = getSnapshotsFolder()
     Snapshot.deleteUploaded(deletable, dir, sf)
@@ -331,8 +330,24 @@ function M:markUploaded(server, path, dir)
         return
     end
     local store = ensureCloudStore(server)
-    if rel:sub(-3) == ".md" then
+    if rel:sub(-3) == ".md" or rel:sub(-7) == ".canvas" then
         store.files[rel] = md5(content)
+        if rel:sub(-7) == ".canvas" then
+            -- The snapshot matching these bytes is the ancestor of any later
+            -- cloud edit. Note: stored on exports[file] (not per server in
+            -- cloud_base), so switching cloud servers keeps the previous
+            -- server's snapshot until the next upload completes.
+            local exports = getSetting("exports", {})
+            for __, rec in pairs(exports) do
+                if type(rec) == "table" and rec.base
+                        and rec.base .. ".canvas" == rel
+                        and rec.canvas_disk == store.files[rel] then
+                    rec.canvas_cloud_snap = util.tableDeepCopy(rec.canvas_snap)
+                    setSetting("exports", exports)
+                    break
+                end
+            end
+        end
     elseif rel:sub(-4) ~= ".txt" then
         store.assets[rel] = md5(content)
     end
@@ -476,6 +491,7 @@ local function runUploadJob(self, server, paths, callback)
         local rel = path:sub(1, #dir + 1) == dir .. "/" and path:sub(#dir + 2) or nil
         if lfs.attributes(path, "mode") ~= "file" then
             local assets = rel and rel:sub(-3) ~= ".md" and rel:sub(-4) ~= ".txt"
+                and rel:sub(-7) ~= ".canvas"
                 and self:cloudAssets(server) or nil
             if assets and assets[rel] ~= nil then
                 on_done(true)
@@ -1110,6 +1126,9 @@ function M:reconcilePending(server, paths, dir)
         if not rel or rel == INDEX_FILENAME then
             return nil
         end
+        if rel:sub(-7) == ".canvas" then
+            return books_by_base[rel:sub(1, -8)]
+        end
         return books_by_base[rel:sub(1, -4)]
     end
     local function keepMerge(rel)
@@ -1149,8 +1168,9 @@ function M:reconcilePending(server, paths, dir)
     for __, path in ipairs(paths) do
         local rel = path:sub(1, #dir + 1) == dir .. "/" and path:sub(#dir + 2)
         local local_md = readIfExists(path)
+        local is_canvas = rel and rel:sub(-7) == ".canvas"
         local remote, status, tried
-        if rel and rel:sub(-3) == ".md" and keepMerge(rel) and local_md then
+        if rel and (rel:sub(-3) == ".md" or is_canvas) and keepMerge(rel) and local_md then
             remote, status = self:fetchRemote(server, path, dir)
             tried = true
         end
@@ -1161,7 +1181,70 @@ function M:reconcilePending(server, paths, dir)
             logger.warn("tomedown: holding back", rel or path,
                 "(cloud copy not fetched, will retry at the next chance)")
             held[#held + 1] = path
-        elseif remote and remote ~= local_md then
+        elseif is_canvas and tried and status ~= "failed" then
+            local file = bookFor(rel)
+            local exports = getSetting("exports", {})
+            local rec = file and exports[file]
+            local parked = type(rec) == "table" and rec.canvas_parked
+                and readIfExists(path .. ".bak") or nil
+            local cloud_base = self:cloudBase(server)
+            local ours = remote ~= nil and cloud_base and cloud_base[rel]
+                and cloud_base[rel] == md5(remote)
+            if (remote and remote ~= local_md and not ours) or parked then
+                local dec_local = Handwritten.decodeCanvas(local_md)
+                if dec_local then
+                    local safe = true
+                    if parked and not ownCopy(rec.canvas_disk, local_md) then
+                        safe = keepSafety(path, local_md)
+                    end
+                    if safe then
+                        local cloud_anchor = rec and rec.canvas_cloud_snap
+                        local base_snap = (parked and rec.canvas_parked.snap)
+                            or (rec and rec.canvas_snap)
+                        local base_str, prev_snap, merge_opts
+                        if remote and not ours then
+                            base_str = remote
+                            prev_snap = cloud_anchor or base_snap
+                            -- without the uploaded snapshot, absence from the
+                            -- cloud copy does not mean the node was deleted
+                            merge_opts = {
+                                local_canvas = parked,
+                                local_snap = parked and rec.canvas_parked.snap or nil,
+                                cloud_snap = cloud_anchor,
+                                keep_unsynced_local = cloud_anchor == nil,
+                            }
+                        else
+                            base_str = parked
+                            prev_snap = rec.canvas_parked.snap
+                        end
+                        local cok, new_snap, encoded, cinfo = Handwritten.writeCanvas(
+                            path, base_str, dec_local, prev_snap, merge_opts)
+                        if cok and not (cinfo and cinfo.invalid_json) then
+                            if type(rec) == "table" then
+                                rec.canvas_snap = Handwritten.carryCanvasFlags(new_snap, base_snap)
+                                rec.canvas_disk = encoded and md5(encoded) or rec.canvas_disk
+                                rec.canvas_preserved = true
+                                if parked then
+                                    rec.canvas_parked = nil
+                                end
+                                setSetting("exports", exports)
+                            end
+                            ready[#ready + 1] = path
+                        else
+                            logger.warn("tomedown: cannot fold", rel or path,
+                                "into the offline canvas, holding it back")
+                            held[#held + 1] = path
+                        end
+                    else
+                        held[#held + 1] = path
+                    end
+                else
+                    held[#held + 1] = path
+                end
+            else
+                ready[#ready + 1] = path
+            end
+        elseif not is_canvas and remote and remote ~= local_md then
             -- A card that ran the beta.1 may hold its notes in .bak.1
             -- behind a plain .bak: repair the slots before this path
             -- touches them (keepSafety below writes .bak.1).
@@ -1381,7 +1464,7 @@ function M:reuploadAll(touchmenu)
         end
     end
     local function isNoteFile(entry)
-        return entry:sub(-3) == ".md" or entry:sub(-4) == ".txt"
+        return entry:sub(-3) == ".md" or entry:sub(-4) == ".txt" or entry:sub(-7) == ".canvas"
     end
     local function isDrawingFile(entry)
         local lower = entry:lower()
