@@ -217,6 +217,13 @@ T.check(metadata.writeKeywords(FILE, { "Uno", "Due" }),
 T.check(metadata.tags(FILE)[1] == "Uno" and metadata.tags(FILE)[2] == "Due",
     "the new keywords read back")
 
+DocSettings.setCustomProps(FILE2, "corrupt")
+T.check(metadata.writeKeywords(FILE2, { "Fixed" }),
+    "writeKeywords recovers when custom_props is not a table")
+local recovered = DocSettings.getCustomProps(FILE2)
+T.check(type(recovered) == "table" and recovered.keywords == "Fixed",
+    "recovered custom_props table is saved back to settings")
+
 shared.setBookOverride(FILE, "published", "2001")
 shared.setBookOverride(FILE, "date_started", "2002-03")
 metadata.forget(FILE)
