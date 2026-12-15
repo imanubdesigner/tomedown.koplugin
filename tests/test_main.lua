@@ -3294,7 +3294,7 @@ do
             and not T.contains(per_book_index, "## My notes..."),
         "15d: and not the global one")
     -- a note written in the index survives the next export of a book
-    index_file = io.open(INDEX_PATH, "wb")
+    local index_file = io.open(INDEX_PATH, "wb")
     if index_file then
         index_file:write(per_book_index .. "\nA note of mine\n")
         index_file:close()
@@ -6266,7 +6266,7 @@ do
         provider.downloadFile = function(url, local_path)
             local f = io.open(local_path, "w")
             if f then f:close() end -- WebDavApi creates empty file before http.request times out
-            if T.contains(url, util.urlEncode and BASE or "Impostors") or T.contains(url, "Impostors") then
+            if T.contains(url, BASE) or T.contains(url, "Impostors") then
                 return "wantread"
             end
             return saved_dl(url, local_path)

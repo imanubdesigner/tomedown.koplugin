@@ -616,9 +616,8 @@ function M:cleanBookmarks(raw, skip_pencil_notes)
         if type(item) == "table" and not item.deleted
             and item.page ~= nil and not (item.pos0 and item.pos1) then
             local note = trim(item.note) or trim(item.text)
-            if skip_pencil_notes and note and Handwritten.isPencilBookmarkNote(note) then
-                -- already exported as a visual handwritten annotation
-            else
+            -- skip pencil bookmark notes already exported as visual handwritten annotations
+            if not (skip_pencil_notes and note and Handwritten.isPencilBookmarkNote(note)) then
                 if note and note:match("^@ %d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d$") then
                     note = nil
                 end
@@ -1753,10 +1752,10 @@ function M:runExport(files, opts)
                     local snap_mode = shared.getSnapshotMode(file)
                     local snap_written, snap_failed = {}, false
                     if write_md then
-                        local open = self:openReader(file)
+                        local snap_open = self:openReader(file)
                         snap_written, snap_failed = Snapshot.ensure(book, dir, current_snapshots, {
                             mode = snap_mode,
-                            document = open and open.document or nil,
+                            document = snap_open and snap_open.document or nil,
                             sdr_dir = Handwritten.getSidecarDir(file),
                             prune = true,
                             force = opts.force,
@@ -1897,46 +1896,46 @@ function M:runExport(files, opts)
                                     custom_owned[f.key:lower()] = true
                                 end
                             end
-                            local merged, info = merge.apply(old, md,
+                            local merged, merge_info = merge.apply(old, md,
                                 record and record.regions,
                                 { mode = mode, notes_title = getNotesTitle(file),
                                   bookinfo = book.imported,
                                   custom_owned = custom_owned })
                             content = merged
-                            if restored or recovered then
-                                -- the parked file stays in .bak as it is: it is
-                                -- replaced only when preserve goes off again
-                                -- with whatever the file holds by then
-                            elseif info.backup
-                                    and not ownCopy(record and record.disk, old) then
-                                -- the reader had written inside the block (or
-                                -- the file has to be rebuilt from scratch): the
-                                -- previous file is kept whole, as the safety
-                                -- copy, before the rebuilt one replaces it
-                                if keepSafety(md_path, old) then
-                                    backups = backups + 1
-                                else
-                                    hold = hold_msg
-                                end
-                            elseif not preserve and isZoned(old) then
-                                -- the book goes from zoned to plain, which is
-                                -- what turning preserve off does: the file is
-                                -- parked in .bak until preserve comes back
-                                if parkZone(md_path, old) then
-                                    backups = backups + 1
-                                else
-                                    hold = hold_msg
-                                end
-                            elseif not preserve and (book.board == nil or book.board.hidden)
-                                    and #book.annotations == 0
-                                    and #book.bookmarks == 0
-                                    and not ownCopy(record and record.disk, old) then
-                                -- nothing left to export: the empty note must
-                                -- not take the reader's text with it
-                                if keepSafety(md_path, old) then
-                                    backups = backups + 1
-                                else
-                                    hold = hold_msg
+                            -- when restored or recovered, the parked file stays in .bak as it is:
+                            -- it is replaced only when preserve goes off again
+                            if not restored and not recovered then
+                                if merge_info.backup
+                                        and not ownCopy(record and record.disk, old) then
+                                    -- the reader had written inside the block (or
+                                    -- the file has to be rebuilt from scratch): the
+                                    -- previous file is kept whole, as the safety
+                                    -- copy, before the rebuilt one replaces it
+                                    if keepSafety(md_path, old) then
+                                        backups = backups + 1
+                                    else
+                                        hold = hold_msg
+                                    end
+                                elseif not preserve and isZoned(old) then
+                                    -- the book goes from zoned to plain, which is
+                                    -- what turning preserve off does: the file is
+                                    -- parked in .bak until preserve comes back
+                                    if parkZone(md_path, old) then
+                                        backups = backups + 1
+                                    else
+                                        hold = hold_msg
+                                    end
+                                elseif not preserve and (book.board == nil or book.board.hidden)
+                                        and #book.annotations == 0
+                                        and #book.bookmarks == 0
+                                        and not ownCopy(record and record.disk, old) then
+                                    -- nothing left to export: the empty note must
+                                    -- not take the reader's text with it
+                                    if keepSafety(md_path, old) then
+                                        backups = backups + 1
+                                    else
+                                        hold = hold_msg
+                                    end
                                 end
                             end
                         end
@@ -2324,27 +2323,28 @@ function M:runExport(files, opts)
                 end
             end
             if old_index then
-                local merged, info = merge.apply(old_index, index_md,
+                local merged, merge_info = merge.apply(old_index, index_md,
                     getSetting("index_regions"),
                     { mode = index_preserve and "preserve" or "overwrite",
                       notes_title = index_title })
                 content = merged
-                if restored_index or recovered_index then
-                    -- the parked index stays in .bak as it is
-                elseif info.backup
-                        and not ownCopy(index_disk, old_index) then
-                    if keepSafety(index_path, old_index) then
-                        backups = backups + 1
-                    else
-                        hold_index = hold_msg
-                    end
-                elseif not index_preserve and isZoned(old_index) then
-                    -- the index goes from zoned to plain: it is parked
-                    -- in .bak until preserve comes back
-                    if parkZone(index_path, old_index) then
-                        backups = backups + 1
-                    else
-                        hold_index = hold_msg
+                -- when restored or recovered, the parked index stays in .bak as it is
+                if not restored_index and not recovered_index then
+                    if merge_info.backup
+                            and not ownCopy(index_disk, old_index) then
+                        if keepSafety(index_path, old_index) then
+                            backups = backups + 1
+                        else
+                            hold_index = hold_msg
+                        end
+                    elseif not index_preserve and isZoned(old_index) then
+                        -- the index goes from zoned to plain: it is parked
+                        -- in .bak until preserve comes back
+                        if parkZone(index_path, old_index) then
+                            backups = backups + 1
+                        else
+                            hold_index = hold_msg
+                        end
                     end
                 end
             end
