@@ -2806,6 +2806,45 @@ function handwritten.hasBoardLink(file)
     return data ~= nil and type(data.board) == "string" and data.board ~= ""
 end
 
+local function hasInkAwayWidget(list)
+    if type(list) ~= "table" then
+        return false
+    end
+    for __, child in ipairs(list) do
+        if type(child) == "table" and child.name == "inkaway" then
+            return true
+        end
+    end
+    return false
+end
+
+--- Whether Ink Away is loaded in KOReader or its library/board data exists on
+-- this device (including multi-device sync without the plugin installed).
+function handwritten.isInkAwayPresent(ui, file)
+    if type(ui) == "table" then
+        if type(ui.inkaway) == "table" or type(ui["ink-away"]) == "table"
+                or hasInkAwayWidget(ui)
+                or hasInkAwayWidget(ui.active_widgets) then
+            return true
+        end
+    end
+    if G_reader_settings and type(G_reader_settings.readSetting) == "function" then
+        local custom = G_reader_settings:readSetting("inkaway_library_dir")
+        if type(custom) == "string" and custom ~= "" then
+            return true
+        end
+    end
+    for __, root in ipairs(inkAwayLibraryRoots()) do
+        if lfs.attributes(root, "mode") == "directory" then
+            return true
+        end
+    end
+    if type(file) == "string" and file ~= "" and handwritten.hasBoardLink(file) then
+        return true
+    end
+    return false
+end
+
 local function jsonEscape(s)
     return (tostring(s):gsub('[\\"%c]', function(c)
         if c == "\\" then return "\\\\" end

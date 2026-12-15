@@ -26,6 +26,7 @@ local _ = require("tomedown_i18n")
 local Update = require("tomedown_update")
 local render = require("tomedown_render")
 local shared = require("tomedown_shared")
+local Handwritten = require("tomedown_handwritten")
 local metadata = require("tomedown_metadata")
 local pubdate = require("tomedown_pubdate")
 
@@ -1111,7 +1112,6 @@ function M:editDrawingsFolder(touchmenu)
                         shared.setDrawingsFolder(value)
                         local new_folder = shared.getDrawingsFolder()
                         if new_folder ~= old then
-                            local Handwritten = require("tomedown_handwritten")
                             Handwritten.migrateFolder(self:getLocalDir(), old, new_folder)
                             shared.remapPendingFolder(self:getLocalDir(), old, new_folder)
                             self:invalidateExportHashes()
@@ -1914,6 +1914,37 @@ local function boardInNoteLabel(mode, canvas_on)
         label = label .. " + .canvas"
     end
     return label
+end
+
+local BOARD_OVERRIDE_KEYS = {
+    "board_export", "board_canvas", "board_canvas_scale", "board_canvas_edges",
+    "board_canvas_vault_folder",
+}
+
+local function hasCustomGlobalBoardSettings()
+    return shared.getBoardCanvas()
+        or shared.getBoardExport() ~= "section"
+        or shared.getBoardCanvasScale() ~= 1
+        or shared.getBoardCanvasEdges() ~= "facing"
+        or shared.getBoardCanvasVaultFolder() ~= ""
+end
+
+local function hasBookBoardOverride(file)
+    if not file then
+        return false
+    end
+    for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
+        if getBookStyleOverride(file, k) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+local function showBoardMenu(plugin, file)
+    return Handwritten.isInkAwayPresent(plugin and plugin.ui, file)
+        or hasCustomGlobalBoardSettings()
+        or hasBookBoardOverride(file)
 end
 
 function M:genSettingsMenu()
@@ -2727,6 +2758,7 @@ function M:genSettingsMenu()
         }
     end
     buildStyleRows = function()
+    local show_board = showBoardMenu(self, nil)
     local global_board_rows = {}
     local buildGlobalBoardRows
     local function refreshGlobalBoardRows(touchmenu)
@@ -2895,7 +2927,9 @@ function M:genSettingsMenu()
         }
         return board_rows
     end
-    refreshGlobalBoardRows(nil)
+    if show_board then
+        refreshGlobalBoardRows(nil)
+    end
     local rows = {
         {
             text_func = function()
@@ -3505,7 +3539,9 @@ function M:genSettingsMenu()
                 self:invalidateExportHashes()
             end,
         },
-        {
+    }
+    if show_board then
+        rows[#rows + 1] = {
             text_func = function()
                 return T(_("Board in note: %1"),
                     boardInNoteLabel(shared.getBoardExport(), shared.getBoardCanvas()))
@@ -3516,8 +3552,9 @@ function M:genSettingsMenu()
                 refreshGlobalBoardRows(nil)
                 return global_board_rows
             end,
-        },
-        {
+        }
+    end
+    rows[#rows + 1] = {
             text_func = function()
                 local labels = {
                     manual = _("Manual only"),
@@ -3574,8 +3611,8 @@ function M:genSettingsMenu()
                     end,
                 },
             },
-        },
-        (function()
+        }
+    rows[#rows + 1] = (function()
             local sec_style_table
             local buildSecStyleRows
             local function rebuildSecStyleRows(touchmenu)
@@ -3915,8 +3952,7 @@ function M:genSettingsMenu()
                 text = _("Book page"),
                 sub_item_table = card_table,
             }
-        end)(),
-    }
+        end)()
     return rows
     end
     style_table = buildStyleRows()
@@ -5955,15 +5991,19 @@ function M:genBookStyleMenu(file, target_table)
     end
 
     -- Group 1 in Current book -> Format & layout: Notes & highlights (100% parity with Global,
-    -- omitting paged-only snapshot_mode on reflowable books like EPUB).
+    -- omitting paged-only snapshot_mode on reflowable books like EPUB and
+    -- Ink Away's board rows when Ink Away is not present).
     local is_paged = self.ui and self.ui.paging ~= nil
     local nh_keys = {
         "special_marker", "highlight_details", "highlight_context",
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
         "chapter_headings", "include_bookmarks", "include_handwritten",
-        "board_export", "board_canvas", "board_canvas_scale", "board_canvas_edges",
-        "board_canvas_vault_folder",
     }
+    if showBoardMenu(self, file) then
+        for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
+            nh_keys[#nh_keys + 1] = k
+        end
+    end
     if is_paged then
         nh_keys[#nh_keys + 1] = "snapshot_mode"
     end
@@ -6357,33 +6397,26 @@ function M:genBookStyleMenu(file, target_table)
         )
 
         -- Board in note: one row with exactly the global submenu, writing the
-        -- per-book overrides behind the same labels.
-        local board_sub = {}
-        local buildBookBoardRows
-        local function refreshBookBoard(touchmenu)
-            local fresh = buildBookBoardRows()
-            for i = #board_sub, 1, -1 do
-                board_sub[i] = nil
-            end
-            for __, item in ipairs(fresh) do
-                board_sub[#board_sub + 1] = item
-            end
-            if touchmenu and touchmenu.updateItems and touchmenu.item_table == board_sub then
-                touchmenu:updateItems()
-            end
-        end
-        local BOARD_OVERRIDE_KEYS = {
-            "board_export", "board_canvas", "board_canvas_scale", "board_canvas_edges",
-            "board_canvas_vault_folder",
-        }
-        local function hasBoardOverride()
-            for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
-                if getBookStyleOverride(file, k) ~= nil then
-                    return true
+        -- per-book overrides behind the same labels. Shown only when Ink Away
+        -- (or existing board data/settings) is present.
+        if showBoardMenu(self, file) then
+            local board_sub = {}
+            local buildBookBoardRows
+            local function refreshBookBoard(touchmenu)
+                local fresh = buildBookBoardRows()
+                for i = #board_sub, 1, -1 do
+                    board_sub[i] = nil
+                end
+                for __, item in ipairs(fresh) do
+                    board_sub[#board_sub + 1] = item
+                end
+                if touchmenu and touchmenu.updateItems and touchmenu.item_table == board_sub then
+                    touchmenu:updateItems()
                 end
             end
-            return false
-        end
+            local function hasBoardOverride()
+                return hasBookBoardOverride(file)
+            end
         buildBookBoardRows = function()
             local board_rows = {
                 {
@@ -6576,6 +6609,7 @@ function M:genBookStyleMenu(file, target_table)
                 return board_sub
             end,
         }
+        end
 
         if is_paged then
             nh_rows[#nh_rows + 1] = choiceRow(

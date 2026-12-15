@@ -1291,10 +1291,10 @@ do
     T.check(index_group[7].checked_func() == true, "Reading now on by default")
 end
 
--- Notes & highlights: 15 static rows
+-- Notes & highlights: 15 rows by default (Board in note hidden without Ink Away)
 do
     local style_group = settings[3].sub_item_table
-    T.check(#style_group == 16, "notes & highlights rows: " .. #style_group)
+    T.check(#style_group == 15, "notes & highlights rows without Ink Away: " .. #style_group)
     T.check(type(style_group[1].text_func) == "function", "special marker row present")
     T.check(T.contains(style_group[1].text_func(), "Callout"),
         "special marker default Callout")
@@ -1311,28 +1311,36 @@ do
     T.check(style_group[10].checked_func() == false, "list-item highlights off by default")
     T.check(style_group[12].text == "Page bookmarks", "page bookmarks entry")
     T.check(style_group[12].checked_func() == false, "page bookmarks off by default")
-    T.check(style_group[14].text_func() == "Board in note: Board section", "board export entry")
-    local board_rows = style_group[14].sub_item_table_func()
+    T.check(style_group[13].text == "Handwritten notes", "handwritten notes stays visible without Ink Away")
+    T.check(style_group[14].text_func() == "Area snapshots: Manual only", "area snapshots entry")
+    T.check(style_group[15].text == "Book page", "book page submenu")
+    local book_page = style_group[15].sub_item_table
+    T.check(book_page[2].text == "Book cover image" and book_page[2].checked_func() == false,
+        "book cover image sits in Book page and starts off")
+
+    -- With Ink Away loaded, Board in note appears between Handwritten notes and Area snapshots
+    ui[#ui + 1] = { name = "inkaway" }
+    local ia_group = settings[3].sub_item_table_func()
+    T.check(#ia_group == 16 and ia_group[14].text_func() == "Board in note: Board section",
+        "board export entry appears when Ink Away is present")
+    local board_rows = ia_group[14].sub_item_table_func()
     T.check(#board_rows == 6 and board_rows[3].text == "Export Obsidian .canvas",
         "board menu hides Off while the .canvas is off")
     board_rows[3].callback() -- Export Obsidian .canvas on
-    board_rows = style_group[14].sub_item_table_func()
+    board_rows = ia_group[14].sub_item_table_func()
     T.check(#board_rows == 7 and board_rows[3].text_func() == "Off (Canvas only)"
             and board_rows[4].text == "Export Obsidian .canvas",
         "Off appears with the .canvas and sits next to the toggle")
     T.check(board_rows[3].checked_func() == false,
         "ticking the .canvas does not select Off on its own")
-    T.check(style_group[14].text_func() == "Board in note: Board section + .canvas",
+    T.check(ia_group[14].text_func() == "Board in note: Board section + .canvas",
         "board export entry reflects active .canvas toggle")
     board_rows[4].callback() -- Export Obsidian .canvas off
-    T.check(style_group[14].text_func() == "Board in note: Board section"
-            and #style_group[14].sub_item_table_func() == 6,
+    T.check(ia_group[14].text_func() == "Board in note: Board section"
+            and #ia_group[14].sub_item_table_func() == 6,
         "turning the .canvas off hides Off again")
-    T.check(style_group[15].text_func() == "Area snapshots: Manual only", "area snapshots entry")
-    T.check(style_group[16].text == "Book page", "book page submenu")
-    local book_page = style_group[16].sub_item_table
-    T.check(book_page[2].text == "Book cover image" and book_page[2].checked_func() == false,
-        "book cover image sits in Book page and starts off")
+    ui[#ui] = nil
+    settings[3].sub_item_table = settings[3].sub_item_table_func()
 end
 
 -- ------------------------------- 5a3. deleting tags from every book
@@ -1532,7 +1540,7 @@ T.check(notes[3] == nil,
 
 -- Notes & highlights: note formatting and highlights
 local highlights = settings[3].sub_item_table
-T.check(#highlights == 16, "notes & highlights rows: " .. #highlights)
+T.check(#highlights == 15, "notes & highlights rows: " .. #highlights)
 T.check(highlights[7].text == "Every highlight is special",
     "callout entry")
 T.check(highlights[7].checked_func() == false, "callout off by default")
@@ -2617,11 +2625,11 @@ NetworkMgr.connected = true
 uploadSetup()
 plugin:runExport({ FILE }, {})
 T.check(store.tomedown.exports[FILE].hash ~= nil, "hash stored by the export")
-settings[3].sub_item_table[16].sub_item_table[2].callback()
+settings[3].sub_item_table[15].sub_item_table[2].callback()
 T.check(store.tomedown.covers == true, "covers toggled on")
 T.check(store.tomedown.exports[FILE].hash == nil,
     "the covers toggle invalidates the stored hash")
-settings[3].sub_item_table[16].sub_item_table[2].callback()
+settings[3].sub_item_table[15].sub_item_table[2].callback()
 T.check(store.tomedown.covers == false, "covers toggled off again")
 plugin:runExport({ FILE }, {})
 T.check(store.tomedown.exports[FILE].hash ~= nil, "hash back after the export")
@@ -5300,7 +5308,7 @@ do
         "28: Reset to global style settings disabled when no overrides exist")
 
     local bnh = bstyle[3].sub_item_table_func()
-    T.check(#bnh == 14
+    T.check(#bnh == 13
             and bnh[1].key == "special_marker"
             and bnh[2].key == "highlight_details"
             and bnh[3].key == "highlight_context"
@@ -5312,16 +5320,22 @@ do
             and bnh[9].key == "chapter_headings"
             and bnh[10].key == "include_bookmarks"
             and bnh[11].key == "highlight_color"
-            and bnh[13].key == "include_handwritten"
-            and bnh[14].text_func() == "Board in note: Board section"
-            and #bnh[14].sub_item_table == 7,
-        "28: Current book -> Notes & highlights ends with the single Board in note row")
+            and bnh[13].key == "include_handwritten",
+        "28: Current book -> Notes & highlights omits Board in note when Ink Away is absent")
     ui.paging = {}
     local paged_bstyle = plugin:genBookStyleMenu(FILE)
     local paged_bnh = paged_bstyle[3].sub_item_table_func()
-    T.check(#paged_bnh == 15 and paged_bnh[15].key == "snapshot_mode",
+    T.check(#paged_bnh == 14 and paged_bnh[14].key == "snapshot_mode",
         "28: Current book -> Notes & highlights shows snapshot_mode on paged books")
     ui.paging = nil
+    ui[#ui + 1] = { name = "inkaway" }
+    local ia_bstyle = plugin:genBookStyleMenu(FILE)
+    local ia_bnh = ia_bstyle[3].sub_item_table_func()
+    T.check(#ia_bnh == 14
+            and ia_bnh[14].text_func() == "Board in note: Board section"
+            and #ia_bnh[14].sub_item_table == 7,
+        "28: Current book -> Notes & highlights appends Board in note when Ink Away is present")
+    ui[#ui] = nil
 
     -- Pin FILE to chapter_headings = "none", highlight_details = "none", include_bookmarks = true,
     -- block_ids = true, and special_marker = "highlight" via submenu callbacks
@@ -5733,8 +5747,8 @@ do
                 and sp_sub[3].enabled_func() == false
                 and sp_sub[4].enabled_func() == false,
             "31: Callout, Alert, ==text== and ==**text**== are disabled in Standard Markdown mode")
-        local card_group = g_style[16].sub_item_table
-        T.check(g_style[16].text == "Book page"
+        local card_group = g_style[15].sub_item_table
+        T.check(g_style[15].text == "Book page"
                 and #card_group == 9
                 and card_group[9].text == "Section styles",
             "31: Book page has 9 fixed rows with Section styles submenu at the bottom")
@@ -6394,7 +6408,7 @@ do
     shared.setBookSynopsis(true)
     shared.setSynopsisMode("collapsed")
     local g_style = plugin:genSettingsMenu()[3].sub_item_table_func()
-    local g_card = g_style[16].sub_item_table
+    local g_card = g_style[15].sub_item_table
     local g_syn_disp = g_card[6]
     T.check(T.contains(g_syn_disp.text_func(), "Expanded")
             and g_syn_disp.sub_item_table[1].enabled_func() == false
@@ -7086,12 +7100,73 @@ do
     shared.clearBookStyleOverrides(FILE)
 
     store.tomedown.board_export, store.tomedown.board_canvas = nil, nil
-    local board_row, board_menu
-    for __, row in ipairs(plugin:genSettingsMenu()[3].sub_item_table_func()) do
-        if row.text_func and row.text_func():find("Board in note", 1, true) == 1 then
-            board_row, board_menu = row, row.sub_item_table
+    store.tomedown.board_canvas_scale = nil
+    store.tomedown.board_canvas_edges = nil
+    store.tomedown.board_canvas_vault_folder = nil
+
+    local function findGlobalBoardRow()
+        for __, row in ipairs(plugin:genSettingsMenu()[3].sub_item_table_func()) do
+            if row.text_func and row.text_func():find("Board in note", 1, true) == 1 then
+                return row
+            end
         end
+        return nil
     end
+    local function findBookBoardRow(target_file)
+        for __, row in ipairs(plugin:genBookStyleMenu(target_file or FILE)) do
+            if row.key == "book_notes_highlights" then
+                for __, item in ipairs(row.sub_item_table_func()) do
+                    if item.text_func and item.text_func():find("Board in note", 1, true) == 1 then
+                        return item
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    -- 36a. Visibility gating: hidden without Ink Away / data / custom settings, shown on any signal
+    T.check(findGlobalBoardRow() == nil and findBookBoardRow(FILE) == nil,
+        "36a: Board in note hidden in Global and Current book when Ink Away is absent")
+
+    -- Existing global customization keeps it visible even without Ink Away
+    store.tomedown.board_canvas = true
+    T.check(findGlobalBoardRow() ~= nil and findBookBoardRow(FILE) ~= nil,
+        "36a: customized global board_canvas keeps Board in note visible without Ink Away")
+    store.tomedown.board_canvas = nil
+
+    -- Existing per-book board override keeps it visible on that book
+    shared.setBookStyleOverride(FILE, "board_export", "inline")
+    T.check(findGlobalBoardRow() == nil and findBookBoardRow(FILE) ~= nil,
+        "36a: per-book board override keeps Board in note visible on that book only")
+    shared.clearBookStyleOverrides(FILE)
+
+    -- Multi-device sync: DataStorage/ink away directory shows Board in note without plugin
+    local saved_data_dir = DataStorage.data_dir
+    local sync_root = saved_data_dir .. "/test_inkaway_menu_sync"
+    T.rmrf(sync_root)
+    lfs.mkdir(sync_root)
+    DataStorage.data_dir = sync_root
+    lfs.mkdir(sync_root .. "/ink away")
+    T.check(findGlobalBoardRow() ~= nil and findBookBoardRow(FILE) ~= nil,
+        "36a: existing ink away directory shows Board in note without the plugin")
+    T.rmrf(sync_root .. "/ink away")
+
+    -- Per-book sidecar board link shows Board in note on that book
+    local linked_book = sync_root .. "/Linked.epub"
+    local lf = io.open(linked_book, "wb"); lf:write("epub"); lf:close()
+    lfs.mkdir(linked_book .. ".sdr")
+    local sf = io.open(linked_book .. ".sdr/inkaway.lua", "wb")
+    sf:write('return { board = "/tmp/boards/demo.inkaway" }\n'); sf:close()
+    T.check(findGlobalBoardRow() == nil and findBookBoardRow(linked_book) ~= nil,
+        "36a: per-book sidecar board link shows Board in note on that book")
+    DataStorage.data_dir = saved_data_dir
+    T.rmrf(sync_root)
+
+    -- Mount Ink Away widget on ui for the remaining Board & canvas menu tests
+    ui[#ui + 1] = { name = "inkaway" }
+    local board_row = findGlobalBoardRow()
+    local board_menu = board_row and board_row.sub_item_table
     T.check(board_menu and #board_menu == 6,
         "36: global board rows without Off (section, inline, canvas, scale, connections, folder)")
     board_menu[3].callback() -- Export Obsidian .canvas on
@@ -7227,6 +7302,7 @@ do
             and shared.getBookStyleOverride(FILE, "board_canvas_vault_folder") == nil,
         "36: Follow global setting clears every board override of the book")
 
+    ui[#ui] = nil
     shared.clearBookStyleOverrides(FILE)
     store.tomedown.board_export = saved_export
     store.tomedown.board_canvas = saved_canvas
