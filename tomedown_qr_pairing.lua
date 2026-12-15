@@ -988,7 +988,7 @@ local function readHttpRequestFromClient(client)
         local chunks = {}
         local got = 0
         while got < content_length do
-            local chunk, err, partial = client:receive(content_length - got)
+            local chunk, __, partial = client:receive(content_length - got)
             local data = chunk or partial
             if data and #data > 0 then
                 chunks[#chunks + 1] = data

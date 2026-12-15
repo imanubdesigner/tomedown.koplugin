@@ -511,7 +511,7 @@ end
 -- reshaped). A residual clash gets a numeric suffix.
 function render.assignBlockIds(annotations)
     local seen_seed, taken = {}, {}
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         local seed
         if a.id_seed ~= nil and tostring(a.id_seed) ~= "" then
             seed = tostring(a.id_seed)
@@ -592,7 +592,7 @@ local function annotationChapter(a, no_chapter_label)
 end
 
 local function hasAnyChapter(annotations)
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         if type(a.chapter) == "string" and a.chapter ~= "" then
             return true
         end
@@ -657,7 +657,7 @@ function render.buildBookMd(book, opts)
     local annotations = book.annotations or {}
     local count = book.count or #annotations
     local special_count = 0
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         if a.special then
             special_count = special_count + 1
         end
@@ -1241,7 +1241,7 @@ function render.buildBookMd(book, opts)
             add("> [!highlight]- " .. show_heading)
         end
         local first_sp = true
-        for ann_idx, a in ipairs(annotations) do
+        for __, a in ipairs(annotations) do
             if a.special then
                 if not first_sp then
                     if is_std then
@@ -1580,7 +1580,6 @@ function render.buildBookMd(book, opts)
                 else
                     add("- [^" .. fn_idx .. "]")
                 end
-                has_top_bullet = true
                 if ctx_line then
                     add("  - **" .. _("Context:") .. "** " .. em .. ctx_line .. em)
                 end
@@ -2496,8 +2495,8 @@ function render.buildIndexMd(books, opts)
         -- one of them is present, the title drops the missing half
         local one_date_column = merged_dates and (has_status or has_last_read)
         local header, align = {}, {}
-        local function column(title, separator)
-            header[#header + 1] = title
+        local function column(label, separator)
+            header[#header + 1] = label
             align[#align + 1] = separator or ":---"
         end
         if with_covers then
@@ -2514,15 +2513,15 @@ function render.buildIndexMd(books, opts)
             column(_("Tags"))
         end
         if one_date_column then
-            local title
+            local date_title
             if has_status and has_last_read then
-                title = _("Status") .. " · " .. _("Last read")
+                date_title = _("Status") .. " · " .. _("Last read")
             elseif has_status then
-                title = _("Status")
+                date_title = _("Status")
             else
-                title = _("Last read")
+                date_title = _("Last read")
             end
-            column(title)
+            column(date_title)
         else
             if has_status then
                 column(_("Status"))
@@ -2635,21 +2634,21 @@ function render.buildIndexMd(books, opts)
         end
     end
 
-    local function addSectionHeading(emoji_icon, min_icon, title, count)
+    local function addSectionHeading(emoji_icon, min_icon, heading, count)
         local h_pfx = idx_std and "## " or "### "
         if idx_std then
             add("---")
             add("")
         end
         if idx_style == "badges" then
-            add(h_pfx .. title .. " `(" .. tostring(count) .. ")`")
+            add(h_pfx .. heading .. " `(" .. tostring(count) .. ")`")
         elseif idx_style == "editorial" then
-            add(h_pfx .. title .. " (" .. tostring(count) .. ")")
+            add(h_pfx .. heading .. " (" .. tostring(count) .. ")")
         elseif idx_style == "emoji" then
-            add(h_pfx .. emoji_icon .. " " .. title .. " (" .. tostring(count) .. ")")
+            add(h_pfx .. emoji_icon .. " " .. heading .. " (" .. tostring(count) .. ")")
         else
             local prefix = min_icon ~= "" and (min_icon .. " ") or ""
-            add(h_pfx .. prefix .. title .. " (" .. tostring(count) .. ")")
+            add(h_pfx .. prefix .. heading .. " (" .. tostring(count) .. ")")
         end
         add("")
     end
@@ -2938,7 +2937,6 @@ function render.buildDigestMd(books, opts)
     }
     local is_pure_cm = (opts.markdown_style == "commonmark")
     local is_std = (opts.markdown_style == "standard" or is_pure_cm)
-    local em = is_pure_cm and "_" or "*"
     local marker_global = opts.special_marker
     if not valid_markers[marker_global] then
         marker_global = "callout"
@@ -3166,7 +3164,7 @@ function render.buildBookTxt(book, opts)
     local annotations = book.annotations or {}
     local count = book.count or #annotations
     local special_count = 0
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         if a.special then
             special_count = special_count + 1
         end
@@ -3240,7 +3238,7 @@ function render.buildBookTxt(book, opts)
         return nil
     end
 
-    for ann_idx, a in ipairs(annotations) do
+    for __, a in ipairs(annotations) do
         if with_chapters then
             local chapter = annotationChapter(a, opts.no_chapter_label)
             if chapter ~= current_chapter then

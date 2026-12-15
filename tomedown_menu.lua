@@ -67,7 +67,6 @@ local getCustomFrontmatterEnabled = shared.getCustomFrontmatterEnabled
 local setCustomFrontmatterEnabled = shared.setCustomFrontmatterEnabled
 local getRawCustomFrontmatterFields = shared.getRawCustomFrontmatterFields
 local getDefinedCustomFrontmatterFields = shared.getDefinedCustomFrontmatterFields
-local getCustomFrontmatterFields = shared.getCustomFrontmatterFields
 local setCustomFrontmatterFields = shared.setCustomFrontmatterFields
 local serializeCustomFields = shared.serializeCustomFields
 local getFrontmatterEnabled = shared.getFrontmatterEnabled
@@ -421,7 +420,7 @@ function M:tagSuggestions(file, limit)
             end
         end
     end
-    for key, entry in pairs(scores) do
+    for __, entry in pairs(scores) do
         if entry.menu_count and entry.menu_count > entry.count then
             entry.count = entry.menu_count
         end
@@ -4366,7 +4365,6 @@ function M:showAbout()
     local InputContainer = require("ui/widget/container/inputcontainer")
     local VerticalGroup = require("ui/widget/verticalgroup")
     local VerticalSpan = require("ui/widget/verticalspan")
-    local TextBoxWidget = require("ui/widget/textboxwidget")
     local TextWidget = require("ui/widget/textwidget")
     local Button = require("ui/widget/button")
     local GestureRange = require("ui/gesturerange")
@@ -4426,11 +4424,11 @@ function M:showAbout()
         return w, h
     end
     if plugin_dir then
-        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
-        if ok_lfs and lfs and lfs.attributes then
+        local ok_lfs, logo_lfs = pcall(require, "libs/libkoreader-lfs")
+        if ok_lfs and logo_lfs and logo_lfs.attributes then
             for __, name in ipairs({ "logo.png", "logo.svg" }) do
                 local path = plugin_dir .. "/assets/" .. name
-                if lfs.attributes(path) then
+                if logo_lfs.attributes(path) then
                     local ImageWidget = require("ui/widget/imagewidget")
                     local logo = {
                         file = path,
@@ -6257,7 +6255,7 @@ function M:genBookStyleMenu(file, target_table)
                     cyan = _("Cyan"),
                 }
                 local aliases = shared.getHighlightColorAliases()
-                local rows = {}
+                local alias_rows = {}
                 local seen = {}
                 local ordered = {}
                 for __, c in ipairs(shared.HIGHLIGHT_COLORS) do
@@ -6274,7 +6272,7 @@ function M:genBookStyleMenu(file, target_table)
                     local color_key = c
                     local display_name = color_names[color_key]
                         or (color_key:sub(1, 1):upper() .. color_key:sub(2))
-                    rows[#rows + 1] = {
+                    alias_rows[#alias_rows + 1] = {
                         text_func = function()
                             local mapped = shared.getHighlightColorAliases()[color_key]
                             if mapped then
@@ -6321,7 +6319,7 @@ function M:genBookStyleMenu(file, target_table)
                         end,
                     }
                 end
-                rows[#rows + 1] = {
+                alias_rows[#alias_rows + 1] = {
                     text = _("Reset all aliases…"),
                     enabled_func = function()
                         return next(shared.getHighlightColorAliases()) ~= nil
@@ -6336,7 +6334,7 @@ function M:genBookStyleMenu(file, target_table)
                         end
                     end,
                 }
-                return rows
+                return alias_rows
             end,
         }
 

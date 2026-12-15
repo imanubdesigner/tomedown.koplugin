@@ -1465,8 +1465,8 @@ local function collectInkAwayBoard(board, ctx)
 
     local owns_free = not (ctx.book_md5 and board.md5 and ctx.book_md5 ~= board.md5)
     local function ofThisBook(it)
-        local md5 = (it.src and it.src.md5) or board.md5
-        return not (ctx.book_md5 and md5 and md5 ~= ctx.book_md5)
+        local item_md5 = (it.src and it.src.md5) or board.md5
+        return not (ctx.book_md5 and item_md5 and item_md5 ~= ctx.book_md5)
     end
     local exported = {}
     local image_resolved = {}
@@ -1854,7 +1854,8 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
 
     for __, ri in ipairs(raw_items) do
         local a = ri.a
-        local bkey, ox, oy, is_fixed, id_prefix = nil, 0, 0, false, nil
+        local bkey
+        local ox, oy, is_fixed, id_prefix = 0, 0, false, nil
         if type(a.page) == "number" then
             bkey = "page:" .. tostring(a.page)
             ox = tonumber(a.x) or 0
