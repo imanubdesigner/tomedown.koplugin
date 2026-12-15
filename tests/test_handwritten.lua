@@ -3633,6 +3633,59 @@ do
         T.check(store.tomedown.last_export and store.tomedown.last_export.skipped == 1
             and store.tomedown.last_export.exported == 0,
             "4h.90h: emptied book is skipped on subsequent only_updated export")
+
+        -- 4h.95f: flipping Keep my notes (per-book non-force or global only_updated) queues
+        -- .canvas even when canvas_disk == new_digest, while unchanged same-mode exports skip it
+        writeBytes(board_path, 'return { kind="board", v=1,\n'
+            .. ' book={ md5="modesmd5", title="Modes" }, board={ u=1, strings={} }, items={\n'
+            .. ' { id=2, k="note", x=400, y=0, w=300, h=200, t="Sticky typed" } } }\n')
+        export({ board_canvas = true, preserve = true })
+        local cpath_95 = out_dir .. "/" .. store.tomedown.exports[book].base .. ".canvas"
+        local queued_95 = {}
+        local saved_get_srv = Export.getServer
+        local saved_mark_pend = Export.markPendingUploads
+        local saved_upload = Export.uploadPaths
+        local saved_fetch = Export.fetchRemote
+        local saved_cbase = Export.cloudBase
+        Export.getServer = function() return { name = "dav-95", url = "https://example.invalid/dav", type = "webdav" } end
+        Export.cloudBase = function() return nil end
+        Export.fetchRemote = function() return nil, "absent" end
+        local function capturePush(paths)
+            queued_95 = {}
+            for __, p in ipairs(paths or {}) do queued_95[p] = true end
+        end
+        Export.markPendingUploads = function(_, paths) capturePush(paths) end
+        Export.uploadPaths = function(_, _, push) capturePush(push) end
+        store.tomedown.upload = true
+        store.tomedown.cloud_merge = false
+        -- Turning off Keep my notes in this book runs runExport({ book }, {}) without opts.force
+        store.tomedown.preserve = false
+        Export.book_cache = nil
+        Export:runExport({ book }, { silent = true })
+        local q_flip_off_nf = queued_95[cpath_95] == true
+        -- Flipping preserve back on then off with only_updated (global toggle + Export new and changed)
+        store.tomedown.preserve = true
+        store.tomedown.exports[book].hash = nil
+        Export.book_cache = nil
+        Export:runExport({ book }, { only_updated = true, silent = true })
+        local q_flip_on = queued_95[cpath_95] == true
+        store.tomedown.preserve = false
+        store.tomedown.exports[book].hash = nil
+        Export.book_cache = nil
+        Export:runExport({ book }, { only_updated = true, silent = true })
+        local q_flip_off = queued_95[cpath_95] == true
+        -- Same preserve=false, highlight-only change on only_updated must NOT re-upload unchanged .canvas
+        store.tomedown.exports[book].hash = nil
+        Export.book_cache = nil
+        Export:runExport({ book }, { only_updated = true, silent = true })
+        local q_same_inc = queued_95[cpath_95] == true
+        Export.getServer = saved_get_srv
+        Export.markPendingUploads = saved_mark_pend
+        Export.uploadPaths = saved_upload
+        Export.fetchRemote = saved_fetch
+        Export.cloudBase = saved_cbase
+        T.check(q_flip_off_nf and q_flip_on and q_flip_off and not q_same_inc,
+            "4h.95f: preserve-flip exports queue .canvas even with unchanged digest; same-mode incremental skips it")
     end
 
     for __, n in ipairs(names) do Export[n] = saved[n] end

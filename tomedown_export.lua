@@ -2150,11 +2150,16 @@ function M:runExport(files, opts)
                                     if pulled then
                                         Handwritten.carryCanvasFlags(new_snap, base_snap)
                                     end
+                                    local prev_preserved = record and record.canvas_preserved
+                                    local want_preserved = preserve and true or false
+                                    local preserve_flipped = prev_preserved ~= nil
+                                        and prev_preserved ~= want_preserved
                                     canvas_snap = new_snap
-                                    canvas_preserved = preserve and true or false
+                                    canvas_preserved = want_preserved
                                     if preserve then canvas_parked = nil end
                                     canvas_src = canvas_bd_sig
-                                    if opts.force or old_cpath or not canvas_disk or canvas_disk ~= new_digest then
+                                    if opts.force or preserve_flipped
+                                            or old_cpath or not canvas_disk or canvas_disk ~= new_digest then
                                         canvas_path = cpath
                                         canvas_queue = true
                                     end
