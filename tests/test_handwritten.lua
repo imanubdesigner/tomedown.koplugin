@@ -3733,4 +3733,94 @@ do
     T.rmrf(root)
 end
 
+-- ==========================================================================
+-- 4h.97: Ink Away pre-read byte-size guard, export-session memoization,
+--        deferred notebook read on cache hit, and bounded cache eviction
+-- ==========================================================================
+do
+    local DataStorage = require("datastorage")
+    local saved_data_dir = DataStorage.data_dir
+    local saved_limit = Handwritten.MAX_INKAWAY_BYTES
+    local root = saved_data_dir .. "/test_inkaway_guard"
+    T.rmrf(root)
+    lfs.mkdir(root)
+    DataStorage.data_dir = root
+
+    local bd_dir = root .. "/ink away"
+    lfs.mkdir(bd_dir)
+    lfs.mkdir(bd_dir .. "/Boards")
+    lfs.mkdir(bd_dir .. "/Book notes")
+
+    local small_bd = bd_dir .. "/Boards/Small.inkaway"
+    local small_payload = 'return { kind = "board", v = 1, md5 = "g123", items = { { id = 1, k = "note", t = "Fast" } } }\n'
+    writeBytes(small_bd, small_payload)
+
+    Handwritten.MAX_INKAWAY_BYTES = 32
+    local nil_bd, too_big_err = Handwritten.loadBoard(small_bd)
+    T.check(nil_bd == nil and too_big_err == "board file too large",
+        "4h.97a: loadBoard skips oversized board files before reading/compiling them")
+
+    -- Sidecar size guard falls back to valid inkaway.lua.old when inkaway.lua exceeds limit
+    local book = root .. "/GuardBook.epub"
+    writeBytes(book, "epub")
+    lfs.mkdir(book .. ".sdr")
+    Handwritten.MAX_INKAWAY_BYTES = 96
+    writeBytes(book .. ".sdr/inkaway.lua",
+        'return { board = "' .. small_bd .. '", pad = "' .. string.rep("x", 120) .. '" }\n')
+    writeBytes(book .. ".sdr/inkaway.lua.old",
+        'return { board = "' .. small_bd .. '" }\n')
+    T.check(Handwritten.hasBoardLink(book) == true,
+        "4h.97b: loadInkAwaySidecar skips oversized inkaway.lua and falls back to valid inkaway.lua.old")
+
+    -- Export-session memoization: caches within active session, reads fresh once cleared
+    Handwritten.MAX_INKAWAY_BYTES = saved_limit
+    Handwritten.setExportSession(true)
+    local b1 = Handwritten.loadBoard(small_bd)
+    writeBytes(small_bd, 'return { kind = "board", v = 1, md5 = "g123", items = { { id = 1, k = "note", t = "Updated" } } }\n')
+    local b2 = Handwritten.loadBoard(small_bd)
+    T.check(b1 and b2 and b1.items[1].text == "Fast" and b2.items[1].text == "Fast",
+        "4h.97c: active export session memoizes normalized board per path without re-reading disk")
+    Handwritten.setExportSession(false)
+    local b3 = Handwritten.loadBoard(small_bd)
+    T.check(b3 and b3.items[1].text == "Updated",
+        "4h.97d: ending export session clears transient memoization so next call reads fresh disk data")
+
+    -- Deferred notebook read on inkaway_cache hit + bounded per-book cache eviction (>32 books)
+    local ds_stub = { readSetting = function() return "g123" end }
+    local nb_file = bd_dir .. "/Book notes/CachedNb.inkaway"
+    writeBytes(nb_file, 'return { pages = { { title = "Ch1", ops = { { kind = "ink", width = 2, pts = { 0, 0, 12, 12 } } } } } }\n')
+    local nb_book = root .. "/NbCached.epub"
+    writeBytes(nb_book, "e")
+    lfs.mkdir(nb_book .. ".sdr")
+    writeBytes(nb_book .. ".sdr/inkaway.lua", 'return { notes = "' .. nb_file .. '" }\n')
+    local first_nb = Handwritten.collect(nb_book, ds_stub, {}, nil, nil)
+    -- Lowering MAX_INKAWAY_BYTES below nb_file's size proves the second call hits
+    -- inkaway_cache without calling loadLuaDataFile(nb_file)
+    Handwritten.MAX_INKAWAY_BYTES = #('return { notes = "' .. nb_file .. '" }\n') + 8
+    local second_nb = Handwritten.collect(nb_book, ds_stub, {}, nil, nil)
+    T.check(#first_nb == 1 and #second_nb == 1 and second_nb[1].chapter == "Ch1",
+        "4h.97e: inkaway_cache hit skips re-reading and re-compiling linked .inkaway notebook")
+
+    Handwritten.MAX_INKAWAY_BYTES = saved_limit
+    local all_collected = true
+    for idx = 1, 36 do
+        local bk = string.format("%s/B%02d.epub", root, idx)
+        writeBytes(bk, "e")
+        lfs.mkdir(bk .. ".sdr")
+        writeBytes(bk .. ".sdr/inkaway.lua",
+            'return { items = { { a = { page = 1 }, op = { kind = "ink", width = 2, pts = { 0, 0, 10, 10 } } } } }\n')
+        local got = Handwritten.collect(bk, ds_stub, {}, nil, nil)
+        if #got ~= 1 then
+            all_collected = false
+        end
+    end
+    T.check(all_collected,
+        "4h.97f: bounded per-book Ink Away cache evicts oldest slots cleanly past 32 books")
+
+    Handwritten.MAX_INKAWAY_BYTES = saved_limit
+    Handwritten.setExportSession(false)
+    DataStorage.data_dir = saved_data_dir
+    T.rmrf(root)
+end
+
 T.finish("test_handwritten")

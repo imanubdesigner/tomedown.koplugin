@@ -33,8 +33,32 @@ local handwritten = {}
 
 local DEFAULT_FOLDER = "drawings"
 local CLUSTER_GAP_Y = 180
+local MAX_INKAWAY_CACHE_BOOKS = 32
 local toc_cache = {}
 local inkaway_cache = {}
+local inkaway_cache_order = {}
+local session_sidecars = nil
+local session_boards = nil
+
+-- Upper byte limit on a serialized Ink Away Lua file (`.sdr/inkaway.lua`,
+-- `Book notes/*.inkaway`, `Boards/*.inkaway`) checked via `lfs.attributes`
+-- before reading or compiling the chunk, so a huge or corrupt file cannot
+-- spike LuaJIT's heap and freeze a 256-512 MB e-reader.
+handwritten.MAX_INKAWAY_BYTES = 8 * 1024 * 1024
+
+--- Enable or clear transient per-export memoization of sidecars and boards.
+-- Within a single `runExport`, each book's `.sdr/inkaway.lua` and board file
+-- are read and compiled at most once instead of up to 6x and 2x respectively;
+-- outside an active export session every call reads fresh from disk.
+function handwritten.setExportSession(active)
+    if active then
+        session_sidecars = {}
+        session_boards = {}
+    else
+        session_sidecars = nil
+        session_boards = nil
+    end
+end
 
 local function isDocTocReady(doc)
     if type(doc) ~= "table" or doc.is_locked then
@@ -246,6 +270,27 @@ local function loadLuaData(str)
         return data
     end
     return nil
+end
+
+local function loadLuaDataFile(path, max_bytes)
+    if type(path) ~= "string" or path == "" then
+        return nil, "missing file"
+    end
+    local attr = lfs.attributes(path)
+    if type(attr) ~= "table" or attr.mode ~= "file" then
+        return nil, "missing file"
+    end
+    local limit = tonumber(max_bytes) or handwritten.MAX_INKAWAY_BYTES
+    local size = tonumber(attr.size) or 0
+    if limit and limit > 0 and size > limit then
+        logger.warn("tomedown: Ink Away file exceeds size limit, skipped", path, size, limit)
+        return nil, "file too large"
+    end
+    local data = loadLuaData(readFileBytes(path))
+    if not data then
+        return nil, "unreadable"
+    end
+    return data, nil
 end
 
 --- Serialize a list of vector strokes into a standalone SVG string.
@@ -983,14 +1028,26 @@ local function loadInkAwaySidecar(sdr_dir)
     if not sdr_dir then
         return nil, nil
     end
+    if session_sidecars then
+        local cached = session_sidecars[sdr_dir]
+        if cached then
+            return cached.data, cached.path
+        end
+    end
     for __, name in ipairs({ "inkaway.lua", "inkaway.lua.old" }) do
         local p = sdr_dir .. "/" .. name
         if lfs.attributes(p, "mode") == "file" then
-            local data = loadLuaData(readFileBytes(p))
+            local data = loadLuaDataFile(p)
             if type(data) == "table" then
+                if session_sidecars then
+                    session_sidecars[sdr_dir] = { data = data, path = p }
+                end
                 return data, p
             end
         end
+    end
+    if session_sidecars then
+        session_sidecars[sdr_dir] = { data = nil, path = nil }
     end
     return nil, nil
 end
@@ -1400,15 +1457,28 @@ end
 -- @treturn table|nil board `{ version, md5, title, items, strings, warnings }`
 -- @treturn string|nil error when the file is missing or is not a board
 function handwritten.loadBoard(path)
-    local data = loadLuaData(readFileBytes(path))
+    if type(path) == "string" and session_boards then
+        local cached = session_boards[path]
+        if cached then
+            return cached.board, cached.err
+        end
+    end
+    local data, ferr = loadLuaDataFile(path)
     if not data then
-        return nil, "unreadable board"
+        local err_msg = ferr == "file too large" and "board file too large" or "unreadable board"
+        if type(path) == "string" and session_boards then
+            session_boards[path] = { board = nil, err = err_msg }
+        end
+        return nil, err_msg
     end
     local board, err = normalizeBoard(data)
     if board then
         for __, w in ipairs(board.warnings) do
             logger.warn("tomedown: Ink Away board", path, w)
         end
+    end
+    if type(path) == "string" and session_boards then
+        session_boards[path] = { board = board, err = err }
     end
     return board, err
 end
@@ -1677,8 +1747,9 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     local fallback_dt = (mtime and mtime > 0) and os.date("%Y-%m-%d %H:%M:%S", mtime) or nil
 
     local nb_path = resolveInkAwayNotebookPath(data.notes)
-    local nb = nb_path and loadLuaData(readFileBytes(nb_path)) or nil
-    local nb_mtime = (nb_path and lfs.attributes(nb_path, "modification")) or 0
+    local nb_attr = nb_path and lfs.attributes(nb_path) or nil
+    local nb_mtime = (type(nb_attr) == "table" and nb_attr.modification) or 0
+    local nb_size = (type(nb_attr) == "table" and nb_attr.size) or 0
 
     -- The book's board (`data.board`, a file of the library's "Boards" folder)
     local bd_path = resolveInkAwayNotebookPath(data.board, "Boards")
@@ -1710,15 +1781,21 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
         hl_sig = md5(table.concat(parts, "\31"))
     end
     local cache_key = (document == nil and ink_path)
-        and string.format("%s\31%s\31%s\31%s\31%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime), tostring(ink_size),
-            tostring(nb_mtime), tostring(bd_path), tostring(bd_mtime), tostring(bd_size), hl_sig)
+        and string.format("%s\31%s\31%s\31%s\31%s\31%s\31%s\31%s\31%s", tostring(ink_path), tostring(mtime),
+            tostring(ink_size), tostring(nb_mtime), tostring(nb_size), tostring(bd_path), tostring(bd_mtime),
+            tostring(bd_size), hl_sig)
         or nil
-    if cache_key and type(inkaway_cache[cache_key]) == "table" then
-        for __, cached in ipairs(inkaway_cache[cache_key]) do
-            addEntry(cached.entry, cached.img_file, cached.strokes)
+    if cache_key and ink_path then
+        local slot = inkaway_cache[ink_path]
+        if type(slot) == "table" and slot.key == cache_key and type(slot.entries) == "table" then
+            for __, cached in ipairs(slot.entries) do
+                addEntry(cached.entry, cached.img_file, cached.strokes)
+            end
+            return
         end
-        return
     end
+
+    local nb = nb_path and loadLuaDataFile(nb_path) or nil
 
     local work_doc = isDocTocReady(document) and document or nil
     local owns_doc = false
@@ -2096,8 +2173,17 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
         end
     end
 
-    if cache_key and collected_for_cache then
-        inkaway_cache[cache_key] = collected_for_cache
+    if cache_key and ink_path and collected_for_cache then
+        if inkaway_cache[ink_path] == nil then
+            if #inkaway_cache_order >= MAX_INKAWAY_CACHE_BOOKS then
+                local oldest = table.remove(inkaway_cache_order, 1)
+                if oldest then
+                    inkaway_cache[oldest] = nil
+                end
+            end
+            inkaway_cache_order[#inkaway_cache_order + 1] = ink_path
+        end
+        inkaway_cache[ink_path] = { key = cache_key, entries = collected_for_cache }
     end
 end
 

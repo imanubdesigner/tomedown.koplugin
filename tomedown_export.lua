@@ -37,51 +37,19 @@ local FILENAME_TEMPLATE = shared.FILENAME_TEMPLATE
 local getSetting = shared.getSetting
 local setSetting = shared.setSetting
 local getNotesTitle = shared.getNotesTitle
-local getBookPreserve = shared.getBookPreserve
-local getBookExclusion = shared.getBookExclusion
-local mergeKnownTags = shared.mergeKnownTags
-local getIndexPreserve = shared.getIndexPreserve
-local getFilenameTemplate = shared.getFilenameTemplate
-local getFolderLayout = shared.getFolderLayout
 local getCoversFolder = shared.getCoversFolder
-local getDrawingsFolder = shared.getDrawingsFolder
-local getIndexLinks = shared.getIndexLinks
-local getNoteStyle = shared.getNoteStyle
-local getFrontmatterHidden = shared.getFrontmatterHidden
-local getFrontmatterOrder = shared.getFrontmatterOrder
-local getRawCustomFrontmatterFields = shared.getRawCustomFrontmatterFields
-local getCustomFrontmatterFields = shared.getCustomFrontmatterFields
-local getFrontmatterEnabled = shared.getFrontmatterEnabled
-local getBookCovers = shared.getBookCovers
-local getIncludeBookmarks = shared.getIncludeBookmarks
 local getIncludeHandwritten = shared.getIncludeHandwritten
-local getBookHeading = shared.getBookHeading
-local getOverviewStyle = shared.getOverviewStyle
-local getIndexTagsMode = shared.getIndexTagsMode
-local getReadingDashboard = shared.getReadingDashboard
-local getBookSynopsis = shared.getBookSynopsis
-local getBodyTags = shared.getBodyTags
-local getSpecialShowcase = shared.getSpecialShowcase
-local getCompletedBooks = shared.getCompletedBooks
-local getIndexDashboard = shared.getIndexDashboard
-local getIndexTagCloud = shared.getIndexTagCloud
-local getHighlightDetails = shared.getHighlightDetails
-local getChapterHeadings = shared.getChapterHeadings
-local getHighlightContext = shared.getHighlightContext
-local getExportFormat = shared.getExportFormat
 local getMarkdownStyle = shared.getMarkdownStyle
 
 local function effectiveIndexLinks(file)
     if getMarkdownStyle(file) ~= "obsidian" then
         return "markdown"
     end
-    return getIndexLinks()
+    return shared.getIndexLinks()
 end
 local readIfExists = shared.readIfExists
 local ownCopy = shared.ownCopy
 local isZoned = shared.isZoned
-local normalizeBackups = shared.normalizeBackups
-local parkZone = shared.parkZone
 local keepSafety = shared.keepSafety
 
 local M = {}
@@ -791,7 +759,7 @@ local function expandTemplateFallback(tpl, file, props)
 end
 
 function M:computeFileBase(file, props, template)
-    local tpl = template or getFilenameTemplate()
+    local tpl = template or shared.getFilenameTemplate()
     local name
     local bookinfo = self.ui and self.ui.bookinfo
     if bookinfo and bookinfo.expandString then
@@ -829,7 +797,7 @@ function M:computeFileBase(file, props, template)
 end
 
 function M:bookSubdir(props, status)
-    local layout = getFolderLayout()
+    local layout = shared.getFolderLayout()
     if layout == "flat" then
         return nil
     end
@@ -859,7 +827,7 @@ function M:bookSubdir(props, status)
     local safe = util.getSafeFilename(raw, nil, nil, -1)
     -- a nested folder ("assets/covers") occupies its first segment
     local covers_root = shared.folderRoot(getCoversFolder()):lower()
-    local drawings_root = shared.folderRoot(getDrawingsFolder()):lower()
+    local drawings_root = shared.folderRoot(shared.getDrawingsFolder()):lower()
     local snapshots_root = shared.folderRoot(shared.getSnapshotsFolder()):lower()
     local low = safe:lower()
     if safe == "" or low == "covers" or low == covers_root
@@ -893,7 +861,7 @@ end
 -- first time it is needed. nil when "Include book covers" is off or the
 -- book has no cover at all; the markdown then simply omits it.
 function M:ensureCover(file, base, dir, opts)
-    if not getBookCovers(file) then
+    if not shared.getBookCovers(file) then
         return nil, false
     end
     local leaf = tostring(base or ""):match("([^/]+)$") or tostring(base or "")
@@ -1069,7 +1037,7 @@ function M:buildBook(file, live_annotations)
                 end
                 sortAnnotationItems(annotations)
             end
-            local bookmarks = getIncludeBookmarks(file)
+            local bookmarks = shared.getIncludeBookmarks(file)
                 and self:cleanBookmarks(raw, include_hw and #hw > 0) or {}
             local prev_rec = getSetting("exports", {})[file]
             local had_export = type(prev_rec) == "table"
@@ -1153,7 +1121,7 @@ function M:buildBook(file, live_annotations)
                     bookinfo = metadata.collect(file, status,
                         ds:readSetting("summary"), props)
                 end
-                local fm_hidden = getFrontmatterHidden(file)
+                local fm_hidden = shared.getFrontmatterHidden(file)
                 local meta_parts = {
                     tostring((not (fm_hidden and fm_hidden.series) and series) or ""),
                     tostring((not (fm_hidden and fm_hidden.series) and series_index) or ""),
@@ -1179,7 +1147,7 @@ function M:buildBook(file, live_annotations)
                 if bookinfo_meta then
                     meta_parts[#meta_parts + 1] = "bookinfo:" .. bookinfo_meta
                 end
-                local custom_f = getCustomFrontmatterFields(file)
+                local custom_f = shared.getCustomFrontmatterFields(file)
                 if custom_f and #custom_f > 0 then
                     local cf_parts = {}
                     for __, f in ipairs(custom_f) do
@@ -1267,13 +1235,13 @@ function M:buildIndexEntries(dir, export_records, opts)
             book = nil
         end
         if book and lfs.attributes(dir .. "/" .. book.base .. ".md") then
-            if getBookExclusion(file) then
+            if shared.getBookExclusion(file) then
                 -- the file stays where it is: only the index forgets it
                 hidden = hidden + 1
             else
                 local cover_leaf = book.base:match("([^/]+)$") or book.base
                 local cover_rel = Cover.relPath(cover_leaf, getCoversFolder())
-                local wants_cover = getBookCovers(file)
+                local wants_cover = shared.getBookCovers(file)
                 local is_cm_book = (getMarkdownStyle(file) == "commonmark")
                 local rec_entry = export_records and export_records[file]
                 local prev_cm_entry = type(rec_entry) == "table" and (rec_entry.cover_cm == true) or false
@@ -1361,13 +1329,13 @@ function M:buildDigestBooks(opts)
     local drawings = {}
     local seen_drawings = {}
     local dir = self:getLocalDir()
-    local drawings_folder = getDrawingsFolder()
+    local drawings_folder = shared.getDrawingsFolder()
     local snapshots_folder = shared.getSnapshotsFolder()
     local queued_paths = self.queuedUploadPaths and self:queuedUploadPaths() or nil
     local uploaded_assets = opts and opts.uploaded_assets or nil
     local pending_uploads = opts and opts.pending_uploads or nil
     for __, file in ipairs(self:listBookFiles()) do
-        if getBookExclusion(file) == nil then
+        if shared.getBookExclusion(file) == nil then
             local open = self:openReader(file)
             local live = open and open.annotation and open.annotation.annotations
             local ok, book = pcall(self.buildBook, self, file, live)
@@ -1452,8 +1420,8 @@ function M:exportDigest(touchmenu)
         special_marker = (digest_is_std and (digest_raw_marker == "callout"
             or digest_raw_marker == "alert" or digest_raw_marker == "highlight"
             or digest_raw_marker == "highlight_bold")) and "bold" or digest_raw_marker,
-        note_style = getNoteStyle(),
-        overview_style = getOverviewStyle(),
+        note_style = shared.getNoteStyle(),
+        overview_style = shared.getOverviewStyle(),
         highlight_color = shared.getHighlightColor(),
         color_aliases = shared.getEffectiveHighlightColorAliases(),
     })
@@ -1526,6 +1494,7 @@ function M:runExport(files, opts)
     -- network: the device is about to sleep)
     local silent = opts.auto == "suspend"
     self.book_cache = {}
+    Handwritten.setExportSession(true)
     local t0 = time.now()
 
     local dir = self:getLocalDir()
@@ -1536,7 +1505,7 @@ function M:runExport(files, opts)
             shared.remapPendingFolder(dir, "covers", current_covers)
         end
     end
-    local current_drawings = getDrawingsFolder()
+    local current_drawings = shared.getDrawingsFolder()
     if current_drawings ~= "drawings" and lfs.attributes(dir .. "/drawings", "mode") == "directory" then
         if Handwritten.migrateFolder(dir, "drawings", current_drawings) then
             shared.remapPendingFolder(dir, "drawings", current_drawings)
@@ -1677,7 +1646,7 @@ function M:runExport(files, opts)
             logger.err("tomedown: cannot read annotations of", file, book)
             errors[#errors + 1] = ffiUtil.basename(tostring(file))
         elseif book then
-            local exclusion = getBookExclusion(file)
+            local exclusion = shared.getBookExclusion(file)
             if exclusion == "none" and not opts.force then
                 -- "Do not export" wins over every automatic run; the
                 -- manual "Export this book" asks for this one on purpose
@@ -1688,9 +1657,9 @@ function M:runExport(files, opts)
                 local record = export_records[file]
                 -- what this book chose (or the global default): its file is
                 -- folded or rewritten on its own, never on its neighbours'
-                local preserve = getBookPreserve(file)
+                local preserve = shared.getBookPreserve(file)
                 local mode = preserve and "preserve" or "overwrite"
-                local export_fmt = getExportFormat(file)
+                local export_fmt = shared.getExportFormat(file)
                 local write_md = export_fmt ~= "txt"
                 local write_txt = export_fmt == "txt" or export_fmt == "both"
                 local txt_path = dir .. "/" .. book.base .. ".txt"
@@ -1737,11 +1706,12 @@ function M:runExport(files, opts)
                     end
                     local hw_written, hw_active, hw_has_vector = {}, nil, false
                     if write_md then
+                        local linked_bd = Handwritten.findBoardPath(file)
                         hw_written, hw_active, hw_has_vector = Handwritten.ensureDrawings(
                             book, dir, current_drawings, {
                                 prune = getIncludeHandwritten(file),
                                 keep_stale = Handwritten.hasBoardLink(file)
-                                    and not Handwritten.findBoardPath(file),
+                                    and (not linked_bd or Handwritten.loadBoard(linked_bd) == nil),
                                 defer_prune = true,
                                 force = opts.force,
                                 queued_paths = queued_paths,
@@ -1774,23 +1744,23 @@ function M:runExport(files, opts)
                         special_marker = (is_std_book and (raw_marker == "callout"
                             or raw_marker == "alert" or raw_marker == "highlight"
                             or raw_marker == "highlight_bold")) and "bold" or raw_marker,
-                        note_style = getNoteStyle(file),
+                        note_style = shared.getNoteStyle(file),
                         notes_title = getNotesTitle(file),
                         markers = preserve,
-                        fm_enabled = getFrontmatterEnabled(file),
-                        fm_hidden = getFrontmatterHidden(file),
-                        fm_order = getFrontmatterOrder(file),
-                        custom_fields = getCustomFrontmatterFields(file),
-                        highlight_details = getHighlightDetails(file),
-                        chapter_headings = getChapterHeadings(file),
-                        highlight_context = getHighlightContext(file),
+                        fm_enabled = shared.getFrontmatterEnabled(file),
+                        fm_hidden = shared.getFrontmatterHidden(file),
+                        fm_order = shared.getFrontmatterOrder(file),
+                        custom_fields = shared.getCustomFrontmatterFields(file),
+                        highlight_details = shared.getHighlightDetails(file),
+                        chapter_headings = shared.getChapterHeadings(file),
+                        highlight_context = shared.getHighlightContext(file),
                         highlight_color = shared.getHighlightColor(file),
                         color_aliases = shared.getEffectiveHighlightColorAliases(),
                         highlight_separator = shared.getHighlightSeparator(file),
                         list_item_highlights = shared.getListItemHighlights(file),
-                        book_heading = getBookHeading(file),
-                        overview_style = getOverviewStyle(file),
-                        reading_dashboard = getReadingDashboard(file),
+                        book_heading = shared.getBookHeading(file),
+                        overview_style = shared.getOverviewStyle(file),
+                        reading_dashboard = shared.getReadingDashboard(file),
                         with_index = with_index,
                         with_digest = getSetting("with_digest", false),
                         book_visual_style = shared.getBookVisualStyle(file),
@@ -1803,9 +1773,9 @@ function M:runExport(files, opts)
                         showcase_style = shared.getHarmonizeBookStyle(file)
                             and shared.getBookVisualStyle(file) or shared.getShowcaseStyle(file),
                         synopsis_mode = shared.getSynopsisMode(file),
-                        book_synopsis = getBookSynopsis(file),
-                        body_tags = getBodyTags(file),
-                        special_showcase = getSpecialShowcase(file),
+                        book_synopsis = shared.getBookSynopsis(file),
+                        body_tags = shared.getBodyTags(file),
+                        special_showcase = shared.getSpecialShowcase(file),
                         index_links = effectiveIndexLinks(file),
                         markdown_style = getMarkdownStyle(file),
                     }
@@ -1837,7 +1807,7 @@ function M:runExport(files, opts)
                     local restored = false
                     local hold
                     if write_md then
-                        normalizeBackups(md_path)
+                        shared.normalizeBackups(md_path)
                         if old and preserve and not isZoned(old) then
                             local snapshot = readIfExists(md_path .. ".bak")
                             if isZoned(snapshot) then
@@ -1885,8 +1855,8 @@ function M:runExport(files, opts)
                         end
                         if old then
                             local custom_owned
-                            local g_raw_cf = getRawCustomFrontmatterFields(nil)
-                            local b_raw_cf = getRawCustomFrontmatterFields(file)
+                            local g_raw_cf = shared.getRawCustomFrontmatterFields(nil)
+                            local b_raw_cf = shared.getRawCustomFrontmatterFields(file)
                             if g_raw_cf or b_raw_cf then
                                 custom_owned = {}
                                 for __, f in ipairs(g_raw_cf or {}) do
@@ -1920,7 +1890,7 @@ function M:runExport(files, opts)
                                     -- the book goes from zoned to plain, which is
                                     -- what turning preserve off does: the file is
                                     -- parked in .bak until preserve comes back
-                                    if parkZone(md_path, old) then
+                                    if shared.parkZone(md_path, old) then
                                         backups = backups + 1
                                     else
                                         hold = hold_msg
@@ -1950,7 +1920,7 @@ function M:runExport(files, opts)
                         elseif write_txt and lfs.attributes(md_path, "mode") == "file" then
                             local old_md = readIfExists(md_path)
                             if old_md then
-                                parkZone(md_path, old_md)
+                                shared.parkZone(md_path, old_md)
                                 os.remove(md_path)
                             end
                         end
@@ -1973,9 +1943,9 @@ function M:runExport(files, opts)
                                 notes_title = getNotesTitle(file),
                                 user_notes_head = txt_head,
                                 user_notes_tail = txt_tail,
-                                highlight_details = getHighlightDetails(file),
-                                chapter_headings = getChapterHeadings(file),
-                                highlight_context = getHighlightContext(file),
+                                highlight_details = shared.getHighlightDetails(file),
+                                chapter_headings = shared.getChapterHeadings(file),
+                                highlight_context = shared.getHighlightContext(file),
                             })
                             local tok, terr = util.writeToFile(txt_content, txt_path, true, false, true)
                             if not tok then
@@ -2240,7 +2210,7 @@ function M:runExport(files, opts)
             end -- exclusion
         end
     end
-    mergeKnownTags(known_counts)
+    shared.mergeKnownTags(known_counts)
     local ms_books = time.to_ms(time.since(t0))
     local t1 = time.now()
 
@@ -2253,7 +2223,7 @@ function M:runExport(files, opts)
             -- the index keeps its zone when its own switch says so, or
             -- when the global switch covers it: no book choice turns it
             -- on behind the reader's back any more
-            local index_preserve = getIndexPreserve()
+            local index_preserve = shared.getIndexPreserve()
             -- what the last export left in the file, to tell our own
             -- output from anything the reader wrote in it
             local index_disk = getSetting("index_disk")
@@ -2273,12 +2243,12 @@ function M:runExport(files, opts)
                 index_links = effectiveIndexLinks(),
                 markdown_style = getMarkdownStyle(),
                 index_style = shared.getEffectiveIndexStyle(),
-                index_tags_mode = getIndexTagsMode(),
+                index_tags_mode = shared.getIndexTagsMode(),
                 hidden_books = hidden,
                 reading_now = getSetting("reading_now", true),
-                completed_books = getCompletedBooks(),
-                index_dashboard = getIndexDashboard(),
-                index_tag_cloud = getIndexTagCloud(),
+                completed_books = shared.getCompletedBooks(),
+                index_dashboard = shared.getIndexDashboard(),
+                index_tag_cloud = shared.getIndexTagCloud(),
                 with_digest = getSetting("with_digest", false),
             })
             -- the index is a region too: the reader may have annotated it
@@ -2289,7 +2259,7 @@ function M:runExport(files, opts)
             -- parked file when preserve returns
             local restored_index = false
             local hold_index
-            normalizeBackups(index_path)
+            shared.normalizeBackups(index_path)
             if old_index and index_preserve and not isZoned(old_index) then
                 local snapshot = readIfExists(index_path .. ".bak")
                 if isZoned(snapshot) then
@@ -2345,7 +2315,7 @@ function M:runExport(files, opts)
                     elseif not index_preserve and isZoned(old_index) then
                         -- the index goes from zoned to plain: it is parked
                         -- in .bak until preserve comes back
-                        if parkZone(index_path, old_index) then
+                        if shared.parkZone(index_path, old_index) then
                             backups = backups + 1
                         else
                             hold_index = hold_msg
@@ -2402,8 +2372,8 @@ function M:runExport(files, opts)
                 special_marker = (digest_is_std and (digest_raw_marker == "callout"
                     or digest_raw_marker == "alert" or digest_raw_marker == "highlight"
                     or digest_raw_marker == "highlight_bold")) and "bold" or digest_raw_marker,
-                note_style = getNoteStyle(),
-                overview_style = getOverviewStyle(),
+                note_style = shared.getNoteStyle(),
+                overview_style = shared.getOverviewStyle(),
                 highlight_color = shared.getHighlightColor(),
                 color_aliases = shared.getEffectiveHighlightColorAliases(),
             })
@@ -2431,6 +2401,7 @@ function M:runExport(files, opts)
         end
     end
     local ms_index = time.to_ms(time.since(t1))
+    Handwritten.setExportSession(false)
 
     setSetting("exports", export_records)
     -- remembered for the Status panel (also for silent suspend exports)
