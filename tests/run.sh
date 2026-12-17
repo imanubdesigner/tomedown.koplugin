@@ -61,4 +61,9 @@ if command -v luac5.1 >/dev/null 2>&1; then
     echo "OK"
 fi
 
+if command -v luacheck >/dev/null 2>&1; then
+    echo "=== lint (luacheck)"
+    (cd "$PLUGIN" && luacheck -q .)
+fi
+
 echo "ALL GREEN"

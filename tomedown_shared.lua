@@ -15,12 +15,13 @@ local md5 = require("ffi/sha2").md5
 local util = require("util")
 
 local SETTINGS_KEY = "tomedown"
-local DEFAULT_LOCAL_SUBDIR = "clipboard/tomedown"
+local M = {}
+M.DEFAULT_LOCAL_SUBDIR = "clipboard/tomedown"
 local DEFAULT_COVERS_FOLDER = "covers"
 local DEFAULT_DRAWINGS_FOLDER = "drawings"
 local DEFAULT_SNAPSHOTS_FOLDER = "snapshots"
-local INDEX_FILENAME = "00 - Index.md"
-local DIGEST_FILENAME = "00 - Reading Digest.md"
+M.INDEX_FILENAME = "00 - Index.md"
+M.DIGEST_FILENAME = "00 - Reading Digest.md"
 local FILENAME_TEMPLATE = "%A - %T"
 
 -- settings (everything in G_reader_settings under a single key)
@@ -47,7 +48,7 @@ end
 -- index by its filename. The global switch, while it is on, names
 -- every zone itself: the per file titles stay where they are, dormant
 -- until it is off again.
-local function getNotesTitle(file)
+function M.getNotesTitle(file)
     if file and not getSetting("preserve", false) then
         local titles = getSetting("notes_titles", {})
         if titles[file] ~= nil then
@@ -61,7 +62,7 @@ local function getNotesTitle(file)
     return value
 end
 
-local function setBookNotesTitle(file, title)
+function M.setBookNotesTitle(file, title)
     local titles = getSetting("notes_titles", {})
     titles[file] = title
     setSetting("notes_titles", titles)
@@ -73,7 +74,7 @@ end
 -- that never chose anything (whoever turned it on under 1.0 keeps it
 -- on for every one of them). The map is keyed the same way as
 -- "exports", the book file path, and no choice is ever dropped.
-local function getBookPreserve(file)
+function M.getBookPreserve(file)
     local global = getSetting("preserve", false)
     if global then
         return true
@@ -85,7 +86,7 @@ local function getBookPreserve(file)
     return global
 end
 
-local function setBookPreserve(file, on)
+function M.setBookPreserve(file, on)
     local choices = getSetting("preserve_books", {})
     choices[file] = on and true or false
     setSetting("preserve_books", choices)
@@ -96,7 +97,7 @@ end
 -- never chose anything; an empty table means the tags were cleared on
 -- purpose. The difference matters: only an explicit choice lets the
 -- export drop the tags it managed before.
-local function getBookTags(file)
+function M.getBookTags(file)
     if not file then
         return nil
     end
@@ -107,13 +108,13 @@ local function getBookTags(file)
     return tags
 end
 
-local function setBookTags(file, tags)
+function M.setBookTags(file, tags)
     local all = getSetting("book_tags", {})
     all[file] = tags or {}
     setSetting("book_tags", all)
 end
 
-local function clearBookTags(file)
+function M.clearBookTags(file)
     if not file then
         return
     end
@@ -128,14 +129,14 @@ end
 -- it until it is imported; once imported, the flag also gates ownership
 -- of the new frontmatter keys and the automatic updates. Keyed like
 -- "exports" (the book file path).
-local function getBookImported(file)
+function M.getBookImported(file)
     if not file then
         return false
     end
     return getSetting("bookinfo_imported", {})[file] == true
 end
 
-local function setBookImported(file, on)
+function M.setBookImported(file, on)
     if not file then
         return
     end
@@ -150,11 +151,11 @@ end
 
 -- Automatic updates of imported books. On by default, but it only ever
 -- applies to imported books: a normal book is never touched by it.
-local function getAutoBookInfo()
+function M.getAutoBookInfo()
     return getSetting("bookinfo_auto", true) ~= false
 end
 
-local function setAutoBookInfo(on)
+function M.setAutoBookInfo(on)
     setSetting("bookinfo_auto", on and true or false)
 end
 
@@ -165,7 +166,7 @@ local DATE_OVERRIDE_FIELDS = {
     published = true, date_started = true, date_finished = true,
 }
 
-local function getBookOverride(file, field)
+function M.getBookOverride(file, field)
     if not file or not DATE_OVERRIDE_FIELDS[field] then
         return nil
     end
@@ -174,7 +175,7 @@ local function getBookOverride(file, field)
     return type(value) == "string" and value ~= "" and value or nil
 end
 
-local function setBookOverride(file, field, value)
+function M.setBookOverride(file, field, value)
     if not file or not DATE_OVERRIDE_FIELDS[field] then
         return
     end
@@ -189,7 +190,7 @@ local function setBookOverride(file, field, value)
     setSetting("bookinfo_dates", all)
 end
 
-local function clearBookOverrides(file)
+function M.clearBookOverrides(file)
     if not file then
         return
     end
@@ -202,7 +203,7 @@ end
 -- the shared keywords as they were at the last export. Saved only by a
 -- successful export, so a modification made while the feature is off is
 -- still seen when it comes back on.
-local function getBookInfoSnapshot(file)
+function M.getBookInfoSnapshot(file)
     if not file then
         return nil
     end
@@ -210,7 +211,7 @@ local function getBookInfoSnapshot(file)
     return type(snapshot) == "table" and snapshot or nil
 end
 
-local function setBookInfoSnapshot(file, snapshot)
+function M.setBookInfoSnapshot(file, snapshot)
     if not file then
         return
     end
@@ -219,7 +220,7 @@ local function setBookInfoSnapshot(file, snapshot)
     setSetting("bookinfo_snapshot", all)
 end
 
-local function clearBookInfoSnapshot(file)
+function M.clearBookInfoSnapshot(file)
     if not file then
         return
     end
@@ -230,11 +231,11 @@ end
 
 -- A one-shot marker: the note has to lose the imported fields before
 -- the import flag goes away. Used only by "Remove imported book info".
-local function getBookInfoRemoval(file)
+function M.getBookInfoRemoval(file)
     return file ~= nil and getSetting("bookinfo_removal", {})[file] == true
 end
 
-local function setBookInfoRemoval(file, on)
+function M.setBookInfoRemoval(file, on)
     if not file then
         return
     end
@@ -248,7 +249,7 @@ end
 -- export too. The note already written is never deleted: both states
 -- only decide what the next runs do. The map is keyed like "exports"
 -- (the book file path).
-local function getBookExclusion(file)
+function M.getBookExclusion(file)
     if not file then
         return nil
     end
@@ -259,7 +260,7 @@ local function getBookExclusion(file)
     return nil
 end
 
-local function setBookExclusion(file, value)
+function M.setBookExclusion(file, value)
     if not file then
         return
     end
@@ -285,7 +286,7 @@ local function getKnownTags()
     return known
 end
 
-local function mergeKnownTags(counts)
+function M.mergeKnownTags(counts)
     if type(counts) ~= "table" then
         return
     end
@@ -315,7 +316,7 @@ end
 -- Drop one tag from the suggestion cache and remember the deletion so
 -- future exports do not re-add it from book metadata. The menu passes
 -- the sanitized spelling; the key is case-insensitive.
-local function forgetKnownTag(tag)
+function M.forgetKnownTag(tag)
     if type(tag) ~= "string" or tag == "" then
         return false
     end
@@ -337,7 +338,7 @@ local function forgetKnownTag(tag)
     return had
 end
 
-local function allowKnownTag(tag)
+function M.allowKnownTag(tag)
     if type(tag) ~= "string" or tag == "" then
         return
     end
@@ -359,7 +360,7 @@ end
 -- the reader's back; now nothing turns it on but the global switch or
 -- this choice, and with the global switch on it is covered like every
 -- other file (the row below it in Settings then goes away).
-local function getIndexPreserve()
+function M.getIndexPreserve()
     local global = getSetting("preserve", false)
     if global then
         return true
@@ -371,7 +372,7 @@ local function getIndexPreserve()
     return global
 end
 
-local function getFilenameTemplate()
+function M.getFilenameTemplate()
     local tpl = getSetting("filename_template", FILENAME_TEMPLATE)
     if type(tpl) ~= "string" or tpl == "" then
         return FILENAME_TEMPLATE
@@ -379,7 +380,7 @@ local function getFilenameTemplate()
     return tpl
 end
 
-local function setFilenameTemplate(tpl)
+function M.setFilenameTemplate(tpl)
     if type(tpl) ~= "string" then
         tpl = ""
     end
@@ -391,7 +392,7 @@ local function setFilenameTemplate(tpl)
     end
 end
 
-local function getFolderLayout()
+function M.getFolderLayout()
     local layout = getSetting("folder_layout", "flat")
     if layout == "author" or layout == "series" or layout == "status" then
         return layout
@@ -399,7 +400,7 @@ local function getFolderLayout()
     return "flat"
 end
 
-local function setFolderLayout(layout)
+function M.setFolderLayout(layout)
     if layout == "author" or layout == "series" or layout == "status" then
         setSetting("folder_layout", layout)
     else
@@ -407,7 +408,7 @@ local function setFolderLayout(layout)
     end
 end
 
-local function getIndexLinks()
+function M.getIndexLinks()
     local fmt = getSetting("index_links", "wikilink")
     if fmt == "markdown" then
         return "markdown"
@@ -415,7 +416,7 @@ local function getIndexLinks()
     return "wikilink"
 end
 
-local function setIndexLinks(fmt)
+function M.setIndexLinks(fmt)
     if fmt == "markdown" then
         setSetting("index_links", "markdown")
     else
@@ -452,7 +453,7 @@ local function setBookStyleOverride(file, key, val)
     setSetting("book_style", next(all) and all or nil)
 end
 
-local function hasBookStyleOverrides(file)
+function M.hasBookStyleOverrides(file)
     if not file then
         return false
     end
@@ -460,7 +461,7 @@ local function hasBookStyleOverrides(file)
     return type(all) == "table" and type(all[file]) == "table" and next(all[file]) ~= nil
 end
 
-local function clearBookStyleOverrides(file)
+function M.clearBookStyleOverrides(file)
     if not file then
         return
     end
@@ -472,7 +473,7 @@ local function clearBookStyleOverrides(file)
     setSetting("book_style", next(all) and all or nil)
 end
 
-local function getNoteStyle(file)
+function M.getNoteStyle(file)
     local override = file and getBookStyleOverride(file, "note_style")
     local style = override or getSetting("note_style", "inline")
     if style == "footnote" or style == "callout" then
@@ -481,7 +482,7 @@ local function getNoteStyle(file)
     return "inline"
 end
 
-local function setNoteStyle(style)
+function M.setNoteStyle(style)
     if style == "footnote" or style == "callout" then
         setSetting("note_style", style)
     else
@@ -497,7 +498,7 @@ local VALID_HIGHLIGHT_SEPARATORS = {
     editorial_line = true,
 }
 
-local function getHighlightSeparator(file)
+function M.getHighlightSeparator(file)
     local override = file and getBookStyleOverride(file, "highlight_separator")
     local sep = override or getSetting("highlight_separator", "none")
     if VALID_HIGHLIGHT_SEPARATORS[sep] then
@@ -506,7 +507,7 @@ local function getHighlightSeparator(file)
     return "none"
 end
 
-local function setHighlightSeparator(sep)
+function M.setHighlightSeparator(sep)
     if VALID_HIGHLIGHT_SEPARATORS[sep] and sep ~= "none" then
         setSetting("highlight_separator", sep)
     else
@@ -546,7 +547,7 @@ local function sanitizeFolderPath(name, default)
 end
 
 --- First segment of a folder path: the top-level directory it lives in.
-local function folderRoot(path)
+function M.folderRoot(path)
     return (tostring(path or ""):match("^([^/]+)")) or ""
 end
 
@@ -567,7 +568,7 @@ end
 --- Move matching asset files from `dir/old_folder` to `dir/new_folder`,
 -- safely handling flat<->nested, parent<->child, and shared asset directories,
 -- then remove `old_folder` and any now-empty ancestor directories.
-local function migrateAssetFolder(dir, old_folder, new_folder, is_match, copy_fallback)
+function M.migrateAssetFolder(dir, old_folder, new_folder, is_match, copy_fallback)
     if not dir or not old_folder or not new_folder or old_folder == new_folder then
         return false
     end
@@ -607,7 +608,7 @@ local function migrateAssetFolder(dir, old_folder, new_folder, is_match, copy_fa
 end
 
 --- Update queued offline upload paths when an asset folder is migrated.
-local function remapPendingFolder(dir, old_folder, new_folder)
+function M.remapPendingFolder(dir, old_folder, new_folder)
     if not dir or not old_folder or not new_folder or old_folder == new_folder then
         return
     end
@@ -641,12 +642,12 @@ local function sanitizeCoversFolder(name)
     return sanitizeFolderPath(name, DEFAULT_COVERS_FOLDER)
 end
 
-local function getCoversFolder()
+function M.getCoversFolder()
     local folder = getSetting("covers_folder", DEFAULT_COVERS_FOLDER)
     return sanitizeCoversFolder(folder)
 end
 
-local function setCoversFolder(folder)
+function M.setCoversFolder(folder)
     local clean = sanitizeCoversFolder(folder)
     if clean == DEFAULT_COVERS_FOLDER then
         setSetting("covers_folder", nil)
@@ -659,12 +660,12 @@ local function sanitizeDrawingsFolder(name)
     return sanitizeFolderPath(name, DEFAULT_DRAWINGS_FOLDER)
 end
 
-local function getDrawingsFolder()
+function M.getDrawingsFolder()
     local folder = getSetting("drawings_folder", DEFAULT_DRAWINGS_FOLDER)
     return sanitizeDrawingsFolder(folder)
 end
 
-local function setDrawingsFolder(folder)
+function M.setDrawingsFolder(folder)
     local clean = sanitizeDrawingsFolder(folder)
     if clean == DEFAULT_DRAWINGS_FOLDER then
         setSetting("drawings_folder", nil)
@@ -677,12 +678,12 @@ local function sanitizeSnapshotsFolder(name)
     return sanitizeFolderPath(name, DEFAULT_SNAPSHOTS_FOLDER)
 end
 
-local function getSnapshotsFolder()
+function M.getSnapshotsFolder()
     local folder = getSetting("snapshots_folder", DEFAULT_SNAPSHOTS_FOLDER)
     return sanitizeSnapshotsFolder(folder)
 end
 
-local function setSnapshotsFolder(folder)
+function M.setSnapshotsFolder(folder)
     local clean = sanitizeSnapshotsFolder(folder)
     if clean == DEFAULT_SNAPSHOTS_FOLDER then
         setSetting("snapshots_folder", nil)
@@ -706,7 +707,7 @@ end
 -- anyway, so there is no point in a copy of it (and no point in letting
 -- it take the slot of a copy worth keeping). A record from before this
 -- was remembered answers false, which keeps the backup.
-local function ownCopy(stored, content)
+function M.ownCopy(stored, content)
     return stored ~= nil and stored == md5(content)
 end
 
@@ -775,7 +776,7 @@ end
 -- holds no zone and .bak.1 does, the two trade places (once: afterwards
 -- .bak is the zoned one and the swap no longer applies). Three renames,
 -- undone if one of them is refused, so nothing is ever lost halfway.
-local function normalizeBackups(path)
+function M.normalizeBackups(path)
     local bak, bak1, tmp = path .. ".bak", path .. ".bak.1", path .. ".bak.swap"
     -- a swap cut short between its renames: the copy waiting in .bak.swap
     -- goes back to the slot it came from, so the swap below sees both
@@ -818,7 +819,7 @@ end
 -- Parks the zoned file `content` in .bak. Returns whether the copy is
 -- there when the call ends. An older .bak that holds no zone (written
 -- before this rule) is moved to .bak.1 first rather than overwritten.
-local function parkZone(path, content)
+function M.parkZone(path, content)
     local bak_path = path .. ".bak"
     local current = readIfExists(bak_path)
     if current == content then
@@ -838,7 +839,7 @@ local BACKUP_SLOTS = { ".bak", ".bak.1", ".bak.2", ".bak.3" }
 -- are already kept in any slot. An existing .bak.1 is rotated back to
 -- .bak.2 (and .bak.2 to .bak.3) first so consecutive rewrites never
 -- bury an earlier safety copy. Returns whether the copy is there.
-local function keepSafety(path, content)
+function M.keepSafety(path, content)
     for __, slot in ipairs(BACKUP_SLOTS) do
         if readIfExists(path .. slot) == content then
             return true
@@ -872,7 +873,7 @@ local FRONTMATTER_HIDEABLE_KEYS = {
     "highlights", "special", "status", "progress",
 }
 
-local DEFAULT_FRONTMATTER_ORDER = {
+M.DEFAULT_FRONTMATTER_ORDER = {
     "title", "author", "cover", "series", "series_index",
     "language", "pages", "exported", "highlights", "special",
     "status", "progress", "custom",
@@ -943,7 +944,7 @@ local function isFrontmatterKeyEnabled(key, file)
     return not (type(hidden) == "table" and hidden[lk] == true)
 end
 
-local function setFrontmatterKeyEnabled(key, enabled, file)
+function M.setFrontmatterKeyEnabled(key, enabled, file)
     if not isValidHideableKey(key) then
         return
     end
@@ -1017,7 +1018,7 @@ local function sanitizeFrontmatterOrder(raw)
     return #out > 0 and out or nil
 end
 
-local function getFrontmatterOrder(file)
+function M.getFrontmatterOrder(file)
     if file then
         local override = getBookStyleOverride(file, "fm_order")
         if override ~= nil then
@@ -1027,7 +1028,7 @@ local function getFrontmatterOrder(file)
     return sanitizeFrontmatterOrder(getSetting("fm_order", nil))
 end
 
-local function setFrontmatterOrder(raw, file)
+function M.setFrontmatterOrder(raw, file)
     local clean = sanitizeFrontmatterOrder(raw)
     if file then
         setBookStyleOverride(file, "fm_order", clean)
@@ -1118,7 +1119,7 @@ local function getCustomFrontmatterEnabled(file)
     return getSetting("fm_custom_enabled", false) == true
 end
 
-local function setCustomFrontmatterEnabled(enabled, file)
+function M.setCustomFrontmatterEnabled(enabled, file)
     if file then
         setBookStyleOverride(file, "fm_custom_enabled", enabled and true or nil)
         return
@@ -1178,7 +1179,7 @@ local function getDefinedCustomFrontmatterFields(file)
     return #combined > 0 and combined or nil
 end
 
-local function getCustomFrontmatterFields(file)
+function M.getCustomFrontmatterFields(file)
     local defined = getDefinedCustomFrontmatterFields(file)
     if not defined then
         return nil
@@ -1192,7 +1193,7 @@ local function getCustomFrontmatterFields(file)
     return #active > 0 and active or nil
 end
 
-local function setCustomFrontmatterFields(raw, file)
+function M.setCustomFrontmatterFields(raw, file)
     local parsed = parseCustomFields(raw)
     local serialized = parsed and serializeCustomFields(parsed) or nil
     if file then
@@ -1213,7 +1214,7 @@ local function setCustomFrontmatterFields(raw, file)
     return serialized
 end
 
-local function getFrontmatterEnabled(file)
+function M.getFrontmatterEnabled(file)
     if file then
         local override = getBookStyleOverride(file, "fm_enabled")
         if override ~= nil then
@@ -1223,7 +1224,7 @@ local function getFrontmatterEnabled(file)
     return getSetting("fm_enabled", true) ~= false
 end
 
-local function setFrontmatterEnabled(enabled)
+function M.setFrontmatterEnabled(enabled)
     if enabled == false then
         setSetting("fm_enabled", false)
     else
@@ -1231,7 +1232,7 @@ local function setFrontmatterEnabled(enabled)
     end
 end
 
-local function getBookCovers(file)
+function M.getBookCovers(file)
     if file then
         local override = getBookStyleOverride(file, "covers")
         if override ~= nil then
@@ -1241,7 +1242,7 @@ local function getBookCovers(file)
     return getSetting("covers", false) == true
 end
 
-local function getIncludeBookmarks(file)
+function M.getIncludeBookmarks(file)
     if file then
         local override = getBookStyleOverride(file, "include_bookmarks")
         if override ~= nil then
@@ -1251,7 +1252,7 @@ local function getIncludeBookmarks(file)
     return getSetting("include_bookmarks", false) == true
 end
 
-local function getIncludeHandwritten(file)
+function M.getIncludeHandwritten(file)
     if file then
         local override = getBookStyleOverride(file, "include_handwritten")
         if override ~= nil then
@@ -1271,7 +1272,7 @@ local function getBoardCanvas(file)
     return getSetting("board_canvas", false) == true
 end
 
-local function getBoardExport(file)
+function M.getBoardExport(file)
     local override = file and getBookStyleOverride(file, "board_export")
     local mode = override or getSetting("board_export", "section")
     if mode == "inline" then
@@ -1285,7 +1286,7 @@ local function getBoardExport(file)
     return "section"
 end
 
-local function setBoardExport(mode)
+function M.setBoardExport(mode)
     if mode == "inline" or mode == "off" then
         setSetting("board_export", mode)
     else
@@ -1296,7 +1297,7 @@ end
 -- enabled: on/off. file set: write the per-book override instead.
 -- A stored Off never survives a canvas toggle: Off reappearing already
 -- selected after ticking the box is the bug this prevents.
-local function setBoardCanvas(enabled, file)
+function M.setBoardCanvas(enabled, file)
     local raw = file and getBookStyleOverride(file, "board_export")
     raw = raw or getSetting("board_export", "section")
     if raw == "off" then
@@ -1313,7 +1314,7 @@ local function setBoardCanvas(enabled, file)
     end
 end
 
-local function getBoardCanvasScale(file)
+function M.getBoardCanvasScale(file)
     local override = file and getBookStyleOverride(file, "board_canvas_scale")
     local s = tonumber(override or getSetting("board_canvas_scale", 1))
     if not s or s <= 0 then
@@ -1322,12 +1323,12 @@ local function getBoardCanvasScale(file)
     return s
 end
 
-local function setBoardCanvasScale(scale)
+function M.setBoardCanvasScale(scale)
     local s = tonumber(scale)
     setSetting("board_canvas_scale", s and s > 0 and s ~= 1 and s or nil)
 end
 
-local function getBoardCanvasEdges(file)
+function M.getBoardCanvasEdges(file)
     local override = file and getBookStyleOverride(file, "board_canvas_edges")
     local mode = override or getSetting("board_canvas_edges", "facing")
     if mode == "top" then
@@ -1336,7 +1337,7 @@ local function getBoardCanvasEdges(file)
     return "facing"
 end
 
-local function setBoardCanvasEdges(mode)
+function M.setBoardCanvasEdges(mode)
     if mode == "top" then
         setSetting("board_canvas_edges", "top")
     else
@@ -1361,7 +1362,7 @@ local function getBoardCanvasVaultFolder(file)
     return normalizeVaultFolder(getSetting("board_canvas_vault_folder", ""))
 end
 
-local function setBoardCanvasVaultFolder(value, file)
+function M.setBoardCanvasVaultFolder(value, file)
     local clean = normalizeVaultFolder(value)
     if file then
         setBookStyleOverride(file, "board_canvas_vault_folder", clean ~= "" and clean or nil)
@@ -1413,7 +1414,7 @@ local function detectVaultFolder(dir)
     return ""
 end
 
-local function resolveBoardCanvasVaultFolder(dir, file)
+function M.resolveBoardCanvasVaultFolder(dir, file)
     local manual = getBoardCanvasVaultFolder(file)
     if manual ~= "" then
         return manual
@@ -1421,7 +1422,7 @@ local function resolveBoardCanvasVaultFolder(dir, file)
     return detectVaultFolder(dir)
 end
 
-local function getSnapshotMode(file)
+function M.getSnapshotMode(file)
     local override = file and getBookStyleOverride(file, "snapshot_mode")
     local mode = override or getSetting("snapshot_mode", "manual")
     if mode == "auto" or mode == "all" then
@@ -1430,7 +1431,7 @@ local function getSnapshotMode(file)
     return "manual"
 end
 
-local function setSnapshotMode(mode)
+function M.setSnapshotMode(mode)
     if mode == "auto" or mode == "all" then
         setSetting("snapshot_mode", mode)
     else
@@ -1438,7 +1439,7 @@ local function setSnapshotMode(mode)
     end
 end
 
-local function getHighlightDetails(file)
+function M.getHighlightDetails(file)
     local override = file and getBookStyleOverride(file, "highlight_details")
     local mode = override or getSetting("highlight_details", "page_date")
     if mode == "page_only" or mode == "date_only" or mode == "none" then
@@ -1447,7 +1448,7 @@ local function getHighlightDetails(file)
     return "page_date"
 end
 
-local function setHighlightDetails(mode)
+function M.setHighlightDetails(mode)
     if mode == "page_only" or mode == "date_only" or mode == "none" then
         setSetting("highlight_details", mode)
     else
@@ -1455,7 +1456,7 @@ local function setHighlightDetails(mode)
     end
 end
 
-local function getChapterHeadings(file)
+function M.getChapterHeadings(file)
     local override = file and getBookStyleOverride(file, "chapter_headings")
     local level = override or getSetting("chapter_headings", "h1")
     if level == "h2" or level == "h3" or level == "none" then
@@ -1464,7 +1465,7 @@ local function getChapterHeadings(file)
     return "h1"
 end
 
-local function setChapterHeadings(level)
+function M.setChapterHeadings(level)
     if level == "h2" or level == "h3" or level == "none" then
         setSetting("chapter_headings", level)
     else
@@ -1472,7 +1473,7 @@ local function setChapterHeadings(level)
     end
 end
 
-local function getHighlightContext(file)
+function M.getHighlightContext(file)
     if file then
         local override = getBookStyleOverride(file, "highlight_context")
         if override ~= nil then
@@ -1482,7 +1483,7 @@ local function getHighlightContext(file)
     return getSetting("highlight_context", false) == true
 end
 
-local function setHighlightContext(enabled)
+function M.setHighlightContext(enabled)
     if enabled then
         setSetting("highlight_context", true)
     else
@@ -1494,7 +1495,7 @@ local HIGHLIGHT_COLORS = {
     "yellow", "red", "orange", "green", "blue", "purple", "pink", "gray", "olive", "cyan",
 }
 
-local function getHighlightColor(file)
+function M.getHighlightColor(file)
     if file then
         local override = getBookStyleOverride(file, "highlight_color")
         if override ~= nil then
@@ -1504,7 +1505,7 @@ local function getHighlightColor(file)
     return getSetting("highlight_color", false) == true
 end
 
-local function setHighlightColor(on)
+function M.setHighlightColor(on)
     if on then
         setSetting("highlight_color", true)
     else
@@ -1530,7 +1531,7 @@ local function getHighlightColorAliases()
     return out
 end
 
-local function setHighlightColorAlias(color, label)
+function M.setHighlightColorAlias(color, label)
     if type(color) ~= "string" then
         return
     end
@@ -1552,7 +1553,7 @@ local function setHighlightColorAlias(color, label)
     end
 end
 
-local function resetHighlightColorAliases()
+function M.resetHighlightColorAliases()
     setSetting("highlight_color_aliases", nil)
 end
 
@@ -1632,7 +1633,7 @@ end
 --- Effective highlight colour aliases for export: starts from any custom names
 -- renamed in KOReader, then overlays Tomedown's explicit Color aliases so
 -- Tomedown aliases always take precedence.
-local function getEffectiveHighlightColorAliases(reader_highlight, ko_gettext)
+function M.getEffectiveHighlightColorAliases(reader_highlight, ko_gettext)
     local out = getKOReaderHighlightColorNames(reader_highlight, ko_gettext)
     for k, v in pairs(getHighlightColorAliases()) do
         out[k] = v
@@ -1640,7 +1641,7 @@ local function getEffectiveHighlightColorAliases(reader_highlight, ko_gettext)
     return out
 end
 
-local function getSpecialMarker(file)
+function M.getSpecialMarker(file)
     local override = file and getBookStyleOverride(file, "special_marker")
     local marker = override or getSetting("special_marker", "callout")
     if marker == "alert" or marker == "highlight" or marker == "highlight_bold"
@@ -1650,7 +1651,7 @@ local function getSpecialMarker(file)
     return "callout"
 end
 
-local function getBlockIds(file)
+function M.getBlockIds(file)
     if file then
         local override = getBookStyleOverride(file, "block_ids")
         if override ~= nil then
@@ -1660,7 +1661,7 @@ local function getBlockIds(file)
     return getSetting("block_ids", false) == true
 end
 
-local function getListItemHighlights(file)
+function M.getListItemHighlights(file)
     if file then
         local override = getBookStyleOverride(file, "list_item_highlights")
         if override ~= nil then
@@ -1670,7 +1671,7 @@ local function getListItemHighlights(file)
     return getSetting("list_item_highlights", false) == true
 end
 
-local function getEveryHighlightSpecial(file)
+function M.getEveryHighlightSpecial(file)
     if file then
         local override = getBookStyleOverride(file, "callout")
         if override ~= nil then
@@ -1680,7 +1681,7 @@ local function getEveryHighlightSpecial(file)
     return getSetting("callout", false) == true
 end
 
-local function getExportFormat(file)
+function M.getExportFormat(file)
     local override = file and getBookStyleOverride(file, "export_format")
     local fmt = override or getSetting("export_format", "md")
     if fmt == "txt" or fmt == "both" then
@@ -1689,7 +1690,7 @@ local function getExportFormat(file)
     return "md"
 end
 
-local function setExportFormat(fmt)
+function M.setExportFormat(fmt)
     if fmt == "txt" or fmt == "both" then
         setSetting("export_format", fmt)
     else
@@ -1706,11 +1707,11 @@ local function getMarkdownStyle(file)
     return "obsidian"
 end
 
-local function isObsidianStyle(file)
+function M.isObsidianStyle(file)
     return getMarkdownStyle(file) == "obsidian"
 end
 
-local function setMarkdownStyle(style)
+function M.setMarkdownStyle(style)
     if style == "standard" or style == "commonmark" then
         setSetting("markdown_style", style)
     else
@@ -1726,7 +1727,7 @@ local function getIndexStyle()
     return "minimal"
 end
 
-local function setIndexStyle(style)
+function M.setIndexStyle(style)
     if style == "emoji" or style == "badges" or style == "editorial" then
         setSetting("index_style", style)
     else
@@ -1748,7 +1749,7 @@ local function getIndexFollowBook()
     return getSetting("index_follow_book", true) ~= false
 end
 
-local function setIndexFollowBook(follow)
+function M.setIndexFollowBook(follow)
     if follow then
         setSetting("index_follow_book", nil)
     else
@@ -1756,7 +1757,7 @@ local function setIndexFollowBook(follow)
     end
 end
 
-local function getHarmonizeBookStyle(file)
+function M.getHarmonizeBookStyle(file)
     if file then
         local override = getBookStyleOverride(file, "harmonize_book_style")
         if override ~= nil then
@@ -1766,7 +1767,7 @@ local function getHarmonizeBookStyle(file)
     return getSetting("harmonize_book_style", true) ~= false
 end
 
-local function setHarmonizeBookStyle(enabled)
+function M.setHarmonizeBookStyle(enabled)
     if enabled == false then
         setSetting("harmonize_book_style", false)
     else
@@ -1779,7 +1780,7 @@ local function getBookVisualStyle(file)
     return validVisualStyle(override or getSetting("book_visual_style", "minimal"))
 end
 
-local function setBookVisualStyle(style)
+function M.setBookVisualStyle(style)
     if style == "emoji" or style == "badges" or style == "editorial" then
         setSetting("book_visual_style", style)
     else
@@ -1787,7 +1788,7 @@ local function setBookVisualStyle(style)
     end
 end
 
-local function getEffectiveIndexStyle()
+function M.getEffectiveIndexStyle()
     if getIndexFollowBook() then
         return getBookVisualStyle()
     end
@@ -1798,7 +1799,7 @@ local function getDigestStyle()
     return validVisualStyle(getSetting("digest_style", "minimal"))
 end
 
-local function setDigestStyle(style)
+function M.setDigestStyle(style)
     if style == "emoji" or style == "badges" or style == "editorial" then
         setSetting("digest_style", style)
     else
@@ -1810,7 +1811,7 @@ local function getDigestFollowBook()
     return getSetting("digest_follow_book", true) ~= false
 end
 
-local function setDigestFollowBook(follow)
+function M.setDigestFollowBook(follow)
     if follow then
         setSetting("digest_follow_book", nil)
     else
@@ -1818,19 +1819,19 @@ local function setDigestFollowBook(follow)
     end
 end
 
-local function getEffectiveDigestStyle()
+function M.getEffectiveDigestStyle()
     if getDigestFollowBook() then
         return getBookVisualStyle()
     end
     return getDigestStyle()
 end
 
-local function getDashboardStyle(file)
+function M.getDashboardStyle(file)
     local override = file and getBookStyleOverride(file, "dashboard_style")
     return validVisualStyle(override or getSetting("dashboard_style", "minimal"))
 end
 
-local function setDashboardStyle(style)
+function M.setDashboardStyle(style)
     if style == "emoji" or style == "badges" or style == "editorial" then
         setSetting("dashboard_style", style)
     else
@@ -1838,12 +1839,12 @@ local function setDashboardStyle(style)
     end
 end
 
-local function getSynopsisStyle(file)
+function M.getSynopsisStyle(file)
     local override = file and getBookStyleOverride(file, "synopsis_style")
     return validVisualStyle(override or getSetting("synopsis_style", "minimal"))
 end
 
-local function setSynopsisStyle(style)
+function M.setSynopsisStyle(style)
     if style == "emoji" or style == "badges" or style == "editorial" then
         setSetting("synopsis_style", style)
     else
@@ -1851,12 +1852,12 @@ local function setSynopsisStyle(style)
     end
 end
 
-local function getBodyTagsStyle(file)
+function M.getBodyTagsStyle(file)
     local override = file and getBookStyleOverride(file, "body_tags_style")
     return validVisualStyle(override or getSetting("body_tags_style", "minimal"))
 end
 
-local function setBodyTagsStyle(style)
+function M.setBodyTagsStyle(style)
     if style == "emoji" or style == "badges" or style == "editorial" then
         setSetting("body_tags_style", style)
     else
@@ -1864,12 +1865,12 @@ local function setBodyTagsStyle(style)
     end
 end
 
-local function getShowcaseStyle(file)
+function M.getShowcaseStyle(file)
     local override = file and getBookStyleOverride(file, "showcase_style")
     return validVisualStyle(override or getSetting("showcase_style", "minimal"))
 end
 
-local function setShowcaseStyle(style)
+function M.setShowcaseStyle(style)
     if style == "emoji" or style == "badges" or style == "editorial" then
         setSetting("showcase_style", style)
     else
@@ -1877,7 +1878,7 @@ local function setShowcaseStyle(style)
     end
 end
 
-local function getSynopsisMode(file)
+function M.getSynopsisMode(file)
     local override = file and getBookStyleOverride(file, "synopsis_mode")
     local mode = override or getSetting("synopsis_mode", "collapsed")
     if mode == "short" or mode == "collapsed_short" or mode == "expanded" then
@@ -1886,7 +1887,7 @@ local function getSynopsisMode(file)
     return "collapsed"
 end
 
-local function setSynopsisMode(mode)
+function M.setSynopsisMode(mode)
     if mode == "short" or mode == "collapsed_short" or mode == "expanded" then
         setSetting("synopsis_mode", mode)
     else
@@ -1894,15 +1895,15 @@ local function setSynopsisMode(mode)
     end
 end
 
-local function getTopbarIcon()
+function M.getTopbarIcon()
     return getSetting("topbar_icon", false) == true
 end
 
-local function setTopbarIcon(on)
+function M.setTopbarIcon(on)
     setSetting("topbar_icon", on and true or nil)
 end
 
-local function getBookHeading(file)
+function M.getBookHeading(file)
     if file then
         local override = getBookStyleOverride(file, "book_heading")
         if override ~= nil then
@@ -1912,7 +1913,7 @@ local function getBookHeading(file)
     return getSetting("book_heading", true) ~= false
 end
 
-local function setBookHeading(enabled)
+function M.setBookHeading(enabled)
     if enabled == false then
         setSetting("book_heading", false)
     else
@@ -1920,7 +1921,7 @@ local function setBookHeading(enabled)
     end
 end
 
-local function getOverviewStyle(file)
+function M.getOverviewStyle(file)
     local override = file and getBookStyleOverride(file, "overview_style")
     local style = override or getSetting("overview_style", "inline")
     if style == "blockquote" or style == "callout" or style == "table" then
@@ -1929,7 +1930,7 @@ local function getOverviewStyle(file)
     return "inline"
 end
 
-local function setOverviewStyle(style)
+function M.setOverviewStyle(style)
     if style == "blockquote" or style == "callout" or style == "table" then
         setSetting("overview_style", style)
     else
@@ -1937,7 +1938,7 @@ local function setOverviewStyle(style)
     end
 end
 
-local function getIndexTagsMode()
+function M.getIndexTagsMode()
     local mode = getSetting("index_tags_mode", "all")
     if mode == "first_3" or mode == "collapsible" then
         return mode
@@ -1945,7 +1946,7 @@ local function getIndexTagsMode()
     return "all"
 end
 
-local function setIndexTagsMode(mode)
+function M.setIndexTagsMode(mode)
     if mode == "first_3" or mode == "collapsible" then
         setSetting("index_tags_mode", mode)
     else
@@ -1953,7 +1954,7 @@ local function setIndexTagsMode(mode)
     end
 end
 
-local function getReadingDashboard(file)
+function M.getReadingDashboard(file)
     if file then
         local override = getBookStyleOverride(file, "reading_dashboard")
         if override ~= nil then
@@ -1963,11 +1964,11 @@ local function getReadingDashboard(file)
     return getSetting("reading_dashboard", false) == true
 end
 
-local function setReadingDashboard(enabled)
+function M.setReadingDashboard(enabled)
     setSetting("reading_dashboard", enabled and true or nil)
 end
 
-local function getBookSynopsis(file)
+function M.getBookSynopsis(file)
     if file then
         local override = getBookStyleOverride(file, "book_synopsis")
         if override ~= nil then
@@ -1977,11 +1978,11 @@ local function getBookSynopsis(file)
     return getSetting("book_synopsis", false) == true
 end
 
-local function setBookSynopsis(enabled)
+function M.setBookSynopsis(enabled)
     setSetting("book_synopsis", enabled and true or nil)
 end
 
-local function getBodyTags(file)
+function M.getBodyTags(file)
     if file then
         local override = getBookStyleOverride(file, "body_tags")
         if override ~= nil then
@@ -1991,11 +1992,11 @@ local function getBodyTags(file)
     return getSetting("body_tags", false) == true
 end
 
-local function setBodyTags(enabled)
+function M.setBodyTags(enabled)
     setSetting("body_tags", enabled and true or nil)
 end
 
-local function getSpecialShowcase(file)
+function M.getSpecialShowcase(file)
     if file then
         local override = getBookStyleOverride(file, "special_showcase")
         if override ~= nil then
@@ -2005,35 +2006,35 @@ local function getSpecialShowcase(file)
     return getSetting("special_showcase", false) == true
 end
 
-local function setSpecialShowcase(enabled)
+function M.setSpecialShowcase(enabled)
     setSetting("special_showcase", enabled and true or nil)
 end
 
-local function getCompletedBooks()
+function M.getCompletedBooks()
     return getSetting("completed_books", false) == true
 end
 
-local function setCompletedBooks(enabled)
+function M.setCompletedBooks(enabled)
     setSetting("completed_books", enabled and true or nil)
 end
 
-local function getIndexDashboard()
+function M.getIndexDashboard()
     return getSetting("index_dashboard", false) == true
 end
 
-local function setIndexDashboard(enabled)
+function M.setIndexDashboard(enabled)
     setSetting("index_dashboard", enabled and true or nil)
 end
 
-local function getIndexTagCloud()
+function M.getIndexTagCloud()
     return getSetting("index_tag_cloud", false) == true
 end
 
-local function setIndexTagCloud(enabled)
+function M.setIndexTagCloud(enabled)
     setSetting("index_tag_cloud", enabled and true or nil)
 end
 
-local SETTINGS_BACKUP_FILENAME = "tomedown_settings_backup.lua"
+M.SETTINGS_BACKUP_FILENAME = "tomedown_settings_backup.lua"
 
 local function serializeLuaValue(val, indent)
     indent = indent or ""
@@ -2075,7 +2076,7 @@ local function serializeLuaValue(val, indent)
     return nil
 end
 
-local function exportSettingsToFile(path)
+function M.exportSettingsToFile(path)
     if type(path) ~= "string" or path == "" then
         return false
     end
@@ -2115,7 +2116,7 @@ local function sanitizeSettingsTable(tbl, depth, seen)
     return true
 end
 
-local function restoreSettingsFromFile(path)
+function M.restoreSettingsFromFile(path)
     if type(path) ~= "string" or path == "" then
         return false
     end
@@ -2150,183 +2151,44 @@ local function restoreSettingsFromFile(path)
 end
 
 
-return {
-    SETTINGS_KEY = SETTINGS_KEY,
-    SETTINGS_BACKUP_FILENAME = SETTINGS_BACKUP_FILENAME,
-    exportSettingsToFile = exportSettingsToFile,
-    restoreSettingsFromFile = restoreSettingsFromFile,
-    DEFAULT_LOCAL_SUBDIR = DEFAULT_LOCAL_SUBDIR,
-    DEFAULT_COVERS_FOLDER = DEFAULT_COVERS_FOLDER,
-    DEFAULT_DRAWINGS_FOLDER = DEFAULT_DRAWINGS_FOLDER,
-    DEFAULT_SNAPSHOTS_FOLDER = DEFAULT_SNAPSHOTS_FOLDER,
-    sanitizeCoversFolder = sanitizeCoversFolder,
-    folderRoot = folderRoot,
-    migrateAssetFolder = migrateAssetFolder,
-    remapPendingFolder = remapPendingFolder,
-    getCoversFolder = getCoversFolder,
-    setCoversFolder = setCoversFolder,
-    sanitizeDrawingsFolder = sanitizeDrawingsFolder,
-    getDrawingsFolder = getDrawingsFolder,
-    setDrawingsFolder = setDrawingsFolder,
-    sanitizeSnapshotsFolder = sanitizeSnapshotsFolder,
-    getSnapshotsFolder = getSnapshotsFolder,
-    setSnapshotsFolder = setSnapshotsFolder,
-    FRONTMATTER_HIDEABLE_KEYS = FRONTMATTER_HIDEABLE_KEYS,
-    DEFAULT_FRONTMATTER_ORDER = DEFAULT_FRONTMATTER_ORDER,
-    getFrontmatterHidden = getFrontmatterHidden,
-    isFrontmatterKeyEnabled = isFrontmatterKeyEnabled,
-    setFrontmatterKeyEnabled = setFrontmatterKeyEnabled,
-    sanitizeFrontmatterOrder = sanitizeFrontmatterOrder,
-    getFrontmatterOrder = getFrontmatterOrder,
-    setFrontmatterOrder = setFrontmatterOrder,
-    parseCustomFields = parseCustomFields,
-    serializeCustomFields = serializeCustomFields,
-    getCustomFrontmatterEnabled = getCustomFrontmatterEnabled,
-    setCustomFrontmatterEnabled = setCustomFrontmatterEnabled,
-    getRawCustomFrontmatterFields = getRawCustomFrontmatterFields,
-    getDefinedCustomFrontmatterFields = getDefinedCustomFrontmatterFields,
-    getCustomFrontmatterFields = getCustomFrontmatterFields,
-    setCustomFrontmatterFields = setCustomFrontmatterFields,
-    getFrontmatterEnabled = getFrontmatterEnabled,
-    setFrontmatterEnabled = setFrontmatterEnabled,
-    getBookCovers = getBookCovers,
-    getIncludeBookmarks = getIncludeBookmarks,
-    getIncludeHandwritten = getIncludeHandwritten,
-    getBoardExport = getBoardExport,
-    setBoardExport = setBoardExport,
-    getBoardCanvas = getBoardCanvas,
-    setBoardCanvas = setBoardCanvas,
-    getBoardCanvasScale = getBoardCanvasScale,
-    setBoardCanvasScale = setBoardCanvasScale,
-    getBoardCanvasEdges = getBoardCanvasEdges,
-    setBoardCanvasEdges = setBoardCanvasEdges,
-    normalizeVaultFolder = normalizeVaultFolder,
-    getBoardCanvasVaultFolder = getBoardCanvasVaultFolder,
-    setBoardCanvasVaultFolder = setBoardCanvasVaultFolder,
-    detectVaultFolder = detectVaultFolder,
-    resolveBoardCanvasVaultFolder = resolveBoardCanvasVaultFolder,
-    getSnapshotMode = getSnapshotMode,
-    setSnapshotMode = setSnapshotMode,
-    getBookHeading = getBookHeading,
-    setBookHeading = setBookHeading,
-    getOverviewStyle = getOverviewStyle,
-    setOverviewStyle = setOverviewStyle,
-    getIndexTagsMode = getIndexTagsMode,
-    setIndexTagsMode = setIndexTagsMode,
-    getReadingDashboard = getReadingDashboard,
-    setReadingDashboard = setReadingDashboard,
-    getBookSynopsis = getBookSynopsis,
-    setBookSynopsis = setBookSynopsis,
-    getBodyTags = getBodyTags,
-    setBodyTags = setBodyTags,
-    getSpecialShowcase = getSpecialShowcase,
-    setSpecialShowcase = setSpecialShowcase,
-    getCompletedBooks = getCompletedBooks,
-    setCompletedBooks = setCompletedBooks,
-    getIndexDashboard = getIndexDashboard,
-    setIndexDashboard = setIndexDashboard,
-    getIndexTagCloud = getIndexTagCloud,
-    setIndexTagCloud = setIndexTagCloud,
-    getHighlightDetails = getHighlightDetails,
-    setHighlightDetails = setHighlightDetails,
-    getChapterHeadings = getChapterHeadings,
-    setChapterHeadings = setChapterHeadings,
-    getHighlightContext = getHighlightContext,
-    setHighlightContext = setHighlightContext,
-    HIGHLIGHT_COLORS = HIGHLIGHT_COLORS,
-    getHighlightColor = getHighlightColor,
-    setHighlightColor = setHighlightColor,
-    getHighlightColorAliases = getHighlightColorAliases,
-    getKOReaderHighlightColorNames = getKOReaderHighlightColorNames,
-    getEffectiveHighlightColorAliases = getEffectiveHighlightColorAliases,
-    setHighlightColorAlias = setHighlightColorAlias,
-    resetHighlightColorAliases = resetHighlightColorAliases,
-    getHighlightSeparator = getHighlightSeparator,
-    setHighlightSeparator = setHighlightSeparator,
-    getSpecialMarker = getSpecialMarker,
-    getBlockIds = getBlockIds,
-    getListItemHighlights = getListItemHighlights,
-    getEveryHighlightSpecial = getEveryHighlightSpecial,
-    getExportFormat = getExportFormat,
-    setExportFormat = setExportFormat,
-    getMarkdownStyle = getMarkdownStyle,
-    isObsidianStyle = isObsidianStyle,
-    setMarkdownStyle = setMarkdownStyle,
-    getIndexStyle = getIndexStyle,
-    setIndexStyle = setIndexStyle,
-    getIndexFollowBook = getIndexFollowBook,
-    setIndexFollowBook = setIndexFollowBook,
-    getEffectiveIndexStyle = getEffectiveIndexStyle,
-    getDigestStyle = getDigestStyle,
-    setDigestStyle = setDigestStyle,
-    getDigestFollowBook = getDigestFollowBook,
-    setDigestFollowBook = setDigestFollowBook,
-    getEffectiveDigestStyle = getEffectiveDigestStyle,
-    getHarmonizeBookStyle = getHarmonizeBookStyle,
-    setHarmonizeBookStyle = setHarmonizeBookStyle,
-    getBookVisualStyle = getBookVisualStyle,
-    setBookVisualStyle = setBookVisualStyle,
-    getDashboardStyle = getDashboardStyle,
-    setDashboardStyle = setDashboardStyle,
-    getSynopsisStyle = getSynopsisStyle,
-    setSynopsisStyle = setSynopsisStyle,
-    getBodyTagsStyle = getBodyTagsStyle,
-    setBodyTagsStyle = setBodyTagsStyle,
-    getShowcaseStyle = getShowcaseStyle,
-    setShowcaseStyle = setShowcaseStyle,
-    getSynopsisMode = getSynopsisMode,
-    setSynopsisMode = setSynopsisMode,
-    getTopbarIcon = getTopbarIcon,
-    setTopbarIcon = setTopbarIcon,
-    getBookStyleOverride = getBookStyleOverride,
-    setBookStyleOverride = setBookStyleOverride,
-    hasBookStyleOverrides = hasBookStyleOverrides,
-    clearBookStyleOverrides = clearBookStyleOverrides,
-    BACKUP_SLOTS = BACKUP_SLOTS,
-    INDEX_FILENAME = INDEX_FILENAME,
-    DIGEST_FILENAME = DIGEST_FILENAME,
-    FILENAME_TEMPLATE = FILENAME_TEMPLATE,
-    getSetting = getSetting,
-    setSetting = setSetting,
-    getNotesTitle = getNotesTitle,
-    setBookNotesTitle = setBookNotesTitle,
-    getBookPreserve = getBookPreserve,
-    setBookPreserve = setBookPreserve,
-    getBookTags = getBookTags,
-    setBookTags = setBookTags,
-    clearBookTags = clearBookTags,
-    getBookImported = getBookImported,
-    setBookImported = setBookImported,
-    getAutoBookInfo = getAutoBookInfo,
-    setAutoBookInfo = setAutoBookInfo,
-    getBookOverride = getBookOverride,
-    setBookOverride = setBookOverride,
-    clearBookOverrides = clearBookOverrides,
-    getBookInfoSnapshot = getBookInfoSnapshot,
-    setBookInfoSnapshot = setBookInfoSnapshot,
-    clearBookInfoSnapshot = clearBookInfoSnapshot,
-    getBookInfoRemoval = getBookInfoRemoval,
-    setBookInfoRemoval = setBookInfoRemoval,
-    getBookExclusion = getBookExclusion,
-    setBookExclusion = setBookExclusion,
-    getKnownTags = getKnownTags,
-    mergeKnownTags = mergeKnownTags,
-    forgetKnownTag = forgetKnownTag,
-    allowKnownTag = allowKnownTag,
-    getIndexPreserve = getIndexPreserve,
-    getFilenameTemplate = getFilenameTemplate,
-    setFilenameTemplate = setFilenameTemplate,
-    getFolderLayout = getFolderLayout,
-    setFolderLayout = setFolderLayout,
-    getIndexLinks = getIndexLinks,
-    setIndexLinks = setIndexLinks,
-    getNoteStyle = getNoteStyle,
-    setNoteStyle = setNoteStyle,
-    readIfExists = readIfExists,
-    ownCopy = ownCopy,
-    isZoned = isZoned,
-    replaceFile = replaceFile,
-    normalizeBackups = normalizeBackups,
-    parkZone = parkZone,
-    keepSafety = keepSafety,
-}
+M.SETTINGS_KEY = SETTINGS_KEY
+M.DEFAULT_COVERS_FOLDER = DEFAULT_COVERS_FOLDER
+M.DEFAULT_DRAWINGS_FOLDER = DEFAULT_DRAWINGS_FOLDER
+M.DEFAULT_SNAPSHOTS_FOLDER = DEFAULT_SNAPSHOTS_FOLDER
+M.sanitizeCoversFolder = sanitizeCoversFolder
+M.sanitizeDrawingsFolder = sanitizeDrawingsFolder
+M.sanitizeSnapshotsFolder = sanitizeSnapshotsFolder
+M.FRONTMATTER_HIDEABLE_KEYS = FRONTMATTER_HIDEABLE_KEYS
+M.getFrontmatterHidden = getFrontmatterHidden
+M.isFrontmatterKeyEnabled = isFrontmatterKeyEnabled
+M.sanitizeFrontmatterOrder = sanitizeFrontmatterOrder
+M.parseCustomFields = parseCustomFields
+M.serializeCustomFields = serializeCustomFields
+M.getCustomFrontmatterEnabled = getCustomFrontmatterEnabled
+M.getRawCustomFrontmatterFields = getRawCustomFrontmatterFields
+M.getDefinedCustomFrontmatterFields = getDefinedCustomFrontmatterFields
+M.getBoardCanvas = getBoardCanvas
+M.normalizeVaultFolder = normalizeVaultFolder
+M.getBoardCanvasVaultFolder = getBoardCanvasVaultFolder
+M.detectVaultFolder = detectVaultFolder
+M.HIGHLIGHT_COLORS = HIGHLIGHT_COLORS
+M.getHighlightColorAliases = getHighlightColorAliases
+M.getKOReaderHighlightColorNames = getKOReaderHighlightColorNames
+M.getMarkdownStyle = getMarkdownStyle
+M.getIndexStyle = getIndexStyle
+M.getIndexFollowBook = getIndexFollowBook
+M.getDigestStyle = getDigestStyle
+M.getDigestFollowBook = getDigestFollowBook
+M.getBookVisualStyle = getBookVisualStyle
+M.getBookStyleOverride = getBookStyleOverride
+M.setBookStyleOverride = setBookStyleOverride
+M.BACKUP_SLOTS = BACKUP_SLOTS
+M.FILENAME_TEMPLATE = FILENAME_TEMPLATE
+M.getSetting = getSetting
+M.setSetting = setSetting
+M.getKnownTags = getKnownTags
+M.readIfExists = readIfExists
+M.isZoned = isZoned
+M.replaceFile = replaceFile
+
+return M
