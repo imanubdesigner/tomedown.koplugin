@@ -48,6 +48,8 @@ echo "=== test_snapshot"
 "$LUA" test_snapshot.lua
 echo "=== test_qr_pairing"
 "$LUA" test_qr_pairing.lua
+echo "=== test_menu"
+"$LUA" test_menu.lua
 echo "=== test_main"
 "$LUA" test_main.lua
 echo "=== test_update"
