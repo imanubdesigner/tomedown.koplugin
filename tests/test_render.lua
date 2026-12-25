@@ -2809,6 +2809,115 @@ do
             and T.contains(txt, "NOTE: Funny scene")
             and not T.contains(txt, "NOTE: \n"),
         "stickers txt: strips sticker tokens and omits empty NOTE lines")
+
+    -- Highlight -> sticker -> context -> note order across all 3 Markdown layouts + footnote/callout
+    local ord_book = {
+        title = "Order",
+        author = "Tester",
+        annotations = {
+            {
+                text = "Highlighted line",
+                context_prev = "before",
+                context_next = "after",
+                note = "User thought\n[sticker: reactions/happy]",
+                stickers = { { rel_path = "stickers/reactions/happy.png", name = "happy" } },
+                sort_page = 1,
+            },
+            {
+                text = "Sticker only line",
+                context_prev = "prev",
+                context_next = "next",
+                note = "[sticker: reactions/crying]",
+                stickers = { { rel_path = "stickers/reactions/crying.png", name = "crying" } },
+                sort_page = 2,
+            },
+        },
+    }
+    local function inOrder(md, parts)
+        local pos = 1
+        for __, p in ipairs(parts) do
+            local i, j = md:find(p, pos, true)
+            if not i then return false end
+            pos = j + 1
+        end
+        return true
+    end
+    local md_def = render.buildBookMd(ord_book, {
+        markdown_style = "obsidian",
+        konnotation_stickers = "image",
+        highlight_context = true,
+        highlight_details = "none",
+    })
+    T.check(inOrder(md_def, {
+        "> Highlighted line",
+        '<img src="stickers/reactions/happy.png" width="48" alt="happy">',
+        "**Context:**",
+        "User thought",
+    }), "stickers order default: highlight -> sticker -> context -> note")
+    T.check(inOrder(md_def, {
+        "> Sticker only line",
+        '<img src="stickers/reactions/crying.png" width="48" alt="crying">',
+        "**Context:**",
+    }) and not T.contains(md_def, "- <img src="),
+        "stickers order default: sticker-only sits bare before context without bullet")
+
+    local md_li = render.buildBookMd(ord_book, {
+        markdown_style = "obsidian",
+        konnotation_stickers = "image",
+        highlight_context = true,
+        list_item_highlights = true,
+        highlight_details = "none",
+    })
+    T.check(inOrder(md_li, {
+        "> - Highlighted line",
+        '>   <img src="stickers/reactions/happy.png" width="48" alt="happy">',
+        ">   - **Context:**",
+        ">   - **Note:** User thought",
+    }), "stickers order list-item: highlight -> sticker -> context -> note")
+
+    local md_ed = render.buildBookMd(ord_book, {
+        markdown_style = "obsidian",
+        konnotation_stickers = "image",
+        highlight_context = true,
+        highlight_separator = "editorial_line",
+        highlight_details = "none",
+    })
+    T.check(inOrder(md_ed, {
+        "> Highlighted line",
+        '<img src="stickers/reactions/happy.png" width="48" alt="happy">',
+        "**Context:**",
+        "**Note:** User thought",
+    }), "stickers order editorial: highlight -> sticker -> context -> note")
+
+    local md_fn = render.buildBookMd(ord_book, {
+        markdown_style = "obsidian",
+        konnotation_stickers = "image",
+        highlight_context = true,
+        note_style = "footnote",
+        highlight_details = "none",
+    })
+    T.check(inOrder(md_fn, {
+        "> Highlighted line",
+        '<img src="stickers/reactions/happy.png" width="48" alt="happy">',
+        "[^1]",
+        "**Context:**",
+        "[^1]: User thought",
+    }), "stickers order footnote: sticker stays before context, text moves to footnote")
+
+    local md_co = render.buildBookMd(ord_book, {
+        markdown_style = "obsidian",
+        konnotation_stickers = "image",
+        highlight_context = true,
+        note_style = "callout",
+        highlight_details = "none",
+    })
+    T.check(inOrder(md_co, {
+        "> Highlighted line",
+        '<img src="stickers/reactions/happy.png" width="48" alt="happy">',
+        "**Context:**",
+        "> [!note] Note",
+        "> User thought",
+    }), "stickers order callout: sticker stays before context, text stays in callout")
 end
 
 T.finish("test_render")

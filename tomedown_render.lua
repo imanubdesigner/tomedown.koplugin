@@ -25,7 +25,22 @@ local function formatStickerTag(s, is_pure_cm)
     return '<img src="' .. src .. '" width="48" alt="' .. alt .. '">'
 end
 
-local function buildNoteLines(note, stickers, mode, is_pure_cm)
+local function buildStickerLine(stickers, mode, is_pure_cm)
+    local effective = (mode == "raw" or mode == "strip") and mode or "image"
+    if effective ~= "image" or type(stickers) ~= "table" or #stickers == 0 then
+        return nil
+    end
+    local tags = {}
+    for __, s in ipairs(stickers) do
+        local tag = formatStickerTag(s, is_pure_cm)
+        if tag then
+            tags[#tags + 1] = tag
+        end
+    end
+    return #tags > 0 and table.concat(tags, " ") or nil
+end
+
+local function buildNoteLines(note, mode)
     if note == nil then
         return nil
     end
@@ -46,18 +61,6 @@ local function buildNoteLines(note, stickers, mode, is_pure_cm)
         end
         while #lines > 0 and lines[#lines]:match("^%s*$") do
             table.remove(lines)
-        end
-    end
-    if effective == "image" and type(stickers) == "table" and #stickers > 0 then
-        local tags = {}
-        for __, s in ipairs(stickers) do
-            local tag = formatStickerTag(s, is_pure_cm)
-            if tag then
-                tags[#tags + 1] = tag
-            end
-        end
-        if #tags > 0 then
-            lines[#lines + 1] = table.concat(tags, " ")
         end
     end
     return #lines > 0 and lines or nil
@@ -1509,8 +1512,9 @@ function render.buildBookMd(book, opts)
             end
         end
         local ctx_line = show_context and formatContext(a) or nil
-        local note_lines = buildNoteLines(
-            a.note, a.stickers, opts.konnotation_stickers or "image", is_pure_cm)
+        local sticker_mode = opts.konnotation_stickers or "image"
+        local sticker_line = buildStickerLine(a.stickers, sticker_mode, is_pure_cm)
+        local note_lines = buildNoteLines(a.note, sticker_mode)
         if as_list_item then
             local meta_parts = {}
             if a.handwritten then
@@ -1543,6 +1547,9 @@ function render.buildBookMd(book, opts)
                 add(">   " .. table.concat(meta_parts, " "))
             elseif opts.block_ids and a.id and not is_std then
                 out[#out] = out[#out] .. " ^" .. a.id
+            end
+            if sticker_line then
+                add(">   " .. sticker_line)
             end
             if ctx_line then
                 add(">   - **" .. _("Context:") .. "** " .. em .. ctx_line .. em)
@@ -1594,6 +1601,10 @@ function render.buildBookMd(book, opts)
             elseif fn_ref then
                 add("> — " .. fn_ref)
             end
+            if sticker_line then
+                add("")
+                add(sticker_line)
+            end
             if ctx_line then
                 add("")
                 add("**" .. _("Context:") .. "** " .. em .. ctx_line .. em)
@@ -1614,44 +1625,50 @@ function render.buildBookMd(book, opts)
                     end
                 end
             end
-        elseif #meta > 0 or ctx_line or note_lines or details_mode ~= "none" then
-            add("")
-            local has_top_bullet = #meta > 0
-            if use_footnotes and note_lines then
-                local fn_idx = #footnotes + 1
-                footnotes[fn_idx] = note_lines
-                if #meta > 0 then
-                    add("- " .. table.concat(meta, " · ") .. " [^" .. fn_idx .. "]")
+        else
+            if sticker_line then
+                add("")
+                add(sticker_line)
+            end
+            if #meta > 0 or ctx_line or note_lines or (details_mode ~= "none" and not sticker_line) then
+                add("")
+                local has_top_bullet = #meta > 0
+                if use_footnotes and note_lines then
+                    local fn_idx = #footnotes + 1
+                    footnotes[fn_idx] = note_lines
+                    if #meta > 0 then
+                        add("- " .. table.concat(meta, " · ") .. " [^" .. fn_idx .. "]")
+                    else
+                        add("- [^" .. fn_idx .. "]")
+                    end
+                    if ctx_line then
+                        add("  - **" .. _("Context:") .. "** " .. em .. ctx_line .. em)
+                    end
+                elseif use_note_callout and note_lines then
+                    if #meta > 0 or ctx_line then
+                        if #meta > 0 then
+                            add("- " .. table.concat(meta, " · "))
+                        end
+                        if ctx_line then
+                            local chead = has_top_bullet and "  - " or "- "
+                            add(chead .. "**" .. _("Context:") .. "** " .. em .. ctx_line .. em)
+                        end
+                    end
+                    renderCalloutNote(add, note_lines)
                 else
-                    add("- [^" .. fn_idx .. "]")
-                end
-                if ctx_line then
-                    add("  - **" .. _("Context:") .. "** " .. em .. ctx_line .. em)
-                end
-            elseif use_note_callout and note_lines then
-                if #meta > 0 or ctx_line then
                     if #meta > 0 then
                         add("- " .. table.concat(meta, " · "))
                     end
                     if ctx_line then
                         local chead = has_top_bullet and "  - " or "- "
                         add(chead .. "**" .. _("Context:") .. "** " .. em .. ctx_line .. em)
+                        has_top_bullet = true
                     end
-                end
-                renderCalloutNote(add, note_lines)
-            else
-                if #meta > 0 then
-                    add("- " .. table.concat(meta, " · "))
-                end
-                if ctx_line then
-                    local chead = has_top_bullet and "  - " or "- "
-                    add(chead .. "**" .. _("Context:") .. "** " .. em .. ctx_line .. em)
-                    has_top_bullet = true
-                end
-                if note_lines then
-                    renderInlineNote(add, note_lines, has_top_bullet, em)
-                elseif not has_top_bullet then
-                    add("- …")
+                    if note_lines then
+                        renderInlineNote(add, note_lines, has_top_bullet, em)
+                    elseif not has_top_bullet then
+                        add("- …")
+                    end
                 end
             end
         end
@@ -3137,7 +3154,7 @@ function render.buildDigestMd(books, opts)
             end
         end
 
-        local note_lines = buildNoteLines(item.note, nil, "strip", dig_pure_cm)
+        local note_lines = buildNoteLines(item.note, "strip")
 
         if use_footnotes and note_lines then
             local fn_idx = #footnotes + 1
