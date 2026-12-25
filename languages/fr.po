@@ -1379,6 +1379,9 @@ msgstr "Olive"
 msgid "Cyan"
 msgstr "Cyan"
 
+msgid "Brown"
+msgstr "Marron"
+
 msgid "Highlight separator: %1"
 msgstr "Séparateur de notes : %1"
 

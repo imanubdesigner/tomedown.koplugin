@@ -2425,6 +2425,87 @@ do
     T.check(T.contains(dig_col, "· key idea\n")
             and T.contains(dig_col, "· Red\n"),
         "Reading Digest includes highlight colour / alias in metadata line")
+
+    -- KOnnotation color_label beats global color_aliases; kn_brown falls back to "Brown";
+    -- [sticker: ...] / [figurinha: ...] tokens stay untouched in exported notes.
+    local kn_book = {
+        title = "Preset Book",
+        author = "Tester",
+        annotations = {
+            {
+                text = "Marked passage",
+                note = "My note\n[sticker: cats/happy]",
+                page = "12",
+                color = "purple",
+                color_label = "quote \226\128\186 loved it",
+            },
+            {
+                text = "Brown legacy passage",
+                note = "[figurinha: dogs/wave]",
+                page = "13",
+                color = "kn_brown",
+            },
+        },
+    }
+    local kn_opts = {
+        highlight_color = true,
+        color_aliases = { purple = "Old ZenOS Label" },
+    }
+    local kn_md = render.buildBookMd(kn_book, kn_opts)
+    T.check(T.contains(kn_md, "quote \226\128\186 loved it")
+            and not T.contains(kn_md, "Old ZenOS Label"),
+        "color_label takes precedence over TomeDown/ZenOS color_aliases in buildBookMd")
+    T.check(T.contains(kn_md, "Brown\n")
+            and not T.contains(kn_md, "Kn_brown"),
+        "kn_brown renders as Brown fallback when no KOnnotation label is set")
+    T.check(T.contains(kn_md, "[sticker: cats/happy]")
+            and T.contains(kn_md, "[figurinha: dogs/wave]"),
+        "sticker and figurinha tokens remain untouched in exported notes")
+
+    local kn_list_md = render.buildBookMd(kn_book, {
+        highlight_color = true,
+        list_item_highlights = true,
+        color_aliases = { purple = "Old ZenOS Label" },
+    })
+    T.check(T.contains(kn_list_md, "quote \226\128\186 loved it")
+            and not T.contains(kn_list_md, "Old ZenOS Label")
+            and T.contains(kn_list_md, ">   Brown "),
+        "list-item highlights honor color_label precedence and kn_brown fallback")
+
+    local kn_ed_md = render.buildBookMd(kn_book, {
+        highlight_color = true,
+        highlight_separator = "editorial_line",
+        color_aliases = { purple = "Old ZenOS Label" },
+    })
+    T.check(T.contains(kn_ed_md, "quote \226\128\186 loved it")
+            and not T.contains(kn_ed_md, "Old ZenOS Label")
+            and T.contains(kn_ed_md, "· Brown"),
+        "editorial separator honors color_label precedence and kn_brown fallback")
+
+    local kn_dig = render.buildDigestMd({
+        {
+            link = "Preset Book",
+            title = kn_book.title,
+            author = kn_book.author,
+            highlight_color = true,
+            annotations = kn_book.annotations,
+        },
+    }, {
+        title = "Reading digest",
+        exported = "2026-12-25",
+        highlight_color = true,
+        color_aliases = { purple = "Old ZenOS Label" },
+    })
+    T.check(T.contains(kn_dig, "quote \226\128\186 loved it")
+            and not T.contains(kn_dig, "Old ZenOS Label")
+            and T.contains(kn_dig, "· Brown\n"),
+        "Reading Digest honors color_label precedence and kn_brown fallback")
+
+    local kn_txt = render.buildBookTxt(kn_book, kn_opts)
+    T.check(T.contains(kn_txt, "quote \226\128\186 loved it")
+            and not T.contains(kn_txt, "Old ZenOS Label")
+            and T.contains(kn_txt, "Brown]"),
+        "Plain text export honors color_label precedence and kn_brown fallback")
 end
 
 -- Highlight separators (none, line, dots, editorial_dots, editorial_line) across all 3 markdown profiles

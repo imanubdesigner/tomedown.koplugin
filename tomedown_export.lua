@@ -27,6 +27,7 @@ local render = require("tomedown_render")
 local merge = require("tomedown_merge")
 local Cover = require("tomedown_cover")
 local Handwritten = require("tomedown_handwritten")
+local Konnotation = require("tomedown_konnotation")
 local Snapshot = require("tomedown_snapshot")
 local shared = require("tomedown_shared")
 local metadata = require("tomedown_metadata")
@@ -337,6 +338,7 @@ function M:cleanAnnotations(raw, snap_mode)
                     text = text,
                     note = trim(item.note),
                     chapter = trim(item.chapter),
+                    drawer = trim(item.drawer),
                     color = trim(item.color),
                     page = pageLabel(item),
                     date = render.fmtDateTime(datetime),
@@ -668,7 +670,7 @@ local function hashBook(title, author, annotations, meta, bookmarks, board)
         -- so the next export rewrites all the .md files with the new layout
         -- (render options stay out of here on purpose, see
         -- invalidateExportHashes)
-        "fmt:9",
+        "fmt:10",
         "title:" .. tostring(title or ""),
         "author:" .. tostring(author or ""),
         "count:" .. tostring(#annotations),
@@ -682,7 +684,9 @@ local function hashBook(title, author, annotations, meta, bookmarks, board)
             tostring(a.sort_time or ""),
             tostring(a.page or ""),
             tostring(a.chapter or ""),
+            tostring(a.drawer or ""),
             tostring(a.color or ""),
+            tostring(a.color_label or ""),
             a.text,
             tostring(a.note or ""),
             -- the Special Highlight mark changes the rendering, the hash
@@ -941,6 +945,7 @@ function M:buildBook(file, live_annotations)
                 end
             end
             local annotations = self:cleanAnnotations(raw, shared.getSnapshotMode(file))
+            Konnotation.applyToAnnotations(annotations, ds)
             local include_hw = getIncludeHandwritten(file)
             -- the board does not depend on "Handwritten notes": a linked
             -- board is collected even with the ink switched off
@@ -1405,7 +1410,9 @@ function M:exportDigest(touchmenu)
     local dir = self:getLocalDir()
     util.makePath(dir)
     local digest_path = dir .. "/" .. DIGEST_FILENAME
+    Konnotation.setExportSession(true)
     local digest_books, digest_drawings = self:buildDigestBooks()
+    Konnotation.setExportSession(false)
     local digest_is_std = (getMarkdownStyle() ~= "obsidian")
     local digest_raw_marker = getSetting("special_marker", "callout")
     local digest_md = render.buildDigestMd(digest_books, {
@@ -1495,6 +1502,7 @@ function M:runExport(files, opts)
     local silent = opts.auto == "suspend"
     self.book_cache = {}
     Handwritten.setExportSession(true)
+    Konnotation.setExportSession(true)
     local t0 = time.now()
 
     local dir = self:getLocalDir()
@@ -2402,6 +2410,7 @@ function M:runExport(files, opts)
     end
     local ms_index = time.to_ms(time.since(t1))
     Handwritten.setExportSession(false)
+    Konnotation.setExportSession(false)
 
     setSetting("exports", export_records)
     -- remembered for the Status panel (also for silent suspend exports)

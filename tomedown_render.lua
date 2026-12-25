@@ -22,9 +22,16 @@ local COLOR_LABELS = {
     grey = function() return _("Gray") end,
     olive = function() return _("Olive") end,
     cyan = function() return _("Cyan") end,
+    kn_brown = function() return _("Brown") end,
 }
 
-local function formatHighlightColor(color, aliases)
+local function formatHighlightColor(color, aliases, resolved_label)
+    if type(resolved_label) == "string" then
+        local rl = resolved_label:gsub("^%s+", ""):gsub("%s+$", "")
+        if rl ~= "" then
+            return rl
+        end
+    end
     if type(color) ~= "string" then
         return nil
     end
@@ -1443,7 +1450,7 @@ function render.buildBookMd(book, opts)
         if a.handwritten then
             meta[#meta + 1] = "✍️ " .. handwrittenLabel(a)
         elseif show_color then
-            local col_label = formatHighlightColor(a.color, color_aliases)
+            local col_label = formatHighlightColor(a.color, color_aliases, a.color_label)
             if col_label then
                 meta[#meta + 1] = col_label
             end
@@ -1471,7 +1478,7 @@ function render.buildBookMd(book, opts)
             if a.handwritten then
                 meta_parts[#meta_parts + 1] = "✍️ " .. handwrittenLabel(a)
             elseif show_color then
-                local col_label = formatHighlightColor(a.color, color_aliases)
+                local col_label = formatHighlightColor(a.color, color_aliases, a.color_label)
                 if col_label then
                     meta_parts[#meta_parts + 1] = col_label
                 end
@@ -1529,7 +1536,7 @@ function render.buildBookMd(book, opts)
                 ed_meta[#ed_meta + 1] = tostring(a.date)
             end
             if show_color then
-                local col_label = formatHighlightColor(a.color, color_aliases)
+                local col_label = formatHighlightColor(a.color, color_aliases, a.color_label)
                 if col_label then
                     ed_meta[#ed_meta + 1] = col_label
                 end
@@ -2803,6 +2810,7 @@ function render.buildDigestMd(books, opts)
                 special = a.special,
                 handwritten = a.handwritten,
                 color = a.color,
+                color_label = a.color_label,
                 highlight_color = b.highlight_color,
                 drawing = a.drawing_vault_rel or a.drawing,
                 snapshot = a.snapshot_vault_rel or a.snapshot,
@@ -3085,7 +3093,7 @@ function render.buildDigestMd(books, opts)
             meta[#meta + 1] = "✍️ " .. handwrittenLabel(item)
         elseif (item.highlight_color ~= nil and item.highlight_color == true)
                 or (item.highlight_color == nil and opts.highlight_color == true) then
-            local col_label = formatHighlightColor(item.color, opts.color_aliases)
+            local col_label = formatHighlightColor(item.color, opts.color_aliases, item.color_label)
             if col_label then
                 meta[#meta + 1] = col_label
             end
@@ -3265,7 +3273,7 @@ function render.buildBookTxt(book, opts)
             meta[#meta + 1] = tostring(a.date)
         end
         if not a.handwritten and opts.highlight_color == true then
-            local col_label = formatHighlightColor(a.color, opts.color_aliases)
+            local col_label = formatHighlightColor(a.color, opts.color_aliases, a.color_label)
             if col_label then
                 meta[#meta + 1] = col_label
             end
