@@ -1557,3 +1557,24 @@ msgstr "Escala del canvas: %1"
 
 msgid "Sketch"
 msgstr "Boceto"
+
+msgid "Stickers folder name"
+msgstr "Nombre de la carpeta de stickers"
+
+msgid "e.g. stickers, assets/stickers"
+msgstr "p. ej. stickers, assets/stickers"
+
+msgid "Stickers folder: %1"
+msgstr "Carpeta de stickers: %1"
+
+msgid "KOnnotation stickers: %1"
+msgstr "Stickers de KOnnotation: %1"
+
+msgid "Image"
+msgstr "Imagen"
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Raw text"
+msgstr "Texto sin formato"

@@ -1557,3 +1557,24 @@ msgstr "Échelle du canvas : %1"
 
 msgid "Sketch"
 msgstr "Croquis"
+
+msgid "Stickers folder name"
+msgstr "Nom du dossier des stickers"
+
+msgid "e.g. stickers, assets/stickers"
+msgstr "ex. stickers, assets/stickers"
+
+msgid "Stickers folder: %1"
+msgstr "Dossier des stickers : %1"
+
+msgid "KOnnotation stickers: %1"
+msgstr "Stickers KOnnotation : %1"
+
+msgid "Image"
+msgstr "Image"
+
+msgid "Hide"
+msgstr "Masquer"
+
+msgid "Raw text"
+msgstr "Texte brut"

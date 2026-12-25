@@ -27,6 +27,7 @@ local Update = require("tomedown_update")
 local render = require("tomedown_render")
 local shared = require("tomedown_shared")
 local Handwritten = require("tomedown_handwritten")
+local Konnotation = require("tomedown_konnotation")
 local metadata = require("tomedown_metadata")
 local pubdate = require("tomedown_pubdate")
 
@@ -1174,6 +1175,49 @@ function M:editSnapshotsFolder(touchmenu)
     return dialog
 end
 
+function M:editStickersFolder(touchmenu)
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Stickers folder name"),
+        input = shared.getStickersFolder(),
+        hint = _("e.g. stickers, assets/stickers"),
+        buttons = {
+            {
+                {
+                    text = _("Cancel"),
+                    id = "close",
+                    callback = function()
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+            {
+                {
+                    text = _("Save"),
+                    callback = function()
+                        local value = dialog:getInputText() or ""
+                        local old = shared.getStickersFolder()
+                        shared.setStickersFolder(value)
+                        local new_folder = shared.getStickersFolder()
+                        if new_folder ~= old then
+                            Konnotation.migrateFolder(self:getLocalDir(), old, new_folder)
+                            shared.remapPendingFolder(self:getLocalDir(), old, new_folder)
+                            self:invalidateExportHashes()
+                            setSetting("digest_dirty", true)
+                        end
+                        UIManager:close(dialog)
+                        if touchmenu and touchmenu.updateItems then
+                            touchmenu:updateItems()
+                        end
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+    return dialog
+end
+
 function M:editFrontmatterOrder(touchmenu, file)
     local current_order = getFrontmatterOrder(file) or DEFAULT_FRONTMATTER_ORDER
     local dialog
@@ -2108,6 +2152,16 @@ function M:genSettingsMenu()
             end,
         },
     }
+    if Konnotation.isAvailable() then
+        filenames_folders_table[#filenames_folders_table + 1] = {
+            text_func = function()
+                return T(_("Stickers folder: %1"), shared.getStickersFolder())
+            end,
+            callback = function(touchmenu)
+                self:editStickersFolder(touchmenu)
+            end,
+        }
+    end
     buildFilesRows = function()
         local fm_sub = self:genFrontmatterFieldsMenu(nil)
         local with_digest = getSetting("with_digest", false)
@@ -2749,6 +2803,7 @@ function M:genSettingsMenu()
     end
     buildStyleRows = function()
     local show_board = showBoardMenu(self)
+    local show_konnotation = Konnotation.isAvailable()
     local global_board_rows = {}
     local buildGlobalBoardRows
     local function refreshGlobalBoardRows(touchmenu)
@@ -3542,6 +3597,66 @@ function M:genSettingsMenu()
                 refreshGlobalBoardRows(nil)
                 return global_board_rows
             end,
+        }
+    end
+    if show_konnotation then
+        rows[#rows + 1] = {
+            text_func = function()
+                local labels = {
+                    image = _("Image"),
+                    strip = _("Hide"),
+                    raw = _("Raw text"),
+                }
+                local cur = shared.getKonnotationStickers()
+                return T(_("KOnnotation stickers: %1"), labels[cur] or labels.image)
+            end,
+            sub_item_table = {
+                {
+                    text = _("Image"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return shared.getKonnotationStickers() == "image"
+                    end,
+                    callback = function()
+                        if shared.getKonnotationStickers() ~= "image" then
+                            shared.setKonnotationStickers("image")
+                            setSetting("digest_dirty", true)
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+                {
+                    text = _("Hide"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return shared.getKonnotationStickers() == "strip"
+                    end,
+                    callback = function()
+                        if shared.getKonnotationStickers() ~= "strip" then
+                            shared.setKonnotationStickers("strip")
+                            setSetting("digest_dirty", true)
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+                {
+                    text = _("Raw text"),
+                    radio = true,
+                    keep_menu_open = true,
+                    checked_func = function()
+                        return shared.getKonnotationStickers() == "raw"
+                    end,
+                    callback = function()
+                        if shared.getKonnotationStickers() ~= "raw" then
+                            shared.setKonnotationStickers("raw")
+                            setSetting("digest_dirty", true)
+                            self:invalidateExportHashes()
+                        end
+                    end,
+                },
+            },
         }
     end
     rows[#rows + 1] = {
@@ -5994,6 +6109,10 @@ function M:genBookStyleMenu(file, target_table)
             nh_keys[#nh_keys + 1] = k
         end
     end
+    local show_konnotation = Konnotation.isAvailable()
+    if show_konnotation then
+        nh_keys[#nh_keys + 1] = "konnotation_stickers"
+    end
     if is_paged then
         nh_keys[#nh_keys + 1] = "snapshot_mode"
     end
@@ -6367,6 +6486,28 @@ function M:genBookStyleMenu(file, target_table)
                 return alias_rows
             end,
         }
+
+        if show_konnotation then
+            nh_rows[#nh_rows + 1] = choiceRow(
+                _("KOnnotation stickers: %1"),
+                "konnotation_stickers",
+                shared.getKonnotationStickers,
+                {
+                    image = _("Image"),
+                    strip = _("Hide"),
+                    raw = _("Raw text"),
+                },
+                {
+                    { val = "image", text = _("Image") },
+                    { val = "strip", text = _("Hide") },
+                    { val = "raw",   text = _("Raw text") },
+                },
+                false,
+                function()
+                    setSetting("digest_dirty", true)
+                end
+            )
+        end
 
         nh_rows[#nh_rows + 1] = choiceRow(
             _("Handwritten notes: %1"),

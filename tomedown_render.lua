@@ -7,8 +7,61 @@ also be tested with a standard Lua interpreter.
 ]]
 
 local _ = require("tomedown_i18n")
+local Konnotation = require("tomedown_konnotation")
 local md5 = require("ffi/sha2").md5
 local render = {}
+
+local function formatStickerTag(s, is_pure_cm)
+    if type(s) ~= "table" or type(s.rel_path) ~= "string" or s.rel_path == "" then
+        return nil
+    end
+    local name = tostring(s.name or "")
+    if is_pure_cm then
+        local alt = name:gsub("[%[%]<>]", "")
+        return "![" .. alt .. "](" .. s.rel_path .. ")"
+    end
+    local alt = name:gsub("&", "&amp;"):gsub('"', "&quot;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+    local src = s.rel_path:gsub("&", "&amp;"):gsub('"', "&quot;")
+    return '<img src="' .. src .. '" width="48" alt="' .. alt .. '">'
+end
+
+local function buildNoteLines(note, stickers, mode, is_pure_cm)
+    if note == nil then
+        return nil
+    end
+    local raw = tostring(note):gsub("\r\n", "\n"):gsub("\r", "\n")
+    local effective = (mode == "raw" or mode == "strip") and mode or "image"
+    local text = raw
+    if effective ~= "raw" then
+        local extracted = Konnotation.extractStickers(raw)
+        text = extracted.clean_text
+    end
+    local lines = {}
+    if type(text) == "string" and text ~= "" then
+        for line in (text .. "\n"):gmatch("(.-)\n") do
+            lines[#lines + 1] = line
+        end
+        while #lines > 0 and lines[1]:match("^%s*$") do
+            table.remove(lines, 1)
+        end
+        while #lines > 0 and lines[#lines]:match("^%s*$") do
+            table.remove(lines)
+        end
+    end
+    if effective == "image" and type(stickers) == "table" and #stickers > 0 then
+        local tags = {}
+        for __, s in ipairs(stickers) do
+            local tag = formatStickerTag(s, is_pure_cm)
+            if tag then
+                tags[#tags + 1] = tag
+            end
+        end
+        if #tags > 0 then
+            lines[#lines + 1] = table.concat(tags, " ")
+        end
+    end
+    return #lines > 0 and lines or nil
+end
 
 local COLOR_LABELS = {
     yellow = function() return _("Yellow") end,
@@ -1456,23 +1509,8 @@ function render.buildBookMd(book, opts)
             end
         end
         local ctx_line = show_context and formatContext(a) or nil
-        local note_lines
-        if a.note then
-            local body = tostring(a.note):gsub("\r\n", "\n"):gsub("\r", "\n")
-            note_lines = {}
-            for line in (body .. "\n"):gmatch("(.-)\n") do
-                note_lines[#note_lines + 1] = line
-            end
-            while #note_lines > 0 and note_lines[1]:match("^%s*$") do
-                table.remove(note_lines, 1)
-            end
-            while #note_lines > 0 and note_lines[#note_lines]:match("^%s*$") do
-                table.remove(note_lines)
-            end
-            if #note_lines == 0 then
-                note_lines = nil
-            end
-        end
+        local note_lines = buildNoteLines(
+            a.note, a.stickers, opts.konnotation_stickers or "image", is_pure_cm)
         if as_list_item then
             local meta_parts = {}
             if a.handwritten then
@@ -3099,23 +3137,7 @@ function render.buildDigestMd(books, opts)
             end
         end
 
-        local note_lines
-        if item.note then
-            local body = tostring(item.note):gsub("\r\n", "\n"):gsub("\r", "\n")
-            note_lines = {}
-            for line in (body .. "\n"):gmatch("(.-)\n") do
-                note_lines[#note_lines + 1] = line
-            end
-            while #note_lines > 0 and note_lines[1]:match("^%s*$") do
-                table.remove(note_lines, 1)
-            end
-            while #note_lines > 0 and note_lines[#note_lines]:match("^%s*$") do
-                table.remove(note_lines)
-            end
-            if #note_lines == 0 then
-                note_lines = nil
-            end
-        end
+        local note_lines = buildNoteLines(item.note, nil, "strip", dig_pure_cm)
 
         if use_footnotes and note_lines then
             local fn_idx = #footnotes + 1
@@ -3286,8 +3308,12 @@ function render.buildBookTxt(book, opts)
             add(_("Context:") .. " " .. ctx_line)
         end
         if a.note and tostring(a.note):find("%S") then
-            local note = tostring(a.note):gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("^%s+", ""):gsub("%s+$", "")
-            add("NOTE: " .. note)
+            local raw_note = tostring(a.note):gsub("\r\n", "\n"):gsub("\r", "\n")
+            local cleaned = Konnotation.extractStickers(raw_note).clean_text
+            if type(cleaned) == "string" and cleaned:find("%S") then
+                local note = cleaned:gsub("^%s+", ""):gsub("%s+$", "")
+                add("NOTE: " .. note)
+            end
         end
     end
 

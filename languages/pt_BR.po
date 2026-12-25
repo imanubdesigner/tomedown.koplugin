@@ -1557,3 +1557,24 @@ msgstr "Escala do canvas: %1"
 
 msgid "Sketch"
 msgstr "Esboço"
+
+msgid "Stickers folder name"
+msgstr "Nome da pasta de figurinhas"
+
+msgid "e.g. stickers, assets/stickers"
+msgstr "ex.: stickers, assets/stickers"
+
+msgid "Stickers folder: %1"
+msgstr "Pasta de figurinhas: %1"
+
+msgid "KOnnotation stickers: %1"
+msgstr "Figurinhas KOnnotation: %1"
+
+msgid "Image"
+msgstr "Imagem"
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Raw text"
+msgstr "Texto bruto"

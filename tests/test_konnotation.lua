@@ -225,6 +225,137 @@ T.check(empty_anns[2].color_label == "quote \226\128\186 loved it",
 T.check(empty_anns[3].color_label == nil,
     "applyToAnnotations skips handwritten items")
 
-os.execute('rm -rf "' .. bundled_dir .. '" "' .. user_dir .. '"')
+-- 9. Sticker normalization, validation, extraction, and withoutToken rules.
+T.check(Konnotation.normSticker("Ação_Feliz!") == "acao-feliz!",
+    "normSticker folds accents, lowercases, and collapses separators")
+T.check(Konnotation.normSticker("cafe\204\129") == "cafe",
+    "normSticker strips combining diacritics")
+T.check(Konnotation.validStickerName("reactions")
+        and not Konnotation.validStickerName("../etc")
+        and not Konnotation.validStickerName("a/b")
+        and not Konnotation.validStickerName("a\\b")
+        and not Konnotation.validStickerName("a[b]")
+        and not Konnotation.validStickerName("..")
+        and not Konnotation.validStickerName(""),
+    "validStickerName rejects path traversal and delimiters")
+
+local ex1 = Konnotation.extractStickers("Great line\n[sticker: reactions/crying]\nFollow up")
+T.check(#ex1.tokens == 1 and ex1.tokens[1].pack == "reactions"
+        and ex1.tokens[1].name == "crying" and ex1.tokens[1].rel_key == "reactions/crying",
+    "extractStickers parses pack/name token")
+T.check(ex1.clean_text == "Great line\nFollow up",
+    "withoutToken removes standalone sticker line without blank gap")
+
+local ex2 = Konnotation.extractStickers("  [FIGURINHA:  Minha Pasta / Café_Feliz ]  ")
+T.check(#ex2.tokens == 1 and ex2.tokens[1].pack == "Minha Pasta"
+        and ex2.tokens[1].name == "Café_Feliz"
+        and ex2.tokens[1].rel_key == "minha-pasta/cafe-feliz"
+        and ex2.clean_text == nil,
+    "extractStickers handles case-insensitive figurinha and nil clean_text")
+
+local ex3 = Konnotation.extractStickers("Keep [note: foo] here [sticker: happy]  ")
+T.check(#ex3.tokens == 1 and ex3.tokens[1].pack == nil and ex3.tokens[1].name == "happy"
+        and ex3.clean_text == "Keep [note: foo] here",
+    "extractStickers ignores non-sticker brackets and trims trailing spaces")
+
+-- 10. Sticker store discovery (user override, loose 'minhas', junk/ext filters, unique packless lookup).
+local stk_bundled = makeTempDir("stk_bundled")
+local stk_user = makeTempDir("stk_user")
+local exp_dir = makeTempDir("stk_export")
+os.execute('mkdir -p "' .. stk_bundled .. '/reactions" "' .. stk_bundled .. '/pack_a" "'
+    .. stk_bundled .. '/pack_b" "' .. stk_user .. '/reactions"')
+writeFile(stk_bundled .. "/reactions/happy.png", "BUNDLED_HAPPY")
+writeFile(stk_bundled .. "/pack_a/crying.webp", "BUNDLED_CRYING")
+writeFile(stk_bundled .. "/pack_a/dup.png", "PACK_A_DUP")
+writeFile(stk_bundled .. "/pack_a/.hidden.png", "JUNK")
+writeFile(stk_bundled .. "/pack_a/notes.txt", "NOT_IMAGE")
+writeFile(stk_bundled .. "/pack_b/dup.png", "PACK_B_DUP")
+writeFile(stk_user .. "/reactions/happy.png", "USER_HAPPY")
+writeFile(stk_user .. "/loose-cat.svg", "<svg/>")
+
+T.check(Konnotation.isAvailable({
+    bundled_dirs = { stk_bundled },
+    user_dir = "/tmp/td_kn_no_such_user",
+    preset_dirs = { "/tmp/td_kn_no_presets" },
+}) == true, "isAvailable returns true when sticker dir exists")
+T.check(Konnotation.isAvailable({
+    bundled_dirs = { "/tmp/td_kn_no_such_bundled" },
+    user_dir = "/tmp/td_kn_no_such_user",
+    preset_dirs = { "/tmp/td_kn_no_presets" },
+}) == false, "isAvailable returns false when neither presets nor sticker dirs exist")
+
+local stk_store = Konnotation.loadStickers({
+    bundled_dirs = { stk_bundled },
+    user_dir = stk_user,
+})
+local book = {
+    base = "Author/Book",
+    annotations = {
+        { note = "[sticker: reactions/happy]" },
+        { note = "Love it\n[figurinha: crying]" },
+        { note = "[sticker: dup]" }, -- ambiguous across packs
+        { note = "[sticker: minhas/loose-cat]" },
+        { note = "[sticker: ../evil/secret]" },
+    },
+}
+local written = Konnotation.ensureStickers(book, exp_dir, "stickers", {
+    mode = "image",
+    book_base = book.base,
+    store = stk_store,
+    md5 = function(s) return "md5:" .. tostring(#s) .. ":" .. s:sub(1, 4) end,
+})
+T.check(#written == 3, "ensureStickers copies only 3 unique resolved sticker files")
+local fh = assert(io.open(exp_dir .. "/stickers/reactions/happy.png", "rb"))
+T.check(fh:read("*a") == "USER_HAPPY", "user pack overrides bundled pack on key collision")
+fh:close()
+T.check(book.annotations[1].stickers and book.annotations[1].stickers[1].rel_path == "../stickers/reactions/happy.png",
+    "ensureStickers prefixes ../ for books inside subfolders")
+T.check(book.annotations[2].stickers and book.annotations[2].stickers[1].export_rel == "stickers/pack_a/crying.webp",
+    "ensureStickers resolves unique packless sticker reference")
+T.check(book.annotations[3].stickers == nil,
+    "ensureStickers skips ambiguous packless reference")
+T.check(book.annotations[4].stickers and book.annotations[4].stickers[1].export_rel == "stickers/minhas/loose-cat.svg",
+    "ensureStickers exposes loose user images under minhas pack")
+T.check(book.annotations[5].stickers == nil,
+    "ensureStickers rejects path traversal token")
+
+-- Idempotent second run writes nothing new.
+local written2 = Konnotation.ensureStickers(book, exp_dir, "stickers", {
+    mode = "image",
+    book_base = book.base,
+    store = stk_store,
+})
+T.check(#written2 == 0, "ensureStickers skips re-copying identical files")
+
+-- Cloud skip via uploaded_assets avoids copying when digest matches.
+local exp_cloud = makeTempDir("stk_cloud")
+local written_cloud = Konnotation.ensureStickers({
+    base = "Book",
+    annotations = { { note = "[sticker: reactions/happy]" } },
+}, exp_cloud, "stickers", {
+    mode = "image",
+    store = stk_store,
+    md5 = function(s) return "md5:" .. tostring(#s) .. ":" .. s:sub(1, 4) end,
+    uploaded_assets = { ["stickers/reactions/happy.png"] = "md5:10:USER" },
+})
+T.check(#written_cloud == 0, "ensureStickers skips file already uploaded to cloud")
+
+-- strip/raw modes clear resolved stickers and copy nothing.
+Konnotation.ensureStickers(book, exp_dir, "stickers", { mode = "strip", store = stk_store })
+T.check(book.annotations[1].stickers == nil, "strip mode clears a.stickers")
+
+-- 11. Recursive migrateFolder, listExportedStickers, isStickerPath, deleteUploaded.
+T.check(Konnotation.migrateFolder(exp_dir, "stickers", "assets/fig"),
+    "migrateFolder moves nested pack/file sticker directories")
+local listed = Konnotation.listExportedStickers(exp_dir, "assets/fig")
+T.check(#listed == 3, "listExportedStickers finds all 3 migrated sticker files")
+T.check(Konnotation.isStickerPath(listed[1], exp_dir, "assets/fig")
+        and not Konnotation.isStickerPath(exp_dir .. "/assets/fig/../x.png", exp_dir, "assets/fig"),
+    "isStickerPath validates paths and rejects traversal")
+T.check(Konnotation.deleteUploaded({ listed[1] }, exp_dir, "assets/fig") == 1,
+    "deleteUploaded removes matching sticker file")
+
+os.execute('rm -rf "' .. bundled_dir .. '" "' .. user_dir .. '" "'
+    .. stk_bundled .. '" "' .. stk_user .. '" "' .. exp_dir .. '" "' .. exp_cloud .. '"')
 
 T.finish("test_konnotation")

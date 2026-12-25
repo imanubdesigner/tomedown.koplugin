@@ -2450,6 +2450,7 @@ do
     local kn_opts = {
         highlight_color = true,
         color_aliases = { purple = "Old ZenOS Label" },
+        konnotation_stickers = "raw",
     }
     local kn_md = render.buildBookMd(kn_book, kn_opts)
     T.check(T.contains(kn_md, "quote \226\128\186 loved it")
@@ -2460,7 +2461,7 @@ do
         "kn_brown renders as Brown fallback when no KOnnotation label is set")
     T.check(T.contains(kn_md, "[sticker: cats/happy]")
             and T.contains(kn_md, "[figurinha: dogs/wave]"),
-        "sticker and figurinha tokens remain untouched in exported notes")
+        "sticker and figurinha tokens remain untouched in raw mode")
 
     local kn_list_md = render.buildBookMd(kn_book, {
         highlight_color = true,
@@ -2718,6 +2719,96 @@ do
     local txt = render.buildBookTxt(book, {})
     T.check(not T.contains(txt, "Secret board") and not T.contains(txt, "Hidden card text"),
         "txt leaves out a hidden board")
+end
+
+-- KOnnotation stickers: image (Obsidian/Standard vs CommonMark), strip, raw, missing, Digest, TXT
+do
+    local book = {
+        title = "Stickers",
+        author = "Tester",
+        annotations = {
+            {
+                text = "Quote one",
+                note = "[sticker: reactions/happy]",
+                stickers = { { rel_path = "stickers/reactions/happy.png", name = "happy" } },
+                sort_page = 1,
+            },
+            {
+                text = "Quote two",
+                note = "Funny scene\n[figurinha: reactions/crying]",
+                stickers = { { rel_path = "stickers/reactions/crying.png", name = "crying" } },
+                sort_page = 2,
+            },
+            {
+                text = "Quote three",
+                note = "[sticker: reactions/missing]",
+                sort_page = 3,
+            },
+        },
+    }
+    local md_obs = render.buildBookMd(book, {
+        markdown_style = "obsidian",
+        konnotation_stickers = "image",
+        highlight_details = "none",
+    })
+    T.check(T.contains(md_obs, '<img src="stickers/reactions/happy.png" width="48" alt="happy">'),
+        "stickers obsidian: renders compact <img> for sticker-only note")
+    T.check(T.contains(md_obs, "Funny scene")
+            and T.contains(md_obs, '<img src="stickers/reactions/crying.png" width="48" alt="crying">'),
+        "stickers obsidian: preserves text alongside sticker")
+    T.check(not T.contains(md_obs, "[sticker: reactions/missing]")
+            and not T.contains(md_obs, "Note:"),
+        "stickers obsidian: missing sticker strips token and omits empty note")
+
+    local md_cm = render.buildBookMd(book, {
+        markdown_style = "commonmark",
+        konnotation_stickers = "image",
+        highlight_details = "none",
+    })
+    T.check(T.contains(md_cm, "![happy](stickers/reactions/happy.png)")
+            and not T.contains(md_cm, "<img "),
+        "stickers commonmark: renders Markdown image without HTML")
+
+    local md_strip = render.buildBookMd(book, {
+        markdown_style = "obsidian",
+        konnotation_stickers = "strip",
+        highlight_details = "none",
+    })
+    T.check(not T.contains(md_strip, "happy.png")
+            and not T.contains(md_strip, "[sticker:")
+            and not T.contains(md_strip, "[figurinha:")
+            and T.contains(md_strip, "Funny scene"),
+        "stickers strip: removes tokens and keeps user text")
+
+    local md_raw = render.buildBookMd(book, {
+        markdown_style = "obsidian",
+        konnotation_stickers = "raw",
+        highlight_details = "none",
+    })
+    T.check(T.contains(md_raw, "[sticker: reactions/happy]")
+            and T.contains(md_raw, "[figurinha: reactions/crying]"),
+        "stickers raw: leaves raw tokens untouched")
+
+    local digest_md = render.buildDigestMd({
+        {
+            link = "Tester - Stickers",
+            title = "Stickers",
+            author = "Tester",
+            annotations = book.annotations,
+        },
+    }, { title = "Reading digest", exported = "2026-12-25", highlight_details = "none" })
+    T.check(not T.contains(digest_md, "[sticker:")
+            and not T.contains(digest_md, "[figurinha:")
+            and not T.contains(digest_md, "<img ")
+            and T.contains(digest_md, "Funny scene"),
+        "stickers digest: strips sticker tokens cleanly")
+
+    local txt = render.buildBookTxt(book, { highlight_details = "none" })
+    T.check(not T.contains(txt, "[sticker:")
+            and not T.contains(txt, "[figurinha:")
+            and T.contains(txt, "NOTE: Funny scene")
+            and not T.contains(txt, "NOTE: \n"),
+        "stickers txt: strips sticker tokens and omits empty NOTE lines")
 end
 
 T.finish("test_render")

@@ -664,17 +664,24 @@ local function bookinfoMeta(fields, tags)
     return table.concat(parts, "\31")
 end
 
-local function hashBook(title, author, annotations, meta, bookmarks, board)
+local function hashBook(title, author, annotations, meta, bookmarks, board, sticker_mode, stickers_folder)
     local parts = {
         -- render format version: bumping it makes every stored hash stale,
         -- so the next export rewrites all the .md files with the new layout
         -- (render options stay out of here on purpose, see
         -- invalidateExportHashes)
-        "fmt:10",
+        "fmt:11",
         "title:" .. tostring(title or ""),
         "author:" .. tostring(author or ""),
         "count:" .. tostring(#annotations),
     }
+    if sticker_mode then
+        local sm = tostring(sticker_mode)
+        if sm == "image" and stickers_folder then
+            sm = sm .. ":" .. tostring(stickers_folder)
+        end
+        parts[#parts + 1] = "kn_stickers:" .. sm
+    end
     if meta and meta ~= "" then
         parts[#parts + 1] = "meta:" .. meta
     end
@@ -701,6 +708,9 @@ local function hashBook(title, author, annotations, meta, bookmarks, board)
         end
         if a.snap_id then
             entry = entry .. "\31snap:" .. tostring(a.snap_id)
+        end
+        if a.sticker_hash then
+            entry = entry .. "\31stk:" .. tostring(a.sticker_hash)
         end
         parts[#parts + 1] = entry
     end
@@ -833,10 +843,12 @@ function M:bookSubdir(props, status)
     local covers_root = shared.folderRoot(getCoversFolder()):lower()
     local drawings_root = shared.folderRoot(shared.getDrawingsFolder()):lower()
     local snapshots_root = shared.folderRoot(shared.getSnapshotsFolder()):lower()
+    local stickers_root = shared.folderRoot(shared.getStickersFolder()):lower()
     local low = safe:lower()
     if safe == "" or low == "covers" or low == covers_root
             or low == "drawings" or low == drawings_root
-            or low == "snapshots" or low == snapshots_root then
+            or low == "snapshots" or low == snapshots_root
+            or low == "stickers" or low == stickers_root then
         return nil
     end
     return safe
@@ -946,6 +958,15 @@ function M:buildBook(file, live_annotations)
             end
             local annotations = self:cleanAnnotations(raw, shared.getSnapshotMode(file))
             Konnotation.applyToAnnotations(annotations, ds)
+            local sticker_mode = shared.getKonnotationStickers(file)
+            local stickers_folder = shared.getStickersFolder()
+            if sticker_mode == "image" then
+                for __, a in ipairs(annotations) do
+                    if type(a) == "table" and not a.handwritten and a.note then
+                        a.sticker_hash = Konnotation.stickerHashKey(a.note)
+                    end
+                end
+            end
             local include_hw = getIncludeHandwritten(file)
             -- the board does not depend on "Handwritten notes": a linked
             -- board is collected even with the ink switched off
@@ -1190,7 +1211,8 @@ function M:buildBook(file, live_annotations)
                     bookmarks = bookmarks,
                     board = board,
                     exported = os.date("%Y-%m-%d"),
-                    hash = hashBook(title, author, annotations, meta, bookmarks, board),
+                    hash = hashBook(title, author, annotations, meta, bookmarks, board,
+                        sticker_mode, stickers_folder),
                 }
             end
         end
@@ -1525,6 +1547,12 @@ function M:runExport(files, opts)
             shared.remapPendingFolder(dir, "snapshots", current_snapshots)
         end
     end
+    local current_stickers = shared.getStickersFolder()
+    if current_stickers ~= "stickers" and lfs.attributes(dir .. "/stickers", "mode") == "directory" then
+        if Konnotation.migrateFolder(dir, "stickers", current_stickers) then
+            shared.remapPendingFolder(dir, "stickers", current_stickers)
+        end
+    end
     local queued_paths = self.queuedUploadPaths and self:queuedUploadPaths() or nil
     local active_server = getSetting("upload", false) and self:getServer() or nil
     local all_uploaded_assets = (active_server and self.cloudAssets)
@@ -1742,6 +1770,18 @@ function M:runExport(files, opts)
                             pending_uploads = pending_uploads,
                         })
                     end
+                    local sticker_mode = shared.getKonnotationStickers(file)
+                    local stickers_written = {}
+                    if write_md then
+                        stickers_written = Konnotation.ensureStickers(book, dir, current_stickers, {
+                            mode = sticker_mode,
+                            book_base = book.base,
+                            force = opts.force,
+                            queued_paths = queued_paths,
+                            uploaded_assets = book_uploaded_assets,
+                            pending_uploads = pending_uploads,
+                        })
+                    end
                     local is_std_book = (getMarkdownStyle(file) ~= "obsidian")
                     local raw_marker = shared.getSpecialMarker(file)
                     local render_opts = {
@@ -1786,6 +1826,7 @@ function M:runExport(files, opts)
                         special_showcase = shared.getSpecialShowcase(file),
                         index_links = effectiveIndexLinks(file),
                         markdown_style = getMarkdownStyle(file),
+                        konnotation_stickers = sticker_mode,
                     }
                     local md = render.buildBookMd(book, render_opts)
                     -- fold the file on disk into the render: the reader's
@@ -2183,6 +2224,9 @@ function M:runExport(files, opts)
                         end
                         for __, snap_path in ipairs(snap_written) do
                             written[#written + 1] = snap_path
+                        end
+                        for __, stk_path in ipairs(stickers_written) do
+                            written[#written + 1] = stk_path
                         end
                         export_records[file] = {
                             hash = snap_failed and nil or book.hash,

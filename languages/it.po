@@ -1556,3 +1556,24 @@ msgstr "Scala canvas: %1"
 
 msgid "Sketch"
 msgstr "Schizzo"
+
+msgid "Stickers folder name"
+msgstr "Nome cartella sticker"
+
+msgid "e.g. stickers, assets/stickers"
+msgstr "es. stickers, assets/stickers"
+
+msgid "Stickers folder: %1"
+msgstr "Cartella sticker: %1"
+
+msgid "KOnnotation stickers: %1"
+msgstr "Sticker KOnnotation: %1"
+
+msgid "Image"
+msgstr "Immagine"
+
+msgid "Hide"
+msgstr "Nascondi"
+
+msgid "Raw text"
+msgstr "Testo grezzo"

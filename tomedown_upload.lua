@@ -9,6 +9,7 @@ on the plugin class.
 
 local Cover = require("tomedown_cover")
 local Handwritten = require("tomedown_handwritten")
+local Konnotation = require("tomedown_konnotation")
 local Snapshot = require("tomedown_snapshot")
 local Device = require("device")
 local Font = require("ui/font")
@@ -194,6 +195,11 @@ function M:cleanupUploadedAssets(ok_paths, dir, include_covers)
     Snapshot.deleteUploaded(deletable, dir, sf)
     if sf ~= "snapshots" then
         Snapshot.deleteUploaded(deletable, dir, "snapshots")
+    end
+    local stf = shared.getStickersFolder()
+    Konnotation.deleteUploaded(deletable, dir, stf)
+    if stf ~= "stickers" then
+        Konnotation.deleteUploaded(deletable, dir, "stickers")
     end
 end
 
@@ -1475,9 +1481,11 @@ function M:reuploadAll(touchmenu)
     local covers_folder = getCoversFolder()
     local drawings_folder = getDrawingsFolder()
     local snapshots_folder = getSnapshotsFolder()
+    local stickers_folder = shared.getStickersFolder()
     local covers_root = shared.folderRoot(covers_folder):lower()
     local drawings_root = shared.folderRoot(drawings_folder):lower()
     local snapshots_root = shared.folderRoot(snapshots_folder):lower()
+    local stickers_root = shared.folderRoot(stickers_folder):lower()
     local ok_sub, iter_sub, obj_sub = pcall(lfs.dir, dir)
     if ok_sub and iter_sub then
         for entry in iter_sub, obj_sub do
@@ -1486,6 +1494,7 @@ function M:reuploadAll(touchmenu)
                     and low ~= "covers" and low ~= covers_root
                     and low ~= "drawings" and low ~= drawings_root
                     and low ~= "snapshots" and low ~= snapshots_root
+                    and low ~= "stickers" and low ~= stickers_root
                     and lfs.attributes(dir .. "/" .. entry, "mode") == "directory" then
                 listDir(dir .. "/" .. entry, isNoteFile)
             end
@@ -1511,6 +1520,21 @@ function M:reuploadAll(touchmenu)
     listDir(dir .. "/" .. snapshots_folder, isSnapshotFile)
     if snapshots_folder ~= "snapshots" then
         listDir(dir .. "/snapshots", isSnapshotFile)
+    end
+    local seen_stickers = {}
+    for __, sp in ipairs(Konnotation.listExportedStickers(dir, stickers_folder, lfs)) do
+        if not seen_stickers[sp] then
+            seen_stickers[sp] = true
+            paths[#paths + 1] = sp
+        end
+    end
+    if stickers_folder ~= "stickers" then
+        for __, sp in ipairs(Konnotation.listExportedStickers(dir, "stickers", lfs)) do
+            if not seen_stickers[sp] then
+                seen_stickers[sp] = true
+                paths[#paths + 1] = sp
+            end
+        end
     end
     if #paths == 0 then
         UIManager:show(Notification:new{

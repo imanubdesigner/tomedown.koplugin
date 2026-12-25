@@ -20,6 +20,7 @@ M.DEFAULT_LOCAL_SUBDIR = "clipboard/tomedown"
 local DEFAULT_COVERS_FOLDER = "covers"
 local DEFAULT_DRAWINGS_FOLDER = "drawings"
 local DEFAULT_SNAPSHOTS_FOLDER = "snapshots"
+local DEFAULT_STICKERS_FOLDER = "stickers"
 M.INDEX_FILENAME = "00 - Index.md"
 M.DIGEST_FILENAME = "00 - Reading Digest.md"
 local FILENAME_TEMPLATE = "%A - %T"
@@ -689,6 +690,24 @@ function M.setSnapshotsFolder(folder)
         setSetting("snapshots_folder", nil)
     else
         setSetting("snapshots_folder", clean)
+    end
+end
+
+function M.sanitizeStickersFolder(name)
+    return sanitizeFolderPath(name, DEFAULT_STICKERS_FOLDER)
+end
+
+function M.getStickersFolder()
+    local folder = getSetting("stickers_folder", DEFAULT_STICKERS_FOLDER)
+    return M.sanitizeStickersFolder(folder)
+end
+
+function M.setStickersFolder(folder)
+    local clean = M.sanitizeStickersFolder(folder)
+    if clean == DEFAULT_STICKERS_FOLDER then
+        setSetting("stickers_folder", nil)
+    else
+        setSetting("stickers_folder", clean)
     end
 end
 
@@ -1439,6 +1458,23 @@ function M.setSnapshotMode(mode)
     end
 end
 
+function M.getKonnotationStickers(file)
+    local override = file and getBookStyleOverride(file, "konnotation_stickers")
+    local mode = override or getSetting("konnotation_stickers", "image")
+    if mode == "strip" or mode == "raw" then
+        return mode
+    end
+    return "image"
+end
+
+function M.setKonnotationStickers(mode)
+    if mode == "strip" or mode == "raw" then
+        setSetting("konnotation_stickers", mode)
+    else
+        setSetting("konnotation_stickers", nil)
+    end
+end
+
 function M.getHighlightDetails(file)
     local override = file and getBookStyleOverride(file, "highlight_details")
     local mode = override or getSetting("highlight_details", "page_date")
@@ -2155,6 +2191,7 @@ M.SETTINGS_KEY = SETTINGS_KEY
 M.DEFAULT_COVERS_FOLDER = DEFAULT_COVERS_FOLDER
 M.DEFAULT_DRAWINGS_FOLDER = DEFAULT_DRAWINGS_FOLDER
 M.DEFAULT_SNAPSHOTS_FOLDER = DEFAULT_SNAPSHOTS_FOLDER
+M.DEFAULT_STICKERS_FOLDER = DEFAULT_STICKERS_FOLDER
 M.sanitizeCoversFolder = sanitizeCoversFolder
 M.sanitizeDrawingsFolder = sanitizeDrawingsFolder
 M.sanitizeSnapshotsFolder = sanitizeSnapshotsFolder

@@ -649,6 +649,58 @@ do
         "5n: refreshMenuPlacement moves Tomedown back inside Tools tab when topbar_icon is turned off")
 end
 
+-- 6. KOnnotation sticker controls appear only when Konnotation.isAvailable() is true.
+do
+    local Konnotation = require("tomedown_konnotation")
+    local orig_avail = Konnotation.isAvailable
+    local function findDeep(rows, pattern, visited)
+        visited = visited or {}
+        if type(rows) ~= "table" or visited[rows] then return nil end
+        visited[rows] = true
+        for __, row in ipairs(rows) do
+            if type(row) == "table" then
+                local label = row.text or (type(row.text_func) == "function" and row.text_func()) or ""
+                if type(label) == "string" and label:find(pattern, 1, true) then
+                    return row
+                end
+                local sub = row.sub_item_table
+                if not sub and type(row.sub_item_table_func) == "function" then
+                    local ok, res = pcall(row.sub_item_table_func)
+                    if ok then sub = res end
+                end
+                if type(sub) == "table" then
+                    local hit = findDeep(sub, pattern, visited)
+                    if hit then return hit end
+                end
+            end
+        end
+        return nil
+    end
+
+    Konnotation.isAvailable = function() return false end
+    local p_off = makePlugin({ document = { file = EPUB_FILE } })
+    local root_off = {}
+    p_off:addToMainMenu(root_off)
+    local items_off = root_off.tomedown.sub_item_table
+        or (root_off.tomedown.sub_item_table_func and root_off.tomedown.sub_item_table_func()) or {}
+    local has_stk_off = findDeep(items_off, "Stickers folder") ~= nil
+        or findDeep(items_off, "KOnnotation stickers") ~= nil
+    T.check(not has_stk_off, "6a: hides KOnnotation sticker rows when unavailable")
+
+    Konnotation.isAvailable = function() return true end
+    local p_on = makePlugin({ document = { file = EPUB_FILE } })
+    local root_on = {}
+    p_on:addToMainMenu(root_on)
+    local items_on = root_on.tomedown.sub_item_table
+        or (root_on.tomedown.sub_item_table_func and root_on.tomedown.sub_item_table_func()) or {}
+    local folder_item = findDeep(items_on, "Stickers folder")
+    local mode_item = findDeep(items_on, "KOnnotation stickers")
+    T.check(folder_item ~= nil and mode_item ~= nil,
+        "6b: shows Stickers folder and KOnnotation stickers rows when available")
+
+    Konnotation.isAvailable = orig_avail
+end
+
 UIManager.show = orig_show
 UIManager.close = orig_close
 UIManager.scheduleIn = orig_schedule

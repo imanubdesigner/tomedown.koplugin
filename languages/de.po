@@ -1557,3 +1557,24 @@ msgstr "Canvas-Maßstab: %1"
 
 msgid "Sketch"
 msgstr "Skizze"
+
+msgid "Stickers folder name"
+msgstr "Sticker-Ordnername"
+
+msgid "e.g. stickers, assets/stickers"
+msgstr "z. B. stickers, assets/stickers"
+
+msgid "Stickers folder: %1"
+msgstr "Sticker-Ordner: %1"
+
+msgid "KOnnotation stickers: %1"
+msgstr "KOnnotation-Sticker: %1"
+
+msgid "Image"
+msgstr "Bild"
+
+msgid "Hide"
+msgstr "Ausblenden"
+
+msgid "Raw text"
+msgstr "Rohtext"
