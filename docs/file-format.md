@@ -641,6 +641,37 @@ When `ink-away.koplugin` is loaded in KOReader, Tomedown exposes **Board in note
   <img src="{{base}}/assets/img/docs-31-capture-snapshot-in-action.svg" alt="Zotero-style Capture area snapshot rectangle selector in KOReader" width="463" height="647" loading="lazy" decoding="async" />
 </figure>
 
+<a id="konnotation-preset-labels-stickers"></a>
+## KOnnotation preset labels & stickers
+
+Tomedown integrates with `konnotation.koplugin` in read-only mode by reading preset JSON files and sticker directories straight from disk (no `konnotation/*` Lua modules are required).
+
+### Requirements & discovery
+
+- **Presets**: JSON files (`format: 1`) located in a sibling `konnotation.koplugin/presets/`, `<DataDir>/plugins/konnotation.koplugin/presets/`, `<SettingsDir>/plugins/konnotation.koplugin/presets/`, or user override directory `<DataDir>/konnotation/presets/` (user presets override bundled presets with the same `id`).
+- **Stickers**: image files (`png`, `webp`, `svg`, `jpg`, `jpeg`, up to 2 MB per file and 200 images per pack) inside `figurinhas/<pack>/` under the same plugin or `<DataDir>/konnotation/figurinhas/` roots. Loose user images sit in pack `minhas`, and user packs override bundled packs with matching normalized keys.
+- **Availability**: the **KOnnotation stickers** and **Stickers folder** menu rows appear automatically only when `konnotation.koplugin` (with `_meta.lua` or `main.lua`) is installed in KOReader's plugin directories and not disabled in `plugins_disabled` (cached for the session and refreshed after exports).
+
+### Preset color labels
+
+When *Highlight color* is enabled, Tomedown resolves highlight color labels in this order:
+
+1. **Active KOnnotation preset** (per-book `konnotation_preset`, else global `konnotation_default_preset`, else `vanilla-plus`, else first loaded preset): renders `category › label` (using `›`, U+203A) or `category` alone when the color has no label in that drawer slot (`lighten`, `underscore`, `strikeout`, `invert`).
+2. **Legacy & pre-install fallback**: books explicitly set to `legacy`, and unassigned-book highlights whose creation timestamp predates `konnotation_installed_at`, fall back to TomeDown color aliases, KOReader/ZenOS names, and built-in color labels (including `kn_brown` mapped to `Brown`).
+
+### Sticker export modes
+
+Configure **KOnnotation stickers** globally in **Settings → Notes & highlights** or per book in **Current book → Format & layout → Notes & highlights**:
+
+- **Image** (default): parses `[sticker: ...]` and `[figurinha: ...]` tokens (case-insensitive; packless tokens resolve only when unique across packs), copies referenced files atomically into `<stickers_folder>/<pack>/<file>` (default `stickers/`, configurable up to 3 nested levels with automatic migration and cloud upload/cleanup), and percent-encodes reserved URL characters without double-encoding `%XX`.
+  - **Obsidian** and **Standard**: `<img src="stickers/pack/file.png" width="48" alt="file">`.
+  - **CommonMark (no HTML)**: `![file](stickers/pack/file.png)`.
+  - **Placement**: rendered between the highlight blockquote and metadata, context, and personal notes across default, list-item, and editorial layouts.
+- **Hide**: removes sticker tokens from exported notes without copying files.
+- **Raw text**: keeps `[sticker: ...]` and `[figurinha: ...]` tokens untouched inside notes.
+
+Unresolved or ambiguous tokens stay safe (no broken image is emitted in *Image* mode). Both `00 - Reading Digest.md` and plain `.txt` exports always strip sticker tokens.
+
 ## Reading Digest (`00 - Reading Digest.md`)
 
 When *Reading digest (00 - Reading Digest.md)* is enabled in *Settings → Export* (or exported on demand via *Tomedown → All books → Export reading digest*), Tomedown compiles a chronological reading journal grouping all highlights across your whole library by day:

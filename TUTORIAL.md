@@ -14,7 +14,7 @@ them all.
 > substitute the address and credentials.
 
 > Prerequisite: the plugin itself is installed and enabled
-> ([Install in the README](README.md#install)).
+> ([Installation in the README](README.md#installation)).
 
 ## Step 1 — Cloud account and app password (Koofr as the example)
 
@@ -70,6 +70,7 @@ about (both off by default):
   `> [!highlight]` callout) in the exported note. With it off, only the
   highlights you mark as **Special Highlight** (day to day, below) get
   the special marker.
+- ***KOnnotation stickers*** *(shown only when `konnotation.koplugin` is installed and enabled in KOReader)*: choose **Image** (default, copies stickers into `stickers/` and embeds them before highlight context and notes), **Hide** (strips sticker tokens), or **Raw text** (keeps raw `[sticker: ...]` / `[figurinha: ...]` tokens). Active KOnnotation preset labels also replace highlight color labels automatically on non-Legacy books.
 
 ## Step 3 — First export
 

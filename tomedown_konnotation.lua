@@ -22,6 +22,7 @@ M.SEPARATOR = " \226\128\186 " -- " › " (U+203A), matches av.lua/zenav.lua
 M.LOOSE_PACK = "minhas"
 M.STICKER_MAX_BYTES = 2 * 1024 * 1024
 M.STICKER_MAX_IMAGES = 200
+M.MAX_MEMORIA_BYTES = 8 * 1024 * 1024
 
 local STICKER_WORDS = {
     sticker = true,
@@ -68,7 +69,18 @@ local ID_OF_KEY = {
     gray = "gray",
 }
 
+-- Fallback lookup when an annotation stores a preset color key or British spelling
+-- instead of KOReader's mapped palette id ("pink" is omitted because native KOReader
+-- pink differs from KOnnotation's pink -> olive slot).
+local COLOR_FALLBACK_ID = {
+    brown = "kn_brown",
+    grey = "gray",
+    lilac = "purple",
+    turquoise = "cyan",
+}
+
 local session_cache = nil
+local availability_cache = nil
 
 local function trim(s)
     if type(s) ~= "string" then
@@ -126,7 +138,7 @@ local function getLfs()
     return nil
 end
 
-local function defaultSubdirs(subdir)
+local function defaultPluginDirs()
     local dirs, seen = {}, {}
     local function add(dir)
         if type(dir) == "string" and dir ~= "" and not seen[dir] then
@@ -143,28 +155,44 @@ local function defaultSubdirs(subdir)
         local self_dir = self_path:match("^(.*)/[^/]+$")
         local plugins_dir = self_dir and self_dir:match("^(.*)/[^/]+$")
         if plugins_dir and plugins_dir ~= "" then
-            add(plugins_dir .. "/konnotation.koplugin/" .. subdir)
+            add(plugins_dir .. "/konnotation.koplugin")
         end
     end
 
     -- Standard KOReader data/settings directories.
-    local user_dir = nil
+    local user_data_dir = nil
     local ok_ds, DataStorage = pcall(require, "datastorage")
     if ok_ds and type(DataStorage) == "table" then
+        if type(DataStorage.getFullDataDir) == "function" then
+            local full_dir = DataStorage:getFullDataDir()
+            if type(full_dir) == "string" and full_dir ~= "" then
+                add(full_dir .. "/plugins/konnotation.koplugin")
+            end
+        end
         if type(DataStorage.getDataDir) == "function" then
             local data_dir = DataStorage:getDataDir()
             if type(data_dir) == "string" and data_dir ~= "" then
-                add(data_dir .. "/plugins/konnotation.koplugin/" .. subdir)
-                user_dir = data_dir .. "/konnotation/" .. subdir
+                add(data_dir .. "/plugins/konnotation.koplugin")
+                user_data_dir = data_dir
             end
         end
         if type(DataStorage.getSettingsDir) == "function" then
             local settings_dir = DataStorage:getSettingsDir()
             if type(settings_dir) == "string" and settings_dir ~= "" then
-                add(settings_dir .. "/plugins/konnotation.koplugin/" .. subdir)
+                add(settings_dir .. "/plugins/konnotation.koplugin")
             end
         end
     end
+    return dirs, user_data_dir
+end
+
+local function defaultSubdirs(subdir)
+    local plugin_dirs, user_data_dir = defaultPluginDirs()
+    local dirs = {}
+    for __, dir in ipairs(plugin_dirs) do
+        dirs[#dirs + 1] = dir .. "/" .. subdir
+    end
+    local user_dir = user_data_dir and (user_data_dir .. "/konnotation/" .. subdir) or nil
     return dirs, user_dir
 end
 
@@ -290,9 +318,10 @@ end
 
 function M.setExportSession(active)
     if active then
-        session_cache = { store = nil, stickers = nil }
+        session_cache = { store = nil, stickers = nil, memoria = nil }
     else
         session_cache = nil
+        availability_cache = nil
     end
 end
 
@@ -377,6 +406,13 @@ local function resolveDefaultPreset(store, reader_settings)
     return first and store.presets[first] or nil
 end
 
+local function normTimestamp(s)
+    if type(s) ~= "string" then
+        return nil
+    end
+    return (s:gsub("^(%d%d%d%d%-%d%d%-%d%d)T(%d%d:%d%d:%d%d)Z?$", "%1 %2"))
+end
+
 --- Resolve "category › label" (or "category") for a single annotation.
 -- Returns nil when KOnnotation is absent, the book is Legacy, the highlight
 -- predates konnotation_installed_at (on an unassigned book), or the drawer
@@ -398,9 +434,10 @@ function M.resolveLabel(doc_settings, drawer, color, datetime, reader_settings, 
     if book_id == M.LEGACY_ID then
         return nil
     end
-    local installed_at = readSetting(rs, M.KEY_INSTALLED)
-    if book_id == nil and type(installed_at) == "string" and installed_at ~= "" then
-        if type(datetime) ~= "string" or datetime < installed_at then
+    local installed_at = normTimestamp(readSetting(rs, M.KEY_INSTALLED))
+    if book_id == nil and installed_at and installed_at ~= "" then
+        local dt = normTimestamp(datetime)
+        if not dt or dt < installed_at then
             return nil
         end
     end
@@ -419,7 +456,9 @@ function M.resolveLabel(doc_settings, drawer, color, datetime, reader_settings, 
         return nil
     end
     local cid = type(color) == "string" and trim(color:lower()) or nil
-    local label = cid and pickText(t.labels_by_id[cid], lang) or nil
+    local label_entry = cid and (t.labels_by_id[cid]
+        or (COLOR_FALLBACK_ID[cid] and t.labels_by_id[COLOR_FALLBACK_ID[cid]])) or nil
+    local label = pickText(label_entry, lang)
     if label then
         return kind .. M.SEPARATOR .. label
     end
@@ -674,33 +713,48 @@ function M.loadStickers(opts)
     return loadStickerStore()
 end
 
---- Return true when KOnnotation sticker dirs or presets are present on disk.
+local function isPluginDisabled(reader_settings)
+    local rs = reader_settings or rawget(_G, "G_reader_settings")
+    local disabled = readSetting(rs, "plugins_disabled")
+    if type(disabled) ~= "table" then
+        return false
+    end
+    return disabled.konnotation == true or disabled["konnotation.koplugin"] == true
+end
+
+local function hasPluginEntry(dir, lfs)
+    return type(dir) == "string" and dir ~= ""
+        and lfs.attributes(dir, "mode") == "directory"
+        and (lfs.attributes(dir .. "/_meta.lua", "mode") == "file"
+            or lfs.attributes(dir .. "/main.lua", "mode") == "file")
+end
+
+--- Return true when konnotation.koplugin is installed and not disabled in KOReader.
+-- Cached for the current session when called without options so opening menus
+-- avoids repeated filesystem scans. Cleared on setExportSession(false).
 function M.isAvailable(opts)
+    local use_cache = (opts == nil or next(opts) == nil)
+    if use_cache and availability_cache ~= nil then
+        return availability_cache
+    end
     opts = opts or {}
-    local lfs = opts.lfs or getLfs()
-    if lfs and type(lfs.attributes) == "function" then
-        local bundled_dirs, user_dir
-        if opts.bundled_dirs ~= nil or opts.user_dir ~= nil then
-            bundled_dirs = opts.bundled_dirs or {}
-            user_dir = opts.user_dir
-        else
-            bundled_dirs, user_dir = defaultStickerDirs()
-        end
-        if type(user_dir) == "string" and lfs.attributes(user_dir, "mode") == "directory" then
-            return true
-        end
-        for __, dir in ipairs(bundled_dirs) do
-            if type(dir) == "string" and lfs.attributes(dir, "mode") == "directory" then
-                return true
+    local available = false
+    if not isPluginDisabled(opts.reader_settings) then
+        local lfs = opts.lfs or getLfs()
+        if lfs and type(lfs.attributes) == "function" then
+            local plugin_dirs = opts.plugin_dirs or defaultPluginDirs()
+            for __, dir in ipairs(plugin_dirs) do
+                if hasPluginEntry(dir, lfs) then
+                    available = true
+                    break
+                end
             end
         end
     end
-    local store = M.load(opts.preset_dirs and {
-        dirs = opts.preset_dirs,
-        lfs = opts.lfs,
-        decode = opts.decode,
-    } or (next(opts) ~= nil and opts or nil))
-    return store ~= nil and next(store.presets) ~= nil
+    if use_cache then
+        availability_cache = available
+    end
+    return available
 end
 
 local function findSticker(store, pack_name, name)
@@ -815,9 +869,29 @@ function M.extractStickers(note)
     }
 end
 
+--- Percent-encode a relative path for CommonMark/HTML links without double-encoding %XX.
 local function encodeRelPath(rel)
-    return (tostring(rel):gsub(" ", "%%20"))
+    local s = tostring(rel)
+    local out = {}
+    local i, len = 1, #s
+    while i <= len do
+        local b = s:byte(i)
+        if b == 37 and s:match("^%%[0-9A-Fa-f][0-9A-Fa-f]", i) then
+            out[#out + 1] = s:sub(i, i + 2)
+            i = i + 3
+        elseif (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+                or (b >= 48 and b <= 57) or b == 45 or b == 95
+                or b == 46 or b == 126 or b == 47 then
+            out[#out + 1] = s:sub(i, i)
+            i = i + 1
+        else
+            out[#out + 1] = string.format("%%%02X", b)
+            i = i + 1
+        end
+    end
+    return table.concat(out)
 end
+M.encodeRelPath = encodeRelPath
 
 local function writeFileAtomic(path, bytes)
     local tmp = path .. ".tmp"
@@ -902,7 +976,536 @@ function M.listExportedStickers(dir, folder, lfs_mod)
     return out
 end
 
+--- Format a sticker transform `{ flip, rot }` into a canonical filename suffix
+-- such as `"-fh"`, `"-r90"`, or `"-fh-r180"`. Returns `""` when untransformed.
+local function normalizeTransform(st)
+    if type(st) ~= "table" then
+        return nil
+    end
+    local flip = st.flip == true
+    local rot_num = tonumber(st.rot) or 0
+    if rot_num ~= rot_num or rot_num == math.huge or rot_num == -math.huge then
+        rot_num = 0
+    end
+    local rot = rot_num % 360
+    if rot < 1e-4 or (360 - rot) < 1e-4 then
+        rot = 0
+    end
+    if not flip and rot == 0 then
+        return nil
+    end
+    return { flip = flip, rot = rot }
+end
+
+local function formatAngle(rot)
+    local rounded = math.floor(rot + 0.5)
+    if math.abs(rot - rounded) < 1e-4 then
+        return string.format("%d", rounded)
+    end
+    return (string.format("%.2f", rot):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+local function transformSuffix(tr)
+    local norm = normalizeTransform(tr)
+    if not norm then
+        return ""
+    end
+    local parts = {}
+    if norm.flip then
+        parts[#parts + 1] = "fh"
+    end
+    if norm.rot ~= 0 then
+        parts[#parts + 1] = "r" .. formatAngle(norm.rot)
+    end
+    return "-" .. table.concat(parts, "-")
+end
+
+--- Return the exported filename for a sticker (`name.ext` when untransformed,
+-- `name-<suffix>.png` when flipped or rotated).
+function M.transformedFileName(file, tr)
+    local norm = normalizeTransform(tr)
+    if not norm then
+        return file
+    end
+    local name = stickerImageName(file)
+    if not name then
+        return file
+    end
+    return name .. transformSuffix(norm) .. ".png"
+end
+
+local function loadLuaTableSandboxed(str)
+    if type(str) ~= "string" or str == "" or str:byte(1) == 27 then
+        return nil
+    end
+    local chunk
+    if setfenv and loadstring then
+        chunk = loadstring(str, "konnotation_memoria")
+        if chunk then
+            setfenv(chunk, {})
+        end
+    else
+        chunk = load(str, "konnotation_memoria", "t", {})
+    end
+    if not chunk then
+        return nil
+    end
+    local ok, data = pcall(chunk)
+    if ok and type(data) == "table" then
+        return data
+    end
+    return nil
+end
+
+local function defaultMemoriaPath()
+    local __, user_data_dir = defaultPluginDirs()
+    if user_data_dir then
+        return user_data_dir .. "/konnotation/memoria.lua"
+    end
+    return nil
+end
+
+local function memoriaCacheSig(path, lfs)
+    if type(path) ~= "string" or path == "" or not lfs or type(lfs.attributes) ~= "function" then
+        return nil
+    end
+    local attr = lfs.attributes(path)
+    if type(attr) ~= "table" or attr.mode ~= "file" then
+        return false, nil
+    end
+    return string.format("%s\31%s\31%s", path,
+        tostring(attr.modification or 0), tostring(attr.size or 0)), attr
+end
+
+local function loadMemoriaFile(opts, pre_attr)
+    opts = opts or {}
+    local path = opts.path or defaultMemoriaPath()
+    if type(path) ~= "string" or path == "" then
+        return nil
+    end
+    local lfs = opts.lfs or getLfs()
+    if not lfs or type(lfs.attributes) ~= "function" then
+        return nil
+    end
+    local attr = pre_attr or lfs.attributes(path)
+    if type(attr) ~= "table" or attr.mode ~= "file" then
+        return nil
+    end
+    local max_bytes = tonumber(opts.max_bytes) or M.MAX_MEMORIA_BYTES
+    if max_bytes > 0 and (tonumber(attr.size) or 0) > max_bytes then
+        return nil
+    end
+    local text = readFile(path)
+    local data = loadLuaTableSandboxed(text)
+    if not data or type(data.books) ~= "table" then
+        return nil
+    end
+    return data
+end
+
+local function extractLiveBooks(ui)
+    if type(ui) ~= "table" then
+        return nil
+    end
+    local kn = type(ui.konnotation) == "table" and ui.konnotation or nil
+    if not kn then
+        for __, w in ipairs(ui) do
+            if type(w) == "table" and w.name == "konnotation" and type(w._memory) == "table" then
+                kn = w
+                break
+            end
+        end
+    end
+    if not kn or type(kn._memory) ~= "table" then
+        return nil
+    end
+    local settings = kn._memory.settings
+    if type(settings) ~= "table" then
+        return nil
+    end
+    if type(settings.readSetting) == "function" then
+        local ok, books = pcall(settings.readSetting, settings, "books")
+        if ok and type(books) == "table" then
+            return { books = books }
+        end
+    end
+    if type(settings.data) == "table" and type(settings.data.books) == "table" then
+        return { books = settings.data.books }
+    end
+    return nil
+end
+
+local function readLiveMemoria(explicit_ui)
+    local live = extractLiveBooks(explicit_ui)
+    if live then
+        return live
+    end
+    -- Only inspect ReaderUI if it is already loaded (avoid pulling UI modules in FileManager/CLI).
+    local loaded_ui = package and package.loaded and package.loaded["apps/reader/readerui"]
+    if type(loaded_ui) == "table" and type(loaded_ui.instance) == "table" then
+        return extractLiveBooks(loaded_ui.instance)
+    end
+    return nil
+end
+
+--- Load KOnnotation's highlight/sticker memory.
+-- Prefers the live in-RAM KOnnotation._memory instance on ReaderUI/ui so flips and
+-- rotations made in the open book export immediately without closing the book;
+-- falls back to `<DataDir>/konnotation/memoria.lua` with mtime/size cache validation.
+function M.loadMemoria(opts)
+    local has_disk_opts = opts and (opts.path ~= nil or opts.lfs ~= nil or opts.max_bytes ~= nil)
+    if opts and opts.ui then
+        local live = readLiveMemoria(opts.ui)
+        if live then
+            return live
+        end
+    elseif not has_disk_opts then
+        local live = readLiveMemoria(nil)
+        if live then
+            return live
+        end
+    end
+    if has_disk_opts then
+        return loadMemoriaFile(opts)
+    end
+    if session_cache then
+        local path = defaultMemoriaPath()
+        local lfs = getLfs()
+        local sig, attr = memoriaCacheSig(path, lfs)
+        local cached = session_cache.memoria
+        if cached and cached.sig == sig then
+            return cached.data or nil
+        end
+        local data = (sig and attr) and loadMemoriaFile({ path = path, lfs = lfs }, attr) or nil
+        session_cache.memoria = { sig = sig, data = data or false }
+        return data
+    end
+    return loadMemoriaFile()
+end
+
+local function normXPointer(s)
+    if type(s) ~= "string" then
+        return nil
+    end
+    s = trim(s)
+    if not s or s:sub(1, 1) ~= "/" then
+        return nil
+    end
+    -- Collapse optional default [1] indices so /body[1]/div[1]/p[21]/text()[1].51
+    -- matches /body/div/p[21]/text().51 emitted by KOReader CREngine.
+    return (s:gsub("%[1%]", ""))
+end
+
+local function parseTimestampSec(s)
+    local norm = normTimestamp(s)
+    if not norm then
+        return nil
+    end
+    local y, m, d, hh, mm, ss = norm:match("^(%d%d%d%d)%-(%d%d)%-(%d%d) (%d%d):(%d%d):(%d%d)$")
+    if not y then
+        return nil
+    end
+    local ok, sec = pcall(os.time, {
+        year = tonumber(y),
+        month = tonumber(m),
+        day = tonumber(d),
+        hour = tonumber(hh),
+        min = tonumber(mm),
+        sec = tonumber(ss),
+    })
+    return ok and sec or nil
+end
+
+local function matchMemoriaItem(items, dt, dt_sec, pos0, pos1)
+    if type(items) ~= "table" then
+        return nil, false
+    end
+    local best_tier, best_dt_diff, best_st = 0, math.huge, nil
+    for __, it in ipairs(items) do
+        if type(it) == "table" and type(it.sticker) == "table" then
+            local st = it.sticker
+            local st_pos0 = normXPointer(st.pos0)
+            local st_pos1 = normXPointer(st.pos1)
+            local it_pos = normXPointer(it.pos)
+            local it_dt = normTimestamp(it.dt)
+            local it_dt_sec = dt_sec and parseTimestampSec(it_dt) or nil
+
+            local m_pos0 = pos0 and st_pos0 and st_pos0 == pos0
+            local m_pos1 = pos1 and st_pos1 and st_pos1 == pos1
+            local m_anchor = pos0 and it_pos and it_pos == pos0
+            local m_dt_exact = dt and it_dt == dt
+
+            -- Prioritize unique highlight XPointer endpoints (sticker.pos0/pos1) over dt,
+            -- using timestamp delta only as tie-breaker or fallback when pos is absent.
+            local tier = 0
+            if m_pos0 and m_pos1 then
+                tier = 4
+            elseif m_pos0 or m_pos1 then
+                tier = 3
+            elseif m_anchor then
+                tier = 2
+            elseif m_dt_exact then
+                tier = 1
+            end
+
+            if tier > 0 then
+                local diff = (it_dt_sec and dt_sec) and math.abs(it_dt_sec - dt_sec)
+                    or (m_dt_exact and 0 or math.huge)
+                if tier > best_tier or (tier == best_tier and diff < best_dt_diff) then
+                    best_tier = tier
+                    best_dt_diff = diff
+                    best_st = st
+                end
+            end
+        end
+    end
+    if best_tier > 0 then
+        return normalizeTransform(best_st), true
+    end
+    return nil, false
+end
+
+--- Find the normalized `{ flip, rot }` sticker transform for annotation `a`
+-- inside KOnnotation's `memoria` table. Returns nil when absent or untransformed.
+function M.findStickerTransform(memoria, a, book_hints)
+    if type(memoria) ~= "table" or type(memoria.books) ~= "table" or type(a) ~= "table" then
+        return nil
+    end
+    local dt = normTimestamp(a.id_seed) or normTimestamp(a.sort_time)
+    local dt_sec = parseTimestampSec(dt)
+    local pos0 = normXPointer(a.pos0 or a.id_pos)
+    local pos1 = normXPointer(a.pos1)
+    if not dt and not pos0 and not pos1 then
+        return nil
+    end
+    local books = memoria.books
+    if type(book_hints) == "table" then
+        local file = book_hints.file
+        local basename = type(file) == "string" and file:match("([^/\\]+)$") or nil
+        for __, key in ipairs({ book_hints.md5, file, basename }) do
+            if type(key) == "string" and key ~= "" and type(books[key]) == "table" then
+                local tr, matched = matchMemoriaItem(books[key].items, dt, dt_sec, pos0, pos1)
+                if matched then
+                    return tr
+                end
+            end
+        end
+    end
+    local book_keys = {}
+    for k in pairs(books) do
+        if type(books[k]) == "table" then
+            book_keys[#book_keys + 1] = tostring(k)
+        end
+    end
+    table.sort(book_keys)
+    for __, k in ipairs(book_keys) do
+        local book_entry = books[k] or books[tonumber(k)]
+        if type(book_entry) == "table" then
+            local tr, matched = matchMemoriaItem(book_entry.items, dt, dt_sec, pos0, pos1)
+            if matched then
+                return tr
+            end
+        end
+    end
+    return nil
+end
+
+local function logWarn(msg)
+    local ok, logger = pcall(require, "logger")
+    if ok and type(logger) == "table" and type(logger.warn) == "function" then
+        logger.warn("tomedown:", msg)
+    end
+end
+
+local function bbRow(ffi, bb, y)
+    return ffi.cast("uint8_t*", bb.data) + y * tonumber(bb.stride)
+end
+
+local function mirrorBB(ffi, bb)
+    local n, w = 4, bb:getWidth()
+    for y = 0, bb:getHeight() - 1 do
+        local p = bbRow(ffi, bb, y)
+        for x = 0, math.floor(w / 2) - 1 do
+            local a, b = x * n, (w - 1 - x) * n
+            for c = 0, n - 1 do
+                p[a + c], p[b + c] = p[b + c], p[a + c]
+            end
+        end
+    end
+end
+
+local function rotateBB(ffi, Blitbuffer, bb, degrees)
+    local n = 4
+    local w, h = bb:getWidth(), bb:getHeight()
+    local ang = math.rad(degrees)
+    local cos, sin = math.cos(ang), math.sin(ang)
+    local nw = math.max(1, math.ceil(math.abs(w * cos) + math.abs(h * sin) - 1e-6))
+    local nh = math.max(1, math.ceil(math.abs(w * sin) + math.abs(h * cos) - 1e-6))
+    local out = Blitbuffer.new(nw, nh, bb:getType())
+    if not out then
+        error("Blitbuffer.new failed")
+    end
+    local src, stride = ffi.cast("uint8_t*", bb.data), tonumber(bb.stride)
+    for y = 0, nh - 1 do
+        local d = bbRow(ffi, out, y)
+        local dy = y + 0.5 - nh / 2
+        for x = 0, nw - 1 do
+            local dx = x + 0.5 - nw / 2
+            local sx = dx * cos + dy * sin + w / 2 - 0.5
+            local sy = -dx * sin + dy * cos + h / 2 - 0.5
+            local x0, y0 = math.floor(sx), math.floor(sy)
+            local fx, fy = sx - x0, sy - y0
+            for c = 0, n - 1 do
+                local v = 0
+                for j = 0, 1 do
+                    for i = 0, 1 do
+                        local px, py = x0 + i, y0 + j
+                        if px >= 0 and px < w and py >= 0 and py < h then
+                            v = v + src[py * stride + px * n + c]
+                                * (i == 0 and 1 - fx or fx) * (j == 0 and 1 - fy or fy)
+                        end
+                    end
+                end
+                d[c] = math.min(255, math.floor(v + 0.5))
+            end
+            d = d + n
+        end
+    end
+    pcall(bb.free, bb)
+    return out
+end
+M._mirrorBB = mirrorBB
+M._rotateBB = rotateBB
+
+--- Apply horizontal flip (first) and rotation (second) on a 4-channel RGBA BlitBuffer
+-- and save atomically as an RGBA PNG file preserving color and alpha.
+local function transformStickerToPng(src_path, dst_path, ext, tr)
+    local norm = normalizeTransform(tr)
+    if not norm then
+        return false
+    end
+    local ok_ffi, ffi = pcall(require, "ffi")
+    local ok_bb, Blitbuffer = pcall(require, "ffi/blitbuffer")
+    local ok_ri, RenderImage = pcall(require, "ui/renderimage")
+    local ok_png, Png = pcall(require, "ffi/png")
+    if not (ok_ffi and ok_bb and ok_ri
+            and type(Blitbuffer) == "table" and type(RenderImage) == "table") then
+        logWarn(string.format("sticker transform modules unavailable (ffi=%s bb=%s ri=%s)",
+            tostring(ok_ffi), tostring(ok_bb), tostring(ok_ri)))
+        return false
+    end
+
+    local bb = nil
+    local tmp = dst_path .. ".tmp"
+    local ok_run, err = pcall(function()
+        if ext == "svg" then
+            if type(RenderImage.renderSVGImageFile) ~= "function" then
+                error("renderSVGImageFile unavailable")
+            end
+            bb = RenderImage:renderSVGImageFile(src_path)
+        else
+            if type(RenderImage.renderImageData) ~= "function" then
+                error("renderImageData unavailable")
+            end
+            local data = readFile(src_path)
+            if not data or #data == 0 or #data > M.STICKER_MAX_BYTES then
+                error("source sticker unreadable")
+            end
+            bb = RenderImage:renderImageData(data, #data, false)
+        end
+        if not bb then
+            error("failed to decode sticker image")
+        end
+        local w, h = bb:getWidth(), bb:getHeight()
+        if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then
+            error("invalid sticker dimensions")
+        end
+        local has_rot = type(bb.getRotation) == "function" and bb:getRotation() ~= 0
+        if bb:getType() ~= Blitbuffer.TYPE_BBRGB32 or has_rot then
+            local rgba = Blitbuffer.new(w, h, Blitbuffer.TYPE_BBRGB32)
+            if not rgba then
+                error("Blitbuffer.new RGBA failed")
+            end
+            rgba:blitFrom(bb)
+            pcall(bb.free, bb)
+            bb = rgba
+        end
+        if bb.data == nil then
+            error("empty blitbuffer data")
+        end
+        if norm.flip then
+            mirrorBB(ffi, bb)
+        end
+        if norm.rot ~= 0 then
+            local orig_bb = bb
+            bb = nil
+            bb = rotateBB(ffi, Blitbuffer, orig_bb, norm.rot)
+        end
+        local out_w, out_h = bb:getWidth(), bb:getHeight()
+        if type(out_w) ~= "number" or type(out_h) ~= "number" or out_w <= 0 or out_h <= 0 then
+            error("invalid transformed sticker dimensions")
+        end
+        local enc_ok, enc_err = false, nil
+        if ok_png and type(Png) == "table" and type(Png.encodeToFile) == "function" then
+            local stride = tonumber(bb.stride)
+            local row_bytes = out_w * 4
+            local mem = ffi.cast("uint8_t*", bb.data)
+            local packed
+            if stride ~= row_bytes then
+                packed = ffi.new("uint8_t[?]", row_bytes * out_h)
+                for y = 0, out_h - 1 do
+                    ffi.copy(packed + y * row_bytes, mem + y * stride, row_bytes)
+                end
+                mem = packed
+            end
+            enc_ok, enc_err = Png.encodeToFile(tmp, ffi.cast("const uint8_t*", mem), out_w, out_h, 4)
+        end
+        if not enc_ok and type(bb.writePNG) == "function" then
+            local ok_wp, wp_ok, wp_err = pcall(bb.writePNG, bb, tmp)
+            if ok_wp and wp_ok then
+                enc_ok = true
+            else
+                enc_err = wp_err or wp_ok or enc_err
+            end
+        end
+        if not enc_ok and type(bb.writeToFile) == "function" then
+            local ok_wf, wf_ok, wf_err = pcall(bb.writeToFile, bb, tmp, "png")
+            if ok_wf and wf_ok then
+                enc_ok = true
+            else
+                enc_err = wf_err or wf_ok or enc_err
+            end
+        end
+        if not enc_ok then
+            error("png encode failed: " .. tostring(enc_err))
+        end
+        local lfs = getLfs()
+        local tmp_attr = lfs and lfs.attributes(tmp) or nil
+        if not tmp_attr or tmp_attr.mode ~= "file" or (tonumber(tmp_attr.size) or 0) <= 0 then
+            error("encoded png missing or empty")
+        end
+        if not os.rename(tmp, dst_path) then
+            os.remove(dst_path)
+            local ok_r, ren_err = os.rename(tmp, dst_path)
+            if not ok_r then
+                error("rename failed: " .. tostring(ren_err))
+            end
+        end
+    end)
+    if bb then
+        pcall(bb.free, bb)
+    end
+    if not ok_run then
+        os.remove(tmp)
+        logWarn("sticker transform failed for " .. tostring(src_path) .. ": " .. tostring(err))
+        return false
+    end
+    return true
+end
+
 --- Copy referenced stickers into `<export_dir>/<stickers_folder>/<pack>/<file>`.
+-- When KOnnotation flip/rotation metadata exists, exports a derived `.png` variant
+-- with a unique suffix (e.g. `name-fh-r90.png`) preserving RGBA color and alpha.
 -- Attaches `a.stickers` = { { rel_path, export_rel, name, md5 } } for resolved images
 -- when `opts.mode == "image"`. Returns list of local paths to upload.
 function M.ensureStickers(book, export_dir, stickers_folder, opts)
@@ -931,62 +1534,135 @@ function M.ensureStickers(book, export_dir, stickers_folder, opts)
     local queued_paths = opts.queued_paths
     local book_base = tostring(opts.book_base or (book and book.base) or "")
     local rel_prefix = book_base:find("/", 1, true) and "../" or ""
+    local transform_fn = opts.transform_fn or transformStickerToPng
+    local memoria = opts.memoria
+    local book_hints = opts.book_hints or { file = book and book.file }
 
     local written, seen_written, file_info = {}, {}, {}
+    local function copyOriginal(pack, item)
+        local export_rel = stickers_folder .. "/" .. pack.id .. "/" .. item.file
+        local info = file_info[export_rel]
+        if info ~= nil then
+            return info
+        end
+        info = false
+        local src_bytes = readFile(item.path)
+        if src_bytes and #src_bytes <= M.STICKER_MAX_BYTES then
+            local digest = md5_fn and md5_fn(src_bytes) or nil
+            local abs_target = export_dir .. "/" .. export_rel
+            local skip_cloud = uploaded_assets and digest
+                and uploaded_assets[export_rel] == digest
+                and not (pending_uploads and pending_uploads[abs_target])
+            if skip_cloud then
+                info = { export_rel = export_rel, digest = digest, ok = true }
+            else
+                local dst_attr = lfs.attributes(abs_target)
+                local same = false
+                if not force and dst_attr and dst_attr.mode == "file"
+                        and dst_attr.size == #src_bytes then
+                    local dst_bytes = readFile(abs_target)
+                    same = (dst_bytes == src_bytes)
+                end
+                local copied = same
+                if not same then
+                    local target_dir = export_dir .. "/" .. stickers_folder .. "/" .. pack.id
+                    if makePath(target_dir, lfs) then
+                        copied = writeFileAtomic(abs_target, src_bytes)
+                    end
+                end
+                if copied then
+                    info = { export_rel = export_rel, digest = digest, ok = true }
+                    if (not same or (queued_paths and queued_paths[abs_target]))
+                            and not seen_written[abs_target] then
+                        seen_written[abs_target] = true
+                        written[#written + 1] = abs_target
+                    end
+                end
+            end
+        end
+        file_info[export_rel] = info
+        return info
+    end
+
+    local function ensureTransformed(pack, item, tr)
+        local out_file = M.transformedFileName(item.file, tr)
+        local export_rel = stickers_folder .. "/" .. pack.id .. "/" .. out_file
+        local info = file_info[export_rel]
+        if info ~= nil then
+            return info
+        end
+        local abs_target = export_dir .. "/" .. export_rel
+        local src_attr = lfs.attributes(item.path)
+        local src_size = src_attr and tonumber(src_attr.size) or 0
+        if src_size > M.STICKER_MAX_BYTES then
+            file_info[export_rel] = false
+            return false
+        end
+        local skip_cloud = uploaded_assets and uploaded_assets[export_rel] ~= nil
+            and not (pending_uploads and pending_uploads[abs_target])
+        if skip_cloud then
+            info = { export_rel = export_rel, digest = uploaded_assets[export_rel], ok = true }
+            file_info[export_rel] = info
+            return info
+        end
+        local dst_attr = lfs.attributes(abs_target)
+        local src_mtime = src_attr and tonumber(src_attr.modification) or 0
+        local dst_mtime = dst_attr and tonumber(dst_attr.modification) or 0
+        local dst_size = dst_attr and tonumber(dst_attr.size) or 0
+        local fresh = not force and dst_attr and dst_attr.mode == "file"
+            and dst_size > 0 and dst_mtime >= src_mtime
+        local ok_tr = fresh
+        if not fresh then
+            local target_dir = export_dir .. "/" .. stickers_folder .. "/" .. pack.id
+            if makePath(target_dir, lfs) then
+                local __, ext = stickerImageName(item.file)
+                local ok_call, res = pcall(transform_fn, item.path, abs_target, ext, tr)
+                local out_attr = lfs.attributes(abs_target)
+                ok_tr = ok_call and res == true
+                    and out_attr and out_attr.mode == "file"
+                    and (tonumber(out_attr.size) or 0) > 0
+            end
+        end
+        if ok_tr then
+            local digest = nil
+            if md5_fn then
+                local dst_bytes = readFile(abs_target)
+                digest = dst_bytes and md5_fn(dst_bytes) or nil
+            end
+            info = { export_rel = export_rel, digest = digest, ok = true }
+            if (not fresh or (queued_paths and queued_paths[abs_target]))
+                    and not seen_written[abs_target] then
+                seen_written[abs_target] = true
+                written[#written + 1] = abs_target
+            end
+            file_info[export_rel] = info
+            return info
+        end
+        -- Fallback to original untransformed asset when rendering/transform fails.
+        info = copyOriginal(pack, item)
+        file_info[export_rel] = info
+        return info
+    end
+
     for __, a in ipairs(annotations) do
         if type(a) == "table" then
             a.stickers = nil
             if not a.handwritten and type(a.note) == "string" and a.note:find("[", 1, true) then
                 local extracted = M.extractStickers(a.note)
                 if #extracted.tokens > 0 then
+                    local tr = normalizeTransform(a.sticker_transform)
+                    if not tr and memoria then
+                        tr = M.findStickerTransform(memoria, a, book_hints)
+                    end
                     local resolved = {}
                     for ___, tok in ipairs(extracted.tokens) do
                         local pack, item = findSticker(store, tok.pack, tok.name)
                         if pack and item and M.validStickerName(pack.id) and M.validStickerName(item.name) then
-                            local export_rel = stickers_folder .. "/" .. pack.id .. "/" .. item.file
-                            local info = file_info[export_rel]
-                            if info == nil then
-                                info = false
-                                local src_bytes = readFile(item.path)
-                                if src_bytes and #src_bytes <= M.STICKER_MAX_BYTES then
-                                    local digest = md5_fn and md5_fn(src_bytes) or nil
-                                    local abs_target = export_dir .. "/" .. export_rel
-                                    local skip_cloud = uploaded_assets and digest
-                                        and uploaded_assets[export_rel] == digest
-                                        and not (pending_uploads and pending_uploads[abs_target])
-                                    if skip_cloud then
-                                        info = { export_rel = export_rel, digest = digest, ok = true }
-                                    else
-                                        local dst_attr = lfs.attributes(abs_target)
-                                        local same = false
-                                        if not force and dst_attr and dst_attr.mode == "file"
-                                                and dst_attr.size == #src_bytes then
-                                            local dst_bytes = readFile(abs_target)
-                                            same = (dst_bytes == src_bytes)
-                                        end
-                                        local copied = same
-                                        if not same then
-                                            local target_dir = export_dir .. "/" .. stickers_folder .. "/" .. pack.id
-                                            if makePath(target_dir, lfs) then
-                                                copied = writeFileAtomic(abs_target, src_bytes)
-                                            end
-                                        end
-                                        if copied then
-                                            info = { export_rel = export_rel, digest = digest, ok = true }
-                                            if (not same or (queued_paths and queued_paths[abs_target]))
-                                                    and not seen_written[abs_target] then
-                                                seen_written[abs_target] = true
-                                                written[#written + 1] = abs_target
-                                            end
-                                        end
-                                    end
-                                end
-                                file_info[export_rel] = info
-                            end
+                            local info = tr and ensureTransformed(pack, item, tr) or copyOriginal(pack, item)
                             if info and info.ok then
                                 resolved[#resolved + 1] = {
-                                    rel_path = encodeRelPath(rel_prefix .. export_rel),
-                                    export_rel = export_rel,
+                                    rel_path = encodeRelPath(rel_prefix .. info.export_rel),
+                                    export_rel = info.export_rel,
                                     name = item.name,
                                     md5 = info.digest,
                                 }
@@ -1003,8 +1679,9 @@ function M.ensureStickers(book, export_dir, stickers_folder, opts)
     return written
 end
 
---- Return a deterministic signature for sticker tokens resolved in `note`.
-function M.stickerHashKey(note, store)
+--- Return a deterministic signature for sticker tokens resolved in `note`
+-- (including any normalized flip/rotation transform suffix).
+function M.stickerHashKey(note, store, transform)
     if type(note) ~= "string" or not note:find("[", 1, true) then
         return nil
     end
@@ -1013,13 +1690,14 @@ function M.stickerHashKey(note, store)
         return nil
     end
     store = store or M.loadStickers()
+    local tr_suffix = transformSuffix(transform)
     local parts = {}
     for __, tok in ipairs(extracted.tokens) do
         local pack, item = findSticker(store, tok.pack, tok.name)
         if pack and item then
-            parts[#parts + 1] = pack.id .. "/" .. item.file .. ":" .. tostring(item.size or 0)
+            parts[#parts + 1] = pack.id .. "/" .. item.file .. ":" .. tostring(item.size or 0) .. tr_suffix
         else
-            parts[#parts + 1] = "missing:" .. tok.rel_key
+            parts[#parts + 1] = "missing:" .. tok.rel_key .. tr_suffix
         end
     end
     return table.concat(parts, ",")
