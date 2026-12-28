@@ -360,6 +360,8 @@ function M:cleanAnnotations(raw, snap_mode)
                     id_seed = item.datetime,
                     id_pos = pos or (xy and string.format("p%s:%d:%d",
                         tostring(item.pageno or ""), math.floor(xy[1]), math.floor(xy[2]))),
+                    pos0 = pos,
+                    pos1 = type(item.pos1) == "string" and item.pos1 or nil,
                     id_text = area and "area" or text,
                 }
                 if Snapshot.wanted(entry, snap_mode or "manual") then
@@ -957,16 +959,12 @@ function M:buildBook(file, live_annotations)
                 end
             end
             local annotations = self:cleanAnnotations(raw, shared.getSnapshotMode(file))
-            Konnotation.applyToAnnotations(annotations, ds)
+            local kn_ds = (open and open.doc_settings
+                and type(open.doc_settings.readSetting) == "function")
+                and open.doc_settings or ds
+            Konnotation.applyToAnnotations(annotations, kn_ds)
             local sticker_mode = shared.getKonnotationStickers(file)
             local stickers_folder = shared.getStickersFolder()
-            if sticker_mode == "image" then
-                for __, a in ipairs(annotations) do
-                    if type(a) == "table" and not a.handwritten and a.note then
-                        a.sticker_hash = Konnotation.stickerHashKey(a.note)
-                    end
-                end
-            end
             local include_hw = getIncludeHandwritten(file)
             -- the board does not depend on "Handwritten notes": a linked
             -- board is collected even with the ink switched off
@@ -1062,6 +1060,21 @@ function M:buildBook(file, live_annotations)
                     annotations[#annotations + 1] = h
                 end
                 sortAnnotationItems(annotations)
+            end
+            if sticker_mode == "image" then
+                local memoria = Konnotation.loadMemoria(open and { ui = open } or nil)
+                local book_hints = {
+                    file = file,
+                    md5 = (kn_ds and type(kn_ds.readSetting) == "function")
+                        and kn_ds:readSetting("partial_md5_checksum") or nil,
+                }
+                for __, a in ipairs(annotations) do
+                    if type(a) == "table" and not a.handwritten and a.note then
+                        local tr = Konnotation.findStickerTransform(memoria, a, book_hints)
+                        a.sticker_transform = tr
+                        a.sticker_hash = Konnotation.stickerHashKey(a.note, nil, tr)
+                    end
+                end
             end
             local bookmarks = shared.getIncludeBookmarks(file)
                 and self:cleanBookmarks(raw, include_hw and #hw > 0) or {}
@@ -1432,9 +1445,15 @@ function M:exportDigest(touchmenu)
     local dir = self:getLocalDir()
     util.makePath(dir)
     local digest_path = dir .. "/" .. DIGEST_FILENAME
+    local traceback = (debug and debug.traceback) or tostring
     Konnotation.setExportSession(true)
-    local digest_books, digest_drawings = self:buildDigestBooks()
+    local ok_digest, digest_books, digest_drawings = xpcall(function()
+        return self:buildDigestBooks()
+    end, traceback)
     Konnotation.setExportSession(false)
+    if not ok_digest then
+        error(digest_books, 0)
+    end
     local digest_is_std = (getMarkdownStyle() ~= "obsidian")
     local digest_raw_marker = getSetting("special_marker", "callout")
     local digest_md = render.buildDigestMd(digest_books, {
@@ -1513,6 +1532,8 @@ function M:exportDigest(touchmenu)
 end
 
 
+local runExportBody
+
 function M:runExport(files, opts)
     opts = opts or {}
     if opts.auto then
@@ -1523,8 +1544,24 @@ function M:runExport(files, opts)
     -- network: the device is about to sleep)
     local silent = opts.auto == "suspend"
     self.book_cache = {}
+    local state = {}
+    local traceback = (debug and debug.traceback) or tostring
     Handwritten.setExportSession(true)
     Konnotation.setExportSession(true)
+    local ok_run, run_err = xpcall(function()
+        runExportBody(self, files, opts, silent, state)
+    end, traceback)
+    Handwritten.setExportSession(false)
+    Konnotation.setExportSession(false)
+    if not ok_run then
+        if state.info then
+            UIManager:close(state.info)
+        end
+        error(run_err, 0)
+    end
+end
+
+runExportBody = function(self, files, opts, silent, state)
     local t0 = time.now()
 
     local dir = self:getLocalDir()
@@ -1574,6 +1611,7 @@ function M:runExport(files, opts)
         -- milliseconds - the widget would only flash one more e-ink
         -- refresh between the close and the result notification
         info = self:showProgress(opts.progress_text or _("Export in progress…"))
+        state.info = info
     end
 
     local export_records = getSetting("exports", {})
@@ -2468,6 +2506,7 @@ function M:runExport(files, opts)
     })
     if info then
         UIManager:close(info)
+        state.info = nil
     end
     local ms_total = time.to_ms(time.since(t0))
     logger.info(string.format(

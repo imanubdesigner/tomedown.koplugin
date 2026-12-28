@@ -106,6 +106,17 @@ When the `ink-away.koplugin` plugin is loaded in KOReader, **Settings → Notes 
   <figcaption>Ink Away board rendered in Obsidian as a native <code>.canvas</code> with linked passage cards, handwritten sticky note SVG, and connecting edges.</figcaption>
 </figure>
 
+## KOnnotation preset labels & stickers
+
+When `konnotation.koplugin` is installed and enabled in KOReader, Tomedown integrates with KOnnotation in read-only mode (no KOnnotation Lua modules are required):
+
+- **Preset labels**: on non-Legacy books (and unassigned-book highlights created at or after `konnotation_installed_at`), highlight colors resolve directly from the active KOnnotation preset as `category › label` (or `category` when that color has no label in the slot). TomeDown's global color aliases remain the fallback for Legacy books and pre-install highlights, and `kn_brown` maps to `Brown`.
+- **Sticker modes** (**Settings → Notes & highlights → KOnnotation stickers** and **Current book → Format & layout → Notes & highlights → KOnnotation stickers**):
+  - **Image** (default): copies referenced `[sticker: ...]` / `[figurinha: ...]` tokens into `stickers/<pack>/<file>` (customizable via **Settings → Export → File names & folders → Stickers folder**), renders `<img src="..." width="48" alt="...">` (or `![name](path)` in CommonMark) right before the highlight context and personal note, and uploads them through cloud sync.
+  - **Hide**: removes sticker tokens from exported notes without copying files.
+  - **Raw text**: keeps the original `[sticker: ...]` / `[figurinha: ...]` text untouched inside notes.
+- **Digest and plain text**: `00 - Reading Digest.md` and `.txt` exports always omit sticker tokens for readability.
+
 ## Link to a single highlight
 
 Enable **Settings → Notes & highlights → Link IDs on highlights** to attach stable block IDs (`^hl-xxxxxxxx`) to every quote:

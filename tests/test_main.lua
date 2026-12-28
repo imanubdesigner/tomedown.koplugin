@@ -7302,4 +7302,157 @@ do
     store.tomedown.exports = saved_records
 end
 
+-- 37: post-merge Ink Away sticker_hash and guaranteed export session cleanup on error
+do
+    local shared = require("tomedown_shared")
+    local Konnotation = require("tomedown_konnotation")
+    local Handwritten = require("tomedown_handwritten")
+    local saved_clean_hw = plugin.cleanHandwritten
+    local saved_sticker_hash = Konnotation.stickerHashKey
+    local saved_merge_tags = shared.mergeKnownTags
+    local saved_book_cache = plugin.book_cache
+    local saved_kn_session = Konnotation.setExportSession
+    local saved_hw_session = Handwritten.setExportSession
+    local saved_kn_mode = store.tomedown.konnotation_stickers
+    local saved_board_export = store.tomedown.board_export
+    local saved_inc_hw = store.tomedown.include_handwritten
+    local saved_file_overrides = shared.getBookStyleOverride(FILE, "konnotation_stickers")
+
+    store.tomedown.konnotation_stickers = "image"
+    store.tomedown.board_export = "inline"
+    store.tomedown.include_handwritten = true
+    shared.setBookStyleOverride(FILE, "konnotation_stickers", nil)
+
+    plugin.book_cache = nil
+    local baseline_book = plugin:buildBook(FILE)
+    local target_hl = baseline_book and baseline_book.annotations and baseline_book.annotations[1]
+    T.check(target_hl ~= nil and target_hl.id_seed ~= nil,
+        "37: fixture book has a highlight with id_seed")
+
+    local stub_hash_ver = "v1"
+    local seen_notes = {}
+    Konnotation.stickerHashKey = function(note)
+        seen_notes[#seen_notes + 1] = note
+        if note and note:find("[sticker: merged/cat]", 1, true) then
+            return "merged/cat.png:" .. stub_hash_ver
+        end
+        return nil
+    end
+    plugin.cleanHandwritten = function()
+        return {
+            {
+                handwritten = false,
+                merge_hl_dt = target_hl.id_seed,
+                note = "[sticker: merged/cat]",
+            },
+        }
+    end
+
+    plugin.book_cache = nil
+    local b1 = plugin:buildBook(FILE)
+    local merged_hl = b1.annotations[1]
+    local found_merged_note = false
+    for __, n in ipairs(seen_notes) do
+        if type(n) == "string" and n:find("[sticker: merged/cat]", 1, true) then
+            found_merged_note = true
+            break
+        end
+    end
+    T.check(found_merged_note and merged_hl.sticker_hash == "merged/cat.png:v1",
+        "37: sticker_hash is computed after Ink Away note merge")
+
+    stub_hash_ver = "v2"
+    plugin.book_cache = nil
+    local b2 = plugin:buildBook(FILE)
+    T.check(b2.annotations[1].sticker_hash == "merged/cat.png:v2" and b1.hash ~= b2.hash,
+        "37: changed merged sticker image invalidates book.hash")
+
+    -- Verify flipping/rotating a sticker in KOnnotation memoria.lua invalidates book.hash.
+    local saved_load_mem = Konnotation.loadMemoria
+    local saved_find_tr = Konnotation.findStickerTransform
+    local seen_tr
+    Konnotation.loadMemoria = function() return { books = {} } end
+    Konnotation.findStickerTransform = function() return { flip = true, rot = 90 } end
+    Konnotation.stickerHashKey = function(note, _, tr)
+        seen_tr = tr
+        if note and note:find("[sticker: merged/cat]", 1, true) then
+            local sfx = (tr and tr.flip and "-fh" or "") .. (tr and tr.rot and ("-r" .. tr.rot) or "")
+            return "merged/cat.png:v2" .. sfx
+        end
+        return nil
+    end
+    plugin.book_cache = nil
+    local b3 = plugin:buildBook(FILE)
+    T.check(seen_tr and seen_tr.flip == true and seen_tr.rot == 90
+            and b3.annotations[1].sticker_transform and b3.annotations[1].sticker_transform.rot == 90
+            and b3.hash ~= b2.hash,
+        "37: sticker flip/rot transform invalidates sticker_hash and book.hash")
+    Konnotation.loadMemoria = saved_load_mem
+    Konnotation.findStickerTransform = saved_find_tr
+
+    plugin.cleanHandwritten = saved_clean_hw
+    Konnotation.stickerHashKey = saved_sticker_hash
+
+    -- Verify runExport and exportDigest always call setExportSession(false) on error.
+    local events = {}
+    Konnotation.setExportSession = function(active)
+        events[#events + 1] = "kn:" .. tostring(active)
+        saved_kn_session(active)
+    end
+    Handwritten.setExportSession = function(active)
+        events[#events + 1] = "hw:" .. tostring(active)
+        saved_hw_session(active)
+    end
+    shared.mergeKnownTags = function()
+        error("boom-export")
+    end
+
+    local ok_exp, err_exp = pcall(plugin.runExport, plugin, { FILE }, {})
+    T.check(not ok_exp and tostring(err_exp):find("boom-export", 1, true) ~= nil,
+        "37: runExport propagates unexpected error")
+    T.check(events[#events - 1] == "hw:false" and events[#events] == "kn:false",
+        "37: runExport always resets Handwritten and Konnotation export sessions on error")
+
+    events = {}
+    local saved_build_digest = plugin.buildDigestBooks
+    plugin.buildDigestBooks = function()
+        error("boom-digest")
+    end
+    local ok_dig, err_dig = pcall(plugin.exportDigest, plugin)
+    T.check(not ok_dig and tostring(err_dig):find("boom-digest", 1, true) ~= nil,
+        "37: exportDigest propagates unexpected error")
+    T.check(events[#events] == "kn:false",
+        "37: exportDigest always resets Konnotation export session on error")
+
+    -- Verify buildBook prefers live open.doc_settings over flushed BookList doc_settings
+    -- when resolving KOnnotation preset labels for the currently open book.
+    local saved_apply = Konnotation.applyToAnnotations
+    local saved_ui_doc = ui.document
+    local saved_ui_ds = ui.doc_settings
+    local live_ds = { readSetting = function() return "ks-live" end }
+    local seen_ds
+    Konnotation.applyToAnnotations = function(_, doc_settings)
+        seen_ds = doc_settings
+    end
+    ui.document = { file = FILE }
+    ui.doc_settings = live_ds
+    plugin.book_cache = nil
+    plugin:buildBook(FILE)
+    T.check(seen_ds == live_ds,
+        "37: buildBook passes live open.doc_settings to Konnotation.applyToAnnotations")
+    Konnotation.applyToAnnotations = saved_apply
+    ui.document = saved_ui_doc
+    ui.doc_settings = saved_ui_ds
+
+    plugin.buildDigestBooks = saved_build_digest
+    shared.mergeKnownTags = saved_merge_tags
+    plugin.book_cache = saved_book_cache
+    Konnotation.setExportSession = saved_kn_session
+    Handwritten.setExportSession = saved_hw_session
+    store.tomedown.konnotation_stickers = saved_kn_mode
+    store.tomedown.board_export = saved_board_export
+    store.tomedown.include_handwritten = saved_inc_hw
+    shared.setBookStyleOverride(FILE, "konnotation_stickers", saved_file_overrides)
+end
+
 T.finish("test_main")

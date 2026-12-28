@@ -273,16 +273,34 @@ writeFile(stk_bundled .. "/pack_b/dup.png", "PACK_B_DUP")
 writeFile(stk_user .. "/reactions/happy.png", "USER_HAPPY")
 writeFile(stk_user .. "/loose-cat.svg", "<svg/>")
 
+local stk_plugin = makeTempDir("stk_plugin")
+local stk_empty_plugin = makeTempDir("stk_empty_plugin")
+writeFile(stk_plugin .. "/_meta.lua", 'return { fullname = "KOnnotation" }\n')
+
 T.check(Konnotation.isAvailable({
+    plugin_dirs = { stk_plugin },
+    reader_settings = fakeSettings({}),
+}) == true, "isAvailable returns true when konnotation.koplugin is installed and active")
+T.check(Konnotation.isAvailable({
+    plugin_dirs = { stk_plugin },
+    reader_settings = fakeSettings({ plugins_disabled = { konnotation = true } }),
+}) == false, "isAvailable returns false when konnotation is disabled in plugins_disabled")
+T.check(Konnotation.isAvailable({
+    plugin_dirs = { stk_plugin },
+    reader_settings = fakeSettings({ plugins_disabled = { ["konnotation.koplugin"] = true } }),
+}) == false, "isAvailable returns false when konnotation.koplugin is disabled in plugins_disabled")
+T.check(Konnotation.isAvailable({
+    plugin_dirs = { stk_plugin },
+    reader_settings = fakeSettings({ plugins_disabled = { konnotation = false } }),
+}) == true, "isAvailable returns true when plugins_disabled.konnotation is false")
+T.check(Konnotation.isAvailable({
+    plugin_dirs = { stk_empty_plugin, "/tmp/td_kn_no_such_plugin" },
     bundled_dirs = { stk_bundled },
-    user_dir = "/tmp/td_kn_no_such_user",
-    preset_dirs = { "/tmp/td_kn_no_presets" },
-}) == true, "isAvailable returns true when sticker dir exists")
-T.check(Konnotation.isAvailable({
-    bundled_dirs = { "/tmp/td_kn_no_such_bundled" },
-    user_dir = "/tmp/td_kn_no_such_user",
-    preset_dirs = { "/tmp/td_kn_no_presets" },
-}) == false, "isAvailable returns false when neither presets nor sticker dirs exist")
+    user_dir = stk_user,
+    preset_dirs = { bundled_dir, user_dir },
+    decode = fixtureDecode,
+    reader_settings = fakeSettings({}),
+}) == false, "isAvailable returns false when plugin entry files are absent even if presets/stickers remain")
 
 local stk_store = Konnotation.loadStickers({
     bundled_dirs = { stk_bundled },
@@ -355,7 +373,741 @@ T.check(Konnotation.isStickerPath(listed[1], exp_dir, "assets/fig")
 T.check(Konnotation.deleteUploaded({ listed[1] }, exp_dir, "assets/fig") == 1,
     "deleteUploaded removes matching sticker file")
 
+-- 12. encodeRelPath encodes spaces, reserved CommonMark/HTML chars, and UTF-8 without double-encoding.
+T.check(Konnotation.encodeRelPath("stickers/my pack/cat (1)#2?3%4&5\"6.png")
+        == "stickers/my%20pack/cat%20%281%29%232%3F3%254%265%226.png",
+    "encodeRelPath percent-encodes space, (), #, ?, %, &, and quote")
+T.check(Konnotation.encodeRelPath("stickers/p/café.png") == "stickers/p/caf%C3%A9.png",
+    "encodeRelPath percent-encodes non-ASCII UTF-8 bytes")
+T.check(Konnotation.encodeRelPath("stickers/my%20pack/cat%20%281%29.png")
+        == "stickers/my%20pack/cat%20%281%29.png",
+    "encodeRelPath does not double-encode existing %XX sequences")
+local enc_once = Konnotation.encodeRelPath("../stickers/a b/c(d)#e?f%g/café.png")
+T.check(Konnotation.encodeRelPath(enc_once) == enc_once,
+    "encodeRelPath is idempotent")
+T.check(Konnotation.encodeRelPath("stickers/A-Z_a-z.0~9/ok.png") == "stickers/A-Z_a-z.0~9/ok.png",
+    "encodeRelPath preserves unreserved characters and slashes")
+
+local stk_special = makeTempDir("stk_special")
+local exp_special = makeTempDir("stk_exp_special")
+os.execute('mkdir -p "' .. stk_special .. '/pack (1)"')
+writeFile(stk_special .. "/pack (1)/café#1?2%3.png", "SPECIAL")
+local sp_store = Konnotation.loadStickers({
+    bundled_dirs = { stk_special },
+    user_dir = "/tmp/td_kn_no_such_user",
+})
+local sp_book = {
+    base = "Book",
+    annotations = { { note = "[sticker: pack (1)/café#1?2%3]" } },
+}
+Konnotation.ensureStickers(sp_book, exp_special, "stickers", {
+    mode = "image",
+    store = sp_store,
+})
+T.check(sp_book.annotations[1].stickers
+        and sp_book.annotations[1].stickers[1].rel_path
+            == "stickers/pack%20%281%29/caf%C3%A9%231%3F2%253.png",
+    "ensureStickers encodes special filename characters in rel_path")
+
+-- 13. isAvailable() caches default session lookups until setExportSession(false).
+Konnotation.setExportSession(false)
+local prev_lfs = package.loaded["libs/libkoreader-lfs"]
+local prev_plugins_disabled = rawget(_G, "G_reader_settings")
+local attr_calls = 0
+package.loaded["libs/libkoreader-lfs"] = {
+    attributes = function(p, mode)
+        attr_calls = attr_calls + 1
+        if mode == "mode" and p:match("konnotation%.koplugin$") then
+            return "directory"
+        end
+        if mode == "mode" and p:match("konnotation%.koplugin/_meta%.lua$") then
+            return "file"
+        end
+        return nil
+    end,
+}
+_G.G_reader_settings = fakeSettings({})
+local av1 = Konnotation.isAvailable()
+local calls_after_first = attr_calls
+local av2 = Konnotation.isAvailable()
+local av3 = Konnotation.isAvailable({})
+T.check(av1 == true and av2 == true and av3 == true and calls_after_first > 0
+        and attr_calls == calls_after_first,
+    "isAvailable caches session result across repeated menu checks")
+Konnotation.setExportSession(false)
+_G.G_reader_settings = fakeSettings({ plugins_disabled = { konnotation = true } })
+local av4 = Konnotation.isAvailable()
+T.check(av4 == false,
+    "setExportSession(false) clears isAvailable session cache and picks up plugins_disabled")
+package.loaded["libs/libkoreader-lfs"] = prev_lfs
+_G.G_reader_settings = prev_plugins_disabled
+Konnotation.setExportSession(false)
+
+-- 14. Regression: color alias fallbacks (brown/lilac/grey/turquoise), ISO-8601 installed_at,
+-- and end-to-end render with sticker + preset label.
+T.check(Konnotation.resolveLabel(ds_ks, "lighten", "brown", "2026-06-01 10:00:00", rs_en, store)
+        == "quote \226\128\186 warm",
+    "resolveLabel maps raw preset key brown -> kn_brown")
+T.check(Konnotation.resolveLabel(ds_ks, "lighten", "lilac", "2026-06-01 10:00:00", rs_en, store)
+        == "quote \226\128\186 loved it",
+    "resolveLabel maps raw preset key lilac -> purple")
+T.check(Konnotation.resolveLabel(ds_ks, "lighten", "pink", "2026-06-01 10:00:00", rs_en, store)
+        == "quote",
+    "resolveLabel does not conflate native KOReader pink with KOnnotation pink (olive)")
+local rs_iso = fakeSettings({
+    konnotation_lang = "en",
+    konnotation_default_preset = "ks-special",
+    konnotation_installed_at = "2026-05-01T00:00:00Z",
+})
+T.check(Konnotation.resolveLabel(ds_none, "lighten", "kn_brown", "2026-05-01 12:00:00", rs_iso, store)
+        == "quote \226\128\186 warm",
+    "resolveLabel handles ISO-8601 konnotation_installed_at against KOReader space-separated datetime")
+
+local render = require("tomedown_render")
+local e2e_book = {
+    title = "E2E",
+    author = "Tester",
+    annotations = {
+        {
+            text = "Passaggio importante",
+            drawer = "lighten",
+            color = "kn_brown",
+            id_seed = "2026-06-01 10:00:00",
+            note = "Ottima riga\n[sticker: reactions/happy]",
+            sort_page = 12,
+            page = "12",
+        },
+    },
+}
+Konnotation.applyToAnnotations(e2e_book.annotations, ds_ks, rs_en, {
+    dirs = { bundled_dir },
+    decode = fixtureDecode,
+})
+local e2e_exp = makeTempDir("stk_e2e")
+Konnotation.ensureStickers(e2e_book, e2e_exp, "stickers", {
+    mode = "image",
+    store = stk_store,
+})
+local e2e_md_color_on = render.buildBookMd(e2e_book, {
+    markdown_style = "obsidian",
+    konnotation_stickers = "image",
+    highlight_color = true,
+    color_aliases = { kn_brown = "Custom Alias" },
+})
+T.check(T.contains(e2e_md_color_on, '<img src="stickers/reactions/happy.png" width="48" alt="happy">')
+        and T.contains(e2e_md_color_on, "quote \226\128\186 warm")
+        and not T.contains(e2e_md_color_on, "Custom Alias")
+        and T.contains(e2e_md_color_on, "Ottima riga"),
+    "e2e sticker + kn_brown with highlight_color=true renders both sticker and KOnnotation label")
+local e2e_md_color_off = render.buildBookMd(e2e_book, {
+    markdown_style = "obsidian",
+    konnotation_stickers = "image",
+    highlight_color = false,
+})
+T.check(T.contains(e2e_md_color_off, '<img src="stickers/reactions/happy.png" width="48" alt="happy">')
+        and not T.contains(e2e_md_color_off, "quote \226\128\186 warm")
+        and not T.contains(e2e_md_color_off, "Brown"),
+    "e2e sticker with highlight_color=false omits color label while keeping sticker")
+
 os.execute('rm -rf "' .. bundled_dir .. '" "' .. user_dir .. '" "'
-    .. stk_bundled .. '" "' .. stk_user .. '" "' .. exp_dir .. '" "' .. exp_cloud .. '"')
+    .. stk_bundled .. '" "' .. stk_user .. '" "' .. exp_dir .. '" "' .. exp_cloud .. '" "'
+    .. stk_special .. '" "' .. exp_special .. '" "' .. stk_plugin .. '" "' .. stk_empty_plugin .. '" "'
+    .. e2e_exp .. '"')
+
+-- 15. KOnnotation memoria.lua parsing, sandbox safety, transform suffixes,
+-- derived .png export via opts.transform_fn, and stickerHashKey transform sensitivity.
+local mem_dir = makeTempDir("memoria")
+local mem_exp = makeTempDir("memoria_exp")
+local mem_src = makeTempDir("memoria_src")
+os.execute('mkdir -p "' .. mem_src .. '/reactions"')
+writeFile(mem_src .. "/reactions/happy.png", "ORIG_HAPPY")
+writeFile(mem_src .. "/reactions/crying.webp", "ORIG_CRYING")
+
+local mem_path = mem_dir .. "/memoria.lua"
+writeFile(mem_path, [[return {
+    ["books"] = {
+        ["book-md5-1"] = {
+            ["items"] = {
+                {
+                    ["dt"] = "2026-12-25 07:57:12",
+                    ["pos"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[2]/span[1]/text()[1].0",
+                    ["sticker"] = {
+                        ["dx"] = 1.5,
+                        ["dy"] = -2.0,
+                        ["pos0"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[2]/text()[1].2",
+                        ["pos1"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[2]/text()[1].9",
+                        ["size"] = 2,
+                        ["flip"] = true,
+                        ["rot"] = 90,
+                    },
+                },
+                {
+                    ["dt"] = "2026-12-25 08:00:00",
+                    ["sticker"] = { ["flip"] = true, ["rot"] = 180 },
+                },
+                {
+                    ["dt"] = "2026-12-25 08:05:00",
+                    ["pos"] = "/p/same",
+                    ["sticker"] = { ["flip"] = false, ["rot"] = 360 },
+                },
+            },
+        },
+        ["other-book"] = {
+            ["items"] = {
+                {
+                    ["dt"] = "2026-12-25 09:00:00",
+                    ["pos"] = "/p/same",
+                    ["sticker"] = { ["rot"] = -90 },
+                },
+            },
+        },
+    },
+}
+]])
+local memoria = Konnotation.loadMemoria({ path = mem_path })
+T.check(memoria ~= nil and type(memoria.books) == "table",
+    "loadMemoria parses real KOnnotation memoria.lua table")
+
+-- Sandbox rejects bytecode and malicious global execution.
+local evil_path = mem_dir .. "/evil.lua"
+local pwn_marker = mem_dir .. "/pwned"
+writeFile(evil_path, 'os.execute("touch ' .. pwn_marker .. '")\nreturn { books = {} }\n')
+T.check(Konnotation.loadMemoria({ path = evil_path }) == nil,
+    "loadMemoria sandbox blocks global calls")
+local f_pwn = io.open(pwn_marker, "rb")
+T.check(f_pwn == nil, "loadMemoria sandbox never executes os.execute")
+if f_pwn then f_pwn:close() end
+local bc_path = mem_dir .. "/bc.lua"
+writeFile(bc_path, "\27LuaQfake")
+T.check(Konnotation.loadMemoria({ path = bc_path }) == nil,
+    "loadMemoria rejects Lua bytecode")
+
+-- Transform lookup: book_hints match, vertical flip (fh+r180), untransformed dt beats fallback pos,
+-- and cross-book fallback with negative rotation wrapping (-90 -> 270).
+local tr1 = Konnotation.findStickerTransform(memoria, {
+    id_seed = "2026-12-25 07:57:12",
+    id_pos = "/body[1]/DocFragment[6]/body[1]/div[1]/p[2]/text()[1].2",
+}, { md5 = "book-md5-1" })
+T.check(tr1 and tr1.flip == true and tr1.rot == 90,
+    "findStickerTransform matches by book md5 + dt + sticker.pos0")
+local tr2 = Konnotation.findStickerTransform(memoria, {
+    id_seed = "2026-12-25T08:00:00Z",
+}, { md5 = "book-md5-1" })
+T.check(tr2 and tr2.flip == true and tr2.rot == 180,
+    "findStickerTransform normalizes ISO dt and preserves vertical flip (fh + r180)")
+local tr3 = Konnotation.findStickerTransform(memoria, {
+    id_seed = "2026-12-25 08:05:00",
+    id_pos = "/p/same",
+}, { md5 = "book-md5-1" })
+T.check(tr3 == nil,
+    "findStickerTransform returns nil for exact untransformed match (flip=false, rot=360)")
+local tr4 = Konnotation.findStickerTransform(memoria, {
+    id_seed = "2026-12-25 09:00:00",
+}, {})
+T.check(tr4 and tr4.flip == false and tr4.rot == 270,
+    "findStickerTransform wraps negative rotation (-90 -> 270) via fallback scan")
+
+-- Derived filenames: original extension kept if untransformed, always .png when transformed.
+T.check(Konnotation.transformedFileName("happy.png", nil) == "happy.png"
+        and Konnotation.transformedFileName("crying.webp", nil) == "crying.webp"
+        and Konnotation.transformedFileName("happy.png", { flip = true, rot = 0 }) == "happy-fh.png"
+        and Konnotation.transformedFileName("happy.png", { flip = false, rot = 90 }) == "happy-r90.png"
+        and Konnotation.transformedFileName("happy.png", { flip = true, rot = 90 }) == "happy-fh-r90.png"
+        and Konnotation.transformedFileName("crying.webp", { flip = true, rot = 180 }) == "crying-fh-r180.png"
+        and Konnotation.transformedFileName("cat.svg", { flip = false, rot = 22.5 }) == "cat-r22.5.png",
+    "transformedFileName builds unique .png suffixes for flip and rotation")
+
+-- ensureStickers writes both original and derived variants without overwriting each other.
+local mem_store = Konnotation.loadStickers({
+    bundled_dirs = { mem_src },
+    user_dir = "/tmp/td_kn_no_such_user",
+})
+local mem_book = {
+    base = "Book",
+    annotations = {
+        { note = "[sticker: reactions/happy]" },
+        { note = "[sticker: reactions/happy]", id_seed = "2026-12-25 07:57:12" },
+        { note = "[sticker: reactions/crying]", id_seed = "2026-12-25 08:00:00" },
+    },
+}
+local tr_calls = {}
+local mem_written = Konnotation.ensureStickers(mem_book, mem_exp, "stickers", {
+    mode = "image",
+    store = mem_store,
+    memoria = memoria,
+    book_hints = { md5 = "book-md5-1" },
+    transform_fn = function(src, dst, ext, tr)
+        tr_calls[#tr_calls + 1] = { src = src, dst = dst, ext = ext, tr = tr }
+        writeFile(dst, "PNG:" .. ext .. ":" .. tostring(tr.flip) .. ":" .. tostring(tr.rot))
+        return true
+    end,
+})
+T.check(#mem_written == 3 and #tr_calls == 2,
+    "ensureStickers writes original plus 2 transformed PNG variants")
+T.check(mem_book.annotations[1].stickers[1].rel_path == "stickers/reactions/happy.png"
+        and mem_book.annotations[2].stickers[1].rel_path == "stickers/reactions/happy-fh-r90.png"
+        and mem_book.annotations[3].stickers[1].rel_path == "stickers/reactions/crying-fh-r180.png",
+    "ensureStickers emits distinct rel_path for untransformed and transformed variants")
+T.check(tr_calls[1].ext == "png" and tr_calls[1].tr.flip == true and tr_calls[1].tr.rot == 90
+        and tr_calls[2].ext == "webp" and tr_calls[2].tr.flip == true and tr_calls[2].tr.rot == 180,
+    "transform_fn receives exact source ext, flip, and rot")
+
+-- Second run skips re-transforming fresh derived PNG files.
+local tr_calls_before = #tr_calls
+local mem_written2 = Konnotation.ensureStickers(mem_book, mem_exp, "stickers", {
+    mode = "image",
+    store = mem_store,
+    memoria = memoria,
+    book_hints = { md5 = "book-md5-1" },
+    transform_fn = function(_, dst)
+        tr_calls[#tr_calls + 1] = dst
+        return true
+    end,
+})
+T.check(#mem_written2 == 0 and #tr_calls == tr_calls_before,
+    "ensureStickers skips re-transforming when derived PNG is up to date")
+
+-- Fallback to original untransformed asset when transform_fn fails.
+local fb_book = {
+    base = "Book",
+    annotations = {
+        { note = "[sticker: reactions/crying]", sticker_transform = { flip = false, rot = 90 } },
+    },
+}
+Konnotation.ensureStickers(fb_book, mem_exp, "stickers", {
+    mode = "image",
+    store = mem_store,
+    transform_fn = function() return false end,
+})
+T.check(fb_book.annotations[1].stickers
+        and fb_book.annotations[1].stickers[1].rel_path == "stickers/reactions/crying.webp",
+    "ensureStickers falls back to original sticker when transform_fn fails")
+
+-- stickerHashKey changes when flip/rotation changes.
+local h0 = Konnotation.stickerHashKey("[sticker: reactions/happy]", mem_store, nil)
+local h1 = Konnotation.stickerHashKey("[sticker: reactions/happy]", mem_store, { flip = true, rot = 0 })
+local h2 = Konnotation.stickerHashKey("[sticker: reactions/happy]", mem_store, { flip = false, rot = 90 })
+local h3 = Konnotation.stickerHashKey("[sticker: reactions/happy]", mem_store, { flip = true, rot = 90 })
+T.check(h0 ~= h1 and h1 ~= h2 and h2 ~= h3 and h0 ~= h3,
+    "stickerHashKey produces distinct hashes for untransformed, flip, rot, and flip+rot")
+
+-- End-to-end: memoria.lua (flip=true) -> ensureStickers -> render.buildBookMd emits -fh.png link,
+-- and pre-existing 0-byte derived PNG is regenerated instead of treated as fresh.
+local flip_mem_path = mem_dir .. "/memoria_flip.lua"
+writeFile(flip_mem_path, [[return {
+    ["books"] = {
+        ["flip-book"] = {
+            ["items"] = {
+                {
+                    ["dt"] = "2026-12-28 21:00:00",
+                    ["sticker"] = { ["flip"] = true },
+                },
+            },
+        },
+    },
+}
+]])
+local flip_memoria = Konnotation.loadMemoria({ path = flip_mem_path })
+os.execute('mkdir -p "' .. mem_exp .. '/stickers/reactions"')
+writeFile(mem_exp .. "/stickers/reactions/happy-fh.png", "") -- 0-byte stale file
+local flip_book = {
+    title = "Flip",
+    author = "Tester",
+    annotations = {
+        {
+            text = "Flipped quote",
+            note = "Nice\n[sticker: reactions/happy]",
+            id_seed = "2026-12-28 21:00:00",
+            sort_page = 1,
+        },
+    },
+}
+local regen_called = false
+Konnotation.ensureStickers(flip_book, mem_exp, "stickers", {
+    mode = "image",
+    store = mem_store,
+    memoria = flip_memoria,
+    book_hints = { md5 = "flip-book" },
+    transform_fn = function(_, dst, _, tr)
+        regen_called = tr and tr.flip == true and tr.rot == 0
+        writeFile(dst, "VALID_PNG_BYTES")
+        return true
+    end,
+})
+T.check(regen_called == true,
+    "ensureStickers regenerates stale 0-byte derived PNG")
+local flip_md_obs = render.buildBookMd(flip_book, {
+    markdown_style = "obsidian",
+    konnotation_stickers = "image",
+    highlight_details = "none",
+})
+local flip_md_cm = render.buildBookMd(flip_book, {
+    markdown_style = "commonmark",
+    konnotation_stickers = "image",
+    highlight_details = "none",
+})
+T.check(T.contains(flip_md_obs, '<img src="stickers/reactions/happy-fh.png" width="48" alt="happy">')
+        and not T.contains(flip_md_obs, 'src="stickers/reactions/happy.png"')
+        and T.contains(flip_md_obs, "Nice"),
+    "e2e memoria flip=true -> ensureStickers -> Obsidian Markdown links happy-fh.png")
+T.check(T.contains(flip_md_cm, "![happy](stickers/reactions/happy-fh.png)"),
+    "e2e memoria flip=true -> ensureStickers -> CommonMark Markdown links happy-fh.png")
+
+-- 16. Pixel orientation checks on a 2x3 RGBA grid for mirrorBB and rotateBB (no Y inversion).
+do
+    local function makeBB(w, h, rows)
+        local data = {}
+        local stride = w * 4
+        if rows then
+            for y = 0, h - 1 do
+                for x = 0, w - 1 do
+                    local px = rows[y + 1][x + 1]
+                    for c = 0, 3 do
+                        data[y * stride + x * 4 + c] = px[c + 1]
+                    end
+                end
+            end
+        else
+            for i = 0, w * h * 4 - 1 do
+                data[i] = 0
+            end
+        end
+        return {
+            w = w,
+            h = h,
+            stride = stride,
+            data = data,
+            bb_type = 5,
+            getWidth = function(self) return self.w end,
+            getHeight = function(self) return self.h end,
+            getType = function(self) return self.bb_type end,
+            free = function() end,
+        }
+    end
+    local function readGrid(bb)
+        local out = {}
+        for y = 0, bb:getHeight() - 1 do
+            local r = {}
+            for x = 0, bb:getWidth() - 1 do
+                r[#r + 1] = bb.data[y * bb.stride + x * 4]
+            end
+            out[#out + 1] = r
+        end
+        return out
+    end
+    local function sameGrid(a, b)
+        if #a ~= #b then return false end
+        for y = 1, #a do
+            if #a[y] ~= #b[y] then return false end
+            for x = 1, #a[y] do
+                if a[y][x] ~= b[y][x] then return false end
+            end
+        end
+        return true
+    end
+    local function ptrView(base, offset)
+        return setmetatable({}, {
+            __index = function(_, idx) return base[offset + idx] end,
+            __newindex = function(_, idx, val) base[offset + idx] = val end,
+            __add = function(_, delta) return ptrView(base, offset + delta) end,
+        })
+    end
+    local fake_ffi = {
+        cast = function(_, ptr) return ptrView(ptr, 0) end,
+    }
+    local fake_bb_mod = {
+        new = function(w, h) return makeBB(w, h) end,
+    }
+    local function src2x3()
+        -- Top row: 10 (TL), 20 (TR); Middle: 30 (ML), 40 (MR); Bottom: 50 (BL), 60 (BR).
+        return makeBB(2, 3, {
+            { { 10, 1, 2, 255 }, { 20, 3, 4, 255 } },
+            { { 30, 5, 6, 255 }, { 40, 7, 8, 255 } },
+            { { 50, 9, 10, 200 }, { 60, 11, 12, 128 } },
+        })
+    end
+
+    local b_fh = src2x3()
+    Konnotation._mirrorBB(fake_ffi, b_fh)
+    T.check(sameGrid(readGrid(b_fh), {
+        { 20, 10 },
+        { 40, 30 },
+        { 60, 50 },
+    }) and b_fh.data[2 * b_fh.stride + 0 * 4 + 3] == 128,
+        "mirrorBB swaps X only, keeps top-to-bottom Y order and preserves alpha")
+
+    local b_r90 = Konnotation._rotateBB(fake_ffi, fake_bb_mod, src2x3(), 90)
+    T.check(b_r90:getWidth() == 3 and b_r90:getHeight() == 2
+            and sameGrid(readGrid(b_r90), {
+                { 50, 30, 10 },
+                { 60, 40, 20 },
+            }),
+        "rotateBB 90 rotates clockwise without Y inversion (2x3 -> 3x2)")
+
+    local b_r180 = Konnotation._rotateBB(fake_ffi, fake_bb_mod, src2x3(), 180)
+    T.check(sameGrid(readGrid(b_r180), {
+        { 60, 50 },
+        { 40, 30 },
+        { 20, 10 },
+    }), "rotateBB 180 rotates upright-to-inverted correctly")
+
+    local b_r270 = Konnotation._rotateBB(fake_ffi, fake_bb_mod, src2x3(), 270)
+    T.check(b_r270:getWidth() == 3 and b_r270:getHeight() == 2
+            and sameGrid(readGrid(b_r270), {
+                { 20, 40, 60 },
+                { 10, 30, 50 },
+            }),
+        "rotateBB 270 rotates counter-clockwise 90 deg")
+
+    local b_fv = src2x3()
+    Konnotation._mirrorBB(fake_ffi, b_fv)
+    b_fv = Konnotation._rotateBB(fake_ffi, fake_bb_mod, b_fv, 180)
+    T.check(sameGrid(readGrid(b_fv), {
+        { 50, 60 },
+        { 30, 40 },
+        { 10, 20 },
+    }), "mirrorBB + rotateBB 180 produces exact vertical flip")
+
+    local b_fhr90 = src2x3()
+    Konnotation._mirrorBB(fake_ffi, b_fhr90)
+    b_fhr90 = Konnotation._rotateBB(fake_ffi, fake_bb_mod, b_fhr90, 90)
+    T.check(sameGrid(readGrid(b_fhr90), {
+        { 60, 40, 20 },
+        { 50, 30, 10 },
+    }), "mirrorBB + rotateBB 90 applies flip before clockwise rotation")
+end
+
+-- 17. Regression: match sticker.pos0/pos1 with different anchor item.pos, [1]-normalized XPointers,
+-- 30s dt delta (puzzled-fh-r180.png), and automatic session_cache.memoria invalidation on mtime/size change.
+do
+    local reg_dir = makeTempDir("mem_reg")
+    local reg_data = reg_dir .. "/data"
+    local reg_kn = reg_data .. "/konnotation"
+    local reg_mem = reg_kn .. "/memoria.lua"
+    local reg_src = reg_dir .. "/src"
+    local reg_exp = reg_dir .. "/exp"
+    os.execute('mkdir -p "' .. reg_kn .. '" "' .. reg_src .. '/reactions"')
+    writeFile(reg_src .. "/reactions/puzzled.png", "PUZZLED_PNG")
+
+    -- Exact real-world entry where item.pos is p[19] (page anchor),
+    -- sticker.pos0/pos1 are p[21] (highlight range), and dt is 30s after highlight creation.
+    writeFile(reg_mem, [[return {
+    ["books"] = {
+        ["real-book"] = {
+            ["items"] = {
+                {
+                    ["dt"] = "2026-12-28 21:27:38",
+                    ["pos"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[19]/text()[1].0",
+                    ["sticker"] = {
+                        ["dx"] = 2.6737967914439,
+                        ["dy"] = 0.35093582887701,
+                        ["flip"] = true,
+                        ["pos0"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[21]/text()[1].51",
+                        ["pos1"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[21]/text()[1].59",
+                        ["rot"] = 180,
+                        ["size"] = 2,
+                    },
+                },
+            },
+        },
+    },
+}
+]])
+    local reg_m = Konnotation.loadMemoria({ path = reg_mem })
+    -- Highlight omits [1] indices and has id_seed 30 seconds earlier than memoria dt.
+    local tr_real = Konnotation.findStickerTransform(reg_m, {
+        id_seed = "2026-12-28 21:27:08",
+        pos0 = "/body/DocFragment[6]/body/div/p[21]/text().51",
+        pos1 = "/body/DocFragment[6]/body/div/p[21]/text().59",
+    }, { md5 = "real-book" })
+    T.check(tr_real and tr_real.flip == true and tr_real.rot == 180,
+        "findStickerTransform matches sticker.pos0/pos1 despite different item.pos, [1] diffs, and 30s dt delta")
+
+    local reg_store = Konnotation.loadStickers({
+        bundled_dirs = { reg_src },
+        user_dir = "/tmp/td_kn_no_such_user",
+    })
+    local reg_book = {
+        title = "Real",
+        author = "Tester",
+        annotations = {
+            {
+                text = "Highlight",
+                note = "[sticker: reactions/puzzled]",
+                id_seed = "2026-12-28 21:27:08",
+                pos0 = "/body/DocFragment[6]/body/div/p[21]/text().51",
+                pos1 = "/body/DocFragment[6]/body/div/p[21]/text().59",
+                sort_page = 1,
+            },
+        },
+    }
+    Konnotation.ensureStickers(reg_book, reg_exp, "stickers", {
+        mode = "image",
+        store = reg_store,
+        memoria = reg_m,
+        book_hints = { md5 = "real-book" },
+        transform_fn = function(_, dst)
+            writeFile(dst, "FLIPPED_180_PNG")
+            return true
+        end,
+    })
+    T.check(reg_book.annotations[1].stickers
+            and reg_book.annotations[1].stickers[1].rel_path == "stickers/reactions/puzzled-fh-r180.png",
+        "ensureStickers generates puzzled-fh-r180.png for real-world memoria match")
+
+    -- Session cache invalidates automatically when memoria.lua mtime/size changes.
+    local DataStorage = require("datastorage")
+    local orig_data_dir = DataStorage.data_dir
+    local prev_lfs = package.loaded["libs/libkoreader-lfs"]
+    local fake_mtime, fake_size = 1000, 120
+    package.loaded["libs/libkoreader-lfs"] = {
+        attributes = function(p, field)
+            if p == reg_mem then
+                local attr = { mode = "file", modification = fake_mtime, size = fake_size }
+                return field and attr[field] or attr
+            end
+            return prev_lfs and prev_lfs.attributes(p, field) or nil
+        end,
+    }
+    DataStorage.data_dir = reg_data
+    Konnotation.setExportSession(true)
+    local m1 = Konnotation.loadMemoria()
+    local tr_m1 = Konnotation.findStickerTransform(m1, {
+        id_seed = "2026-12-28 21:27:08",
+        pos0 = "/body/DocFragment[6]/body/div/p[21]/text().51",
+        pos1 = "/body/DocFragment[6]/body/div/p[21]/text().59",
+    }, { md5 = "real-book" })
+    T.check(tr_m1 and tr_m1.flip == true and tr_m1.rot == 180,
+        "loadMemoria caches initial memoria.lua inside active session")
+
+    -- Update file on disk and bump mtime/size without closing export session.
+    writeFile(reg_mem, [[return {
+    ["books"] = {
+        ["real-book"] = {
+            ["items"] = {
+                {
+                    ["dt"] = "2026-12-28 21:28:10",
+                    ["pos"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[19]/text()[1].0",
+                    ["sticker"] = {
+                        ["flip"] = false,
+                        ["pos0"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[21]/text()[1].51",
+                        ["pos1"] = "/body[1]/DocFragment[6]/body[1]/div[1]/p[21]/text()[1].59",
+                        ["rot"] = 90,
+                    },
+                },
+            },
+        },
+    },
+}
+]])
+    fake_mtime, fake_size = 1005, 160
+    local m2 = Konnotation.loadMemoria()
+    local tr_m2 = Konnotation.findStickerTransform(m2, {
+        id_seed = "2026-12-28 21:27:08",
+        pos0 = "/body/DocFragment[6]/body/div/p[21]/text().51",
+        pos1 = "/body/DocFragment[6]/body/div/p[21]/text().59",
+    }, { md5 = "real-book" })
+    T.check(tr_m2 and tr_m2.flip == false and tr_m2.rot == 90,
+        "loadMemoria reloads automatically when memoria.lua mtime/size changes")
+
+    -- Live in-RAM KOnnotation._memory overrides stale on-disk memoria.lua without closing the book.
+    local prev_readerui = package.loaded["apps/reader/readerui"]
+    local live_books = {
+        ["real-book"] = {
+            items = {
+                {
+                    dt = "2026-12-28 21:29:00",
+                    pos = "/body[1]/DocFragment[6]/body[1]/div[1]/p[19]/text()[1].0",
+                    sticker = {
+                        flip = true,
+                        pos0 = "/body[1]/DocFragment[6]/body[1]/div[1]/p[21]/text()[1].51",
+                        pos1 = "/body[1]/DocFragment[6]/body[1]/div[1]/p[21]/text()[1].59",
+                        rot = 270,
+                    },
+                },
+            },
+        },
+    }
+    package.loaded["apps/reader/readerui"] = {
+        instance = {
+            konnotation = {
+                _memory = {
+                    settings = {
+                        data = { books = live_books },
+                    },
+                },
+            },
+        },
+    }
+    local m_live = Konnotation.loadMemoria()
+    local tr_live = Konnotation.findStickerTransform(m_live, {
+        id_seed = "2026-12-28 21:27:08",
+        pos0 = "/body/DocFragment[6]/body/div/p[21]/text().51",
+        pos1 = "/body/DocFragment[6]/body/div/p[21]/text().59",
+    }, { md5 = "real-book" })
+    T.check(tr_live and tr_live.flip == true and tr_live.rot == 270,
+        "loadMemoria prefers live ReaderUI.instance.konnotation._memory over disk")
+
+    -- Mutate live RAM state inside the same active export session (no cache staleness).
+    live_books["real-book"].items[1].sticker.flip = false
+    live_books["real-book"].items[1].sticker.rot = 180
+    local live_book_exp = {
+        title = "Live",
+        author = "Tester",
+        annotations = {
+            {
+                text = "Live highlight",
+                note = "[sticker: reactions/puzzled]",
+                id_seed = "2026-12-28 21:27:08",
+                pos0 = "/body/DocFragment[6]/body/div/p[21]/text().51",
+                pos1 = "/body/DocFragment[6]/body/div/p[21]/text().59",
+                sort_page = 1,
+            },
+        },
+    }
+    Konnotation.ensureStickers(live_book_exp, reg_exp, "stickers", {
+        mode = "image",
+        store = reg_store,
+        memoria = Konnotation.loadMemoria(),
+        book_hints = { md5 = "real-book" },
+        transform_fn = function(_, dst)
+            writeFile(dst, "LIVE_R180_PNG")
+            return true
+        end,
+    })
+    T.check(live_book_exp.annotations[1].stickers
+            and live_book_exp.annotations[1].stickers[1].rel_path == "stickers/reactions/puzzled-r180.png",
+        "ensureStickers uses live in-RAM transform immediately without stale session cache")
+
+    -- Also works via explicit ui with :readSetting("books") and widget array fallback.
+    local ui_read = {
+        {
+            name = "konnotation",
+            _memory = {
+                settings = {
+                    readSetting = function(_, key)
+                        if key == "books" then return live_books end
+                        return nil
+                    end,
+                },
+            },
+        },
+    }
+    local m_ui = Konnotation.loadMemoria({ ui = ui_read })
+    local tr_ui = Konnotation.findStickerTransform(m_ui, {
+        pos0 = "/body/DocFragment[6]/body/div/p[21]/text().51",
+        pos1 = "/body/DocFragment[6]/body/div/p[21]/text().59",
+    }, { md5 = "real-book" })
+    T.check(tr_ui and tr_ui.flip == false and tr_ui.rot == 180,
+        "loadMemoria supports explicit ui widget array and settings:readSetting('books')")
+
+    package.loaded["apps/reader/readerui"] = prev_readerui
+    Konnotation.setExportSession(false)
+    DataStorage.data_dir = orig_data_dir
+    package.loaded["libs/libkoreader-lfs"] = prev_lfs
+    os.execute('rm -rf "' .. reg_dir .. '"')
+end
+
+os.execute('rm -rf "' .. mem_dir .. '" "' .. mem_exp .. '" "' .. mem_src .. '"')
 
 T.finish("test_konnotation")

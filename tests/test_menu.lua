@@ -649,10 +649,14 @@ do
         "5n: refreshMenuPlacement moves Tomedown back inside Tools tab when topbar_icon is turned off")
 end
 
--- 6. KOnnotation sticker controls appear only when Konnotation.isAvailable() is true.
+-- 6. KOnnotation sticker controls appear only when konnotation.koplugin is installed and active.
 do
     local Konnotation = require("tomedown_konnotation")
-    local orig_avail = Konnotation.isAvailable
+    local orig_data_dir = DataStorage.data_dir
+    local orig_disabled = store.plugins_disabled
+    local fake_data = WORK .. "/kn_data"
+    local plugin_dir = fake_data .. "/plugins/konnotation.koplugin"
+
     local function findDeep(rows, pattern, visited)
         visited = visited or {}
         if type(rows) ~= "table" or visited[rows] then return nil end
@@ -677,28 +681,59 @@ do
         return nil
     end
 
-    Konnotation.isAvailable = function() return false end
-    local p_off = makePlugin({ document = { file = EPUB_FILE } })
-    local root_off = {}
-    p_off:addToMainMenu(root_off)
-    local items_off = root_off.tomedown.sub_item_table
-        or (root_off.tomedown.sub_item_table_func and root_off.tomedown.sub_item_table_func()) or {}
-    local has_stk_off = findDeep(items_off, "Stickers folder") ~= nil
-        or findDeep(items_off, "KOnnotation stickers") ~= nil
-    T.check(not has_stk_off, "6a: hides KOnnotation sticker rows when unavailable")
+    local function buildMenus()
+        local p = makePlugin({ document = { file = EPUB_FILE } })
+        local root = {}
+        p:addToMainMenu(root)
+        local items = root.tomedown.sub_item_table
+            or (root.tomedown.sub_item_table_func and root.tomedown.sub_item_table_func()) or {}
+        local book_style = {}
+        p:genBookStyleMenu(EPUB_FILE, book_style)
+        return items, book_style
+    end
 
-    Konnotation.isAvailable = function() return true end
-    local p_on = makePlugin({ document = { file = EPUB_FILE } })
-    local root_on = {}
-    p_on:addToMainMenu(root_on)
-    local items_on = root_on.tomedown.sub_item_table
-        or (root_on.tomedown.sub_item_table_func and root_on.tomedown.sub_item_table_func()) or {}
-    local folder_item = findDeep(items_on, "Stickers folder")
-    local mode_item = findDeep(items_on, "KOnnotation stickers")
-    T.check(folder_item ~= nil and mode_item ~= nil,
-        "6b: shows Stickers folder and KOnnotation stickers rows when available")
+    -- Case 6a: absent plugin with leftover presets/figurinhas -> hidden globally and per book.
+    util.makePath(fake_data .. "/konnotation/presets")
+    util.makePath(fake_data .. "/konnotation/figurinhas/pack")
+    util.makePath(plugin_dir) -- empty dir without _meta.lua or main.lua
+    writeBytes(fake_data .. "/konnotation/presets/p.json", "{}")
+    writeBytes(fake_data .. "/konnotation/figurinhas/pack/a.png", "PNG")
+    DataStorage.data_dir = fake_data
+    store.plugins_disabled = nil
+    Konnotation.setExportSession(false)
+    T.check(Konnotation.isAvailable() == false,
+        "6a: isAvailable is false without _meta.lua/main.lua even if presets/stickers remain")
+    local items_off, book_off = buildMenus()
+    T.check(findDeep(items_off, "Stickers folder") == nil
+            and findDeep(items_off, "KOnnotation stickers") == nil
+            and findDeep(book_off, "KOnnotation stickers") == nil,
+        "6a: hides KOnnotation sticker rows globally and per book when plugin is absent")
 
-    Konnotation.isAvailable = orig_avail
+    -- Case 6b: installed and active -> visible globally and per book.
+    writeBytes(plugin_dir .. "/_meta.lua", 'return { fullname = "KOnnotation" }\n')
+    Konnotation.setExportSession(false)
+    T.check(Konnotation.isAvailable() == true,
+        "6b: isAvailable is true when konnotation.koplugin is installed and active")
+    local items_on, book_on = buildMenus()
+    T.check(findDeep(items_on, "Stickers folder") ~= nil
+            and findDeep(items_on, "KOnnotation stickers") ~= nil
+            and findDeep(book_on, "KOnnotation stickers") ~= nil,
+        "6b: shows Stickers folder and KOnnotation stickers rows when plugin is active")
+
+    -- Case 6c: installed but disabled in plugins_disabled -> hidden globally and per book.
+    store.plugins_disabled = { konnotation = true }
+    Konnotation.setExportSession(false)
+    T.check(Konnotation.isAvailable() == false,
+        "6c: isAvailable is false when konnotation is disabled in plugins_disabled")
+    local items_dis, book_dis = buildMenus()
+    T.check(findDeep(items_dis, "Stickers folder") == nil
+            and findDeep(items_dis, "KOnnotation stickers") == nil
+            and findDeep(book_dis, "KOnnotation stickers") == nil,
+        "6c: hides KOnnotation sticker rows globally and per book when plugin is disabled")
+
+    DataStorage.data_dir = orig_data_dir
+    store.plugins_disabled = orig_disabled
+    Konnotation.setExportSession(false)
 end
 
 UIManager.show = orig_show
