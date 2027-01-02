@@ -1346,92 +1346,144 @@ local function openRenderedReflowDoc(file, ds)
                 temp_doc._document:setIntProperty("crengine.cache.filesize.min", 0x7FFFFFFF)
             end)
         end
-        if ds and type(ds.readSetting) == "function" then
-            local sw, sh = detectScreenSize(nil, nil)
-            if sw and sh and type(temp_doc.setViewDimen) == "function" then
-                pcall(temp_doc.setViewDimen, temp_doc, { w = sw, h = sh })
-            end
-            local dom_v = ds:readSetting("cre_dom_version")
-            if dom_v and type(temp_doc.requestDomVersion) == "function" then
-                pcall(temp_doc.requestDomVersion, temp_doc, dom_v)
-            end
-            local fface = ds:readSetting("font_face")
-            if type(fface) == "string" and fface ~= "" and type(temp_doc.setFontFace) == "function" then
-                pcall(temp_doc.setFontFace, temp_doc, fface)
-            end
-            local fsize = tonumber(ds:readSetting("font_size"))
-            if fsize and fsize > 0 and type(temp_doc.setFontSize) == "function" then
-                local ok_dev, Device = pcall(require, "device")
-                if ok_dev and Device and Device.screen and type(Device.screen.scaleBySize) == "function" then
-                    local ok_s, scaled = pcall(Device.screen.scaleBySize, Device.screen, fsize)
-                    if ok_s and tonumber(scaled) then fsize = tonumber(scaled) end
+        local has_ds = ds and type(ds.readSetting) == "function"
+        local has_gs = G_reader_settings and type(G_reader_settings.readSetting) == "function"
+        local function readOpt(key, global_key)
+            if has_ds then
+                local v = ds:readSetting(key)
+                if v ~= nil then
+                    return v
                 end
-                pcall(temp_doc.setFontSize, temp_doc, fsize)
             end
-            local h_margins = ds:readSetting("copt_h_page_margins")
-            local t_margin = tonumber(ds:readSetting("copt_t_page_margin"))
-            local b_margin = tonumber(ds:readSetting("copt_b_page_margin"))
-            if type(h_margins) == "table" and h_margins[1] and h_margins[2]
-                    and t_margin and b_margin and type(temp_doc.setPageMargins) == "function" then
-                pcall(temp_doc.setPageMargins, temp_doc, h_margins[1], t_margin, h_margins[2], b_margin)
+            if has_gs then
+                return G_reader_settings:readSetting(global_key or key)
             end
-            local lspace = tonumber(ds:readSetting("copt_line_spacing"))
-            if lspace and lspace > 0 and type(temp_doc.setInterlineSpacePercent) == "function" then
-                pcall(temp_doc.setInterlineSpacePercent, temp_doc, lspace)
+            return nil
+        end
+        local ok_dev, Device = pcall(require, "device")
+        local screen = ok_dev and Device and Device.screen or nil
+        local function scaleSize(val)
+            if screen and type(screen.scaleBySize) == "function" then
+                local ok_s, scaled = pcall(screen.scaleBySize, screen, val)
+                if ok_s and tonumber(scaled) then
+                    return tonumber(scaled)
+                end
             end
-            local emb_css = ds:readSetting("copt_embedded_css")
-            if emb_css ~= nil and type(temp_doc.setEmbeddedStyleSheet) == "function" then
-                pcall(temp_doc.setEmbeddedStyleSheet, temp_doc, emb_css)
-            end
-            local emb_fonts = ds:readSetting("copt_embedded_fonts")
-            if emb_fonts ~= nil and type(temp_doc.setEmbeddedFonts) == "function" then
-                pcall(temp_doc.setEmbeddedFonts, temp_doc, emb_fonts)
-            end
-            local vmode = ds:readSetting("copt_view_mode")
-            if vmode ~= nil and type(temp_doc.setViewMode) == "function" then
-                local mode_val = (vmode == 0 or vmode == "scroll") and (temp_doc.SCROLL_VIEW_MODE or "scroll")
-                    or (temp_doc.PAGE_VIEW_MODE or "page")
-                pcall(temp_doc.setViewMode, temp_doc, mode_val)
-            end
-            local vpages = tonumber(ds:readSetting("copt_visible_pages"))
-            if vpages and vpages > 0 and type(temp_doc.setVisiblePageCount) == "function" then
-                pcall(temp_doc.setVisiblePageCount, temp_doc, vpages)
-            end
-            local render_dpi = tonumber(ds:readSetting("copt_render_dpi"))
-            if render_dpi and render_dpi > 0 and type(temp_doc.setRenderDPI) == "function" then
-                pcall(temp_doc.setRenderDPI, temp_doc, render_dpi)
-            end
-            local blk_mode = ds:readSetting("copt_block_rendering_mode")
-            if blk_mode ~= nil and type(temp_doc.setBlockRenderingFlags) == "function" then
-                pcall(temp_doc.setBlockRenderingFlags, temp_doc, blk_mode)
-            end
-            local fweight = tonumber(ds:readSetting("copt_font_base_weight"))
-            if fweight ~= nil and type(temp_doc.setFontBaseWeight) == "function" then
-                pcall(temp_doc.setFontBaseWeight, temp_doc, fweight)
-            end
-            local fhint = ds:readSetting("copt_font_hinting")
-            if fhint ~= nil and type(temp_doc.setFontHinting) == "function" then
-                pcall(temp_doc.setFontHinting, temp_doc, fhint)
-            end
-            local fkern = ds:readSetting("copt_font_kerning")
-            if fkern ~= nil and type(temp_doc.setFontKerning) == "function" then
-                pcall(temp_doc.setFontKerning, temp_doc, fkern)
-            end
-            local wsp = tonumber(ds:readSetting("copt_word_spacing"))
-            if wsp ~= nil and type(temp_doc.setWordSpacing) == "function" then
-                pcall(temp_doc.setWordSpacing, temp_doc, wsp)
-            end
-            local wexp = tonumber(ds:readSetting("copt_word_expansion"))
-            if wexp ~= nil and type(temp_doc.setWordExpansion) == "function" then
-                pcall(temp_doc.setWordExpansion, temp_doc, wexp)
-            end
-            local tweaks = ds:readSetting("copt_style_tweaks")
-            if tweaks == nil then
-                tweaks = ds:readSetting("style_tweaks_in_dispatcher")
-            end
-            if type(tweaks) == "string" and tweaks ~= "" and type(temp_doc.setStyleSheet) == "function" then
-                pcall(temp_doc.setStyleSheet, temp_doc, tweaks)
-            end
+            return val
+        end
+        local sw, sh = detectScreenSize(nil, nil)
+        if sw and sh and type(temp_doc.setViewDimen) == "function" then
+            pcall(temp_doc.setViewDimen, temp_doc, { w = sw, h = sh })
+        end
+        local dom_v = has_ds and ds:readSetting("cre_dom_version") or nil
+        if dom_v and type(temp_doc.requestDomVersion) == "function" then
+            pcall(temp_doc.requestDomVersion, temp_doc, dom_v)
+        end
+        local css_key = temp_doc.is_fb2 and "copt_fb2_css" or "copt_css"
+        local css = readOpt("css", css_key)
+        if type(css) ~= "string" or css == "" then
+            css = temp_doc.default_css
+        end
+        if type(css) == "string" and css ~= "" and type(temp_doc.setStyleSheet) == "function" then
+            pcall(temp_doc.setStyleSheet, temp_doc, css)
+        end
+        local fface = readOpt("font_face", "cre_font")
+        if type(fface) == "string" and fface ~= "" and type(temp_doc.setFontFace) == "function" then
+            pcall(temp_doc.setFontFace, temp_doc, fface)
+        end
+        local hfont = (has_gs and G_reader_settings:readSetting("header_font")) or temp_doc.header_font
+        if type(hfont) == "string" and hfont ~= "" and type(temp_doc.setHeaderFont) == "function" then
+            pcall(temp_doc.setHeaderFont, temp_doc, hfont)
+        end
+        local fsize = tonumber(readOpt("copt_font_size"))
+        if fsize and fsize > 0 and type(temp_doc.setFontSize) == "function" then
+            pcall(temp_doc.setFontSize, temp_doc, scaleSize(fsize))
+        end
+        local h_margins = readOpt("copt_h_page_margins")
+        local t_margin = tonumber(readOpt("copt_t_page_margin"))
+        local b_margin = tonumber(readOpt("copt_b_page_margin"))
+        if type(h_margins) == "table" and tonumber(h_margins[1]) and tonumber(h_margins[2])
+                and t_margin and b_margin and type(temp_doc.setPageMargins) == "function" then
+            pcall(temp_doc.setPageMargins, temp_doc,
+                scaleSize(tonumber(h_margins[1])), scaleSize(t_margin),
+                scaleSize(tonumber(h_margins[2])), scaleSize(b_margin))
+        end
+        local lspace = tonumber(readOpt("copt_line_spacing"))
+        if lspace and lspace > 0 and type(temp_doc.setInterlineSpacePercent) == "function" then
+            pcall(temp_doc.setInterlineSpacePercent, temp_doc, lspace)
+        end
+        local emb_css = readOpt("copt_embedded_css")
+        if emb_css ~= nil and type(temp_doc.setEmbeddedStyleSheet) == "function" then
+            pcall(temp_doc.setEmbeddedStyleSheet, temp_doc, emb_css)
+        end
+        local emb_fonts = readOpt("copt_embedded_fonts")
+        if emb_fonts ~= nil and type(temp_doc.setEmbeddedFonts) == "function" then
+            pcall(temp_doc.setEmbeddedFonts, temp_doc, emb_fonts)
+        end
+        local vmode = readOpt("copt_view_mode")
+        if vmode ~= nil and type(temp_doc.setViewMode) == "function" then
+            -- creoptions: 0 = "page", 1 = "scroll"
+            local mode_val = (vmode == 1 or vmode == "scroll") and "scroll" or "page"
+            pcall(temp_doc.setViewMode, temp_doc, mode_val)
+        end
+        local vpages = tonumber(readOpt("copt_visible_pages"))
+        if vpages and vpages > 0 and type(temp_doc.setVisiblePageCount) == "function" then
+            pcall(temp_doc.setVisiblePageCount, temp_doc, vpages)
+        end
+        local render_dpi = tonumber(readOpt("copt_render_dpi"))
+        if render_dpi and render_dpi > 0 and type(temp_doc.setRenderDPI) == "function" then
+            pcall(temp_doc.setRenderDPI, temp_doc, render_dpi)
+        end
+        local blk_mode = tonumber(readOpt("copt_block_rendering_mode"))
+        if blk_mode == nil and has_ds
+                and ds:readSetting("last_xpointer") ~= nil
+                and ds:readSetting("docsettings_reset_done") == nil then
+            blk_mode = 0
+        end
+        if blk_mode ~= nil and type(temp_doc.setBlockRenderingFlags) == "function" then
+            -- Matches ReaderTypeset BLOCK_RENDERING_FLAGS (0=legacy, 1=flat, 2=book, 3=web)
+            local block_flags = {
+                [0] = 0x00000000,
+                [1] = 0x03030031,
+                [2] = 0x03375131,
+                [3] = 0x7FFFFFFF,
+            }
+            local idx = math.max(0, math.min(3, math.floor(blk_mode)))
+            pcall(temp_doc.setBlockRenderingFlags, temp_doc, block_flags[idx])
+        end
+        local fweight = tonumber(readOpt("copt_font_base_weight"))
+        if fweight ~= nil and type(temp_doc.setFontBaseWeight) == "function" then
+            pcall(temp_doc.setFontBaseWeight, temp_doc, fweight)
+        end
+        local fhint = readOpt("copt_font_hinting")
+        if fhint ~= nil and type(temp_doc.setFontHinting) == "function" then
+            pcall(temp_doc.setFontHinting, temp_doc, fhint)
+        end
+        local fkern = readOpt("copt_font_kerning")
+        if fkern ~= nil and type(temp_doc.setFontKerning) == "function" then
+            pcall(temp_doc.setFontKerning, temp_doc, fkern)
+        end
+        if type(temp_doc.setFontFractionalPositioning) == "function" then
+            local frac = has_gs and tonumber(G_reader_settings:readSetting("cre_font_fractional_positioning")) or nil
+            pcall(temp_doc.setFontFractionalPositioning, temp_doc, frac or 2)
+        end
+        local wsp = readOpt("copt_word_spacing")
+        if type(wsp) == "table" and tonumber(wsp[1]) and tonumber(wsp[2])
+                and type(temp_doc.setWordSpacing) == "function" then
+            pcall(temp_doc.setWordSpacing, temp_doc, { tonumber(wsp[1]), tonumber(wsp[2]) })
+        end
+        local wexp = tonumber(readOpt("copt_word_expansion"))
+        if wexp ~= nil and type(temp_doc.setWordExpansion) == "function" then
+            pcall(temp_doc.setWordExpansion, temp_doc, wexp)
+        end
+        local cjk_scale = tonumber(readOpt("copt_cjk_width_scaling"))
+        if cjk_scale ~= nil and type(temp_doc.setCJKWidthScaling) == "function" then
+            pcall(temp_doc.setCJKWidthScaling, temp_doc, cjk_scale)
+        end
+        if type(temp_doc.setStatusLineProp) == "function" then
+            -- creoptions: 0 = header enabled, 1 = disabled (default 1)
+            local status_line = tonumber(readOpt("copt_status_line"))
+            pcall(temp_doc.setStatusLineProp, temp_doc, status_line ~= nil and status_line or 1)
         end
         local ok_ld, loaded = pcall(temp_doc.loadDocument, temp_doc, true)
         if not (ok_ld and loaded == true) then

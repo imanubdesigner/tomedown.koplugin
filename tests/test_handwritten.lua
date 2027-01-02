@@ -4248,6 +4248,140 @@ do
             and allocs[1] and allocs[1].freed == true,
         "5g: SCROLL_VIEW_MODE, saved_xp, and page_bb restored even when drawCurrentPage errors")
 
+    -- 5h. Offline EPUB (openRenderedReflowDoc): copt_* keys, scaled margins, block flags, view_mode, word_spacing, CSS, status_line
+    local captured = {}
+    local saved_ds_open = DocSettings.open
+    local saved_dev_l = package.loaded["device"]
+    local saved_gs_read = G_reader_settings.readSetting
+    local mock_ds_map = {
+        copt_h_page_margins = { 12, 16 },
+        copt_b_page_margin = 14,
+        copt_line_spacing = 120,
+        copt_view_mode = 0,
+        copt_block_rendering_mode = 3,
+        copt_word_spacing = { 90, 75 },
+        copt_status_line = 0,
+        copt_cjk_width_scaling = 95,
+    }
+    local mock_gs_map = {
+        cre_font = "Bookerly",
+        header_font = "Inter",
+        copt_font_size = 20,
+        copt_t_page_margin = 10,
+        copt_css = "./data/epub.css",
+        cre_font_fractional_positioning = 3,
+    }
+    DocSettings.open = function()
+        return {
+            readSetting = function(__, k) return mock_ds_map[k] end,
+        }
+    end
+    G_reader_settings.readSetting = function(__, k, def)
+        if mock_gs_map[k] ~= nil then return mock_gs_map[k] end
+        return def
+    end
+    package.loaded["device"] = {
+        screen = {
+            scaleBySize = function(__, v) return v * 2 end,
+            isColorScreen = function() return false end,
+        },
+    }
+    package.loaded["document/documentregistry"] = {
+        openDocument = function()
+            return {
+                default_css = "./data/default.css",
+                header_font = "Noto Sans",
+                been_rendered = false,
+                render_color = false,
+                _document = {
+                    setIntProperty = function() end,
+                    drawCurrentPage = function() end,
+                },
+                loadDocument = function() return true end,
+                render = function(self) self.been_rendered = true end,
+                getToc = function() return { { title = "Ch 1", page = 1 } } end,
+                getPageCount = function() return 5 end,
+                getScreenWidth = function() return 1200 end,
+                getScreenHeight = function() return 1600 end,
+                gotoPage = function() end,
+                close = function() end,
+                setViewDimen = function(__, d) captured.dimen = d end,
+                setStyleSheet = function(__, css, extra) captured.css = { css, extra } end,
+                setFontFace = function(__, f) captured.font_face = f end,
+                setHeaderFont = function(__, f) captured.header_font = f end,
+                setFontSize = function(__, s) captured.font_size = s end,
+                setPageMargins = function(__, l, t, r, b) captured.margins = { l, t, r, b } end,
+                setInterlineSpacePercent = function(__, v) captured.lspace = v end,
+                setViewMode = function(__, m) captured.view_mode = m end,
+                setBlockRenderingFlags = function(__, f) captured.blk_flags = f end,
+                setFontFractionalPositioning = function(__, v) captured.frac = v end,
+                setWordSpacing = function(__, v) captured.wsp = v end,
+                setCJKWidthScaling = function(__, v) captured.cjk = v end,
+                setStatusLineProp = function(__, v) captured.status_line = v end,
+            }
+        end,
+    }
+    Handwritten.ensureDrawings({
+        file = epub_path,
+        base = "Book",
+        annotations = {
+            {
+                handwritten = true,
+                drawing_id = "ink-offline",
+                drawing_ext = "svg",
+                drawing_strokes = {
+                    { points = { { x = 40, y = 40 }, { x = 160, y = 80 } }, width = 2, color = "#000000" },
+                },
+                snippet_src = { kind = "cre", page = 1, sw = 1200, sh = 1600 },
+            },
+        },
+    }, snip_vault, "drawings", {
+        page_snippet = true,
+        file = epub_path,
+        force = true,
+    })
+    T.check(captured.font_size == 40 and captured.font_face == "Bookerly" and captured.header_font == "Inter",
+        "5h: offline EPUB reads copt_font_size (scaled) and falls back to cre_font/header_font")
+    T.check(captured.margins and captured.margins[1] == 24 and captured.margins[2] == 20
+            and captured.margins[3] == 32 and captured.margins[4] == 28,
+        "5h: offline EPUB scales all four page margins via Screen:scaleBySize")
+    T.check(captured.blk_flags == 0x7FFFFFFF and captured.view_mode == "page",
+        "5h: offline EPUB maps block_rendering_mode=3 to 0x7FFFFFFF and view_mode=0 to 'page'")
+    T.check(captured.wsp and captured.wsp[1] == 90 and captured.wsp[2] == 75
+            and captured.cjk == 95 and captured.frac == 3 and captured.status_line == 0
+            and captured.css and captured.css[1] == "./data/epub.css" and captured.css[2] == nil,
+        "5h: offline EPUB passes word_spacing table, cjk, fractional pos, status_line=0, and css file")
+
+    -- Verify scroll mode (1) and legacy last_xpointer fallback (0)
+    captured = {}
+    mock_ds_map.copt_view_mode = 1
+    mock_ds_map.copt_block_rendering_mode = nil
+    mock_ds_map.last_xpointer = "/body/p[1]"
+    Handwritten.ensureDrawings({
+        file = epub_path,
+        base = "Book",
+        annotations = {
+            {
+                handwritten = true,
+                drawing_id = "ink-offline-2",
+                drawing_ext = "svg",
+                drawing_strokes = {
+                    { points = { { x = 40, y = 40 }, { x = 160, y = 80 } }, width = 2, color = "#000000" },
+                },
+                snippet_src = { kind = "cre", page = 1, sw = 1200, sh = 1600 },
+            },
+        },
+    }, snip_vault, "drawings", {
+        page_snippet = true,
+        file = epub_path,
+        force = true,
+    })
+    T.check(captured.view_mode == "scroll" and captured.blk_flags == 0,
+        "5h: offline EPUB maps view_mode=1 to 'scroll' and legacy last_xpointer book to flags=0")
+
+    DocSettings.open = saved_ds_open
+    G_reader_settings.readSetting = saved_gs_read
+    package.loaded["device"] = saved_dev_l
     package.loaded["ffi/blitbuffer"] = saved_bb
     package.loaded["ffi/drawcontext"] = saved_dc
     package.loaded["ui/renderimage"] = saved_ri
