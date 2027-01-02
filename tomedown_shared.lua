@@ -1064,6 +1064,36 @@ local function sanitizeFrontmatterOrder(raw)
     return #out > 0 and out or nil
 end
 
+local function isDefaultFrontmatterOrder(order)
+    if type(order) ~= "table" or #order ~= #M.DEFAULT_FRONTMATTER_ORDER then
+        return false
+    end
+    for i, key in ipairs(M.DEFAULT_FRONTMATTER_ORDER) do
+        if order[i] ~= key then
+            return false
+        end
+    end
+    return true
+end
+
+local function normalizeFrontmatterOrder(raw)
+    local sanitized = sanitizeFrontmatterOrder(raw) or {}
+    local out, seen = {}, {}
+    for __, k in ipairs(sanitized) do
+        if not seen[k] then
+            seen[k] = true
+            out[#out + 1] = k
+        end
+    end
+    for __, k in ipairs(M.DEFAULT_FRONTMATTER_ORDER) do
+        if not seen[k] then
+            seen[k] = true
+            out[#out + 1] = k
+        end
+    end
+    return out
+end
+
 function M.getFrontmatterOrder(file)
     if file then
         local override = getBookStyleOverride(file, "fm_order")
@@ -1080,8 +1110,38 @@ function M.setFrontmatterOrder(raw, file)
         setBookStyleOverride(file, "fm_order", clean)
         return clean
     end
+    if clean and isDefaultFrontmatterOrder(clean) then
+        setSetting("fm_order", nil)
+        return nil
+    end
     setSetting("fm_order", clean)
     return clean
+end
+
+function M.moveFrontmatterKey(key, direction, file)
+    local order = normalizeFrontmatterOrder(M.getFrontmatterOrder(file))
+    if type(key) ~= "string" then
+        return order, nil
+    end
+    local lk = key:lower()
+    local pos
+    for i, k in ipairs(order) do
+        if k == lk then
+            pos = i
+            break
+        end
+    end
+    if not pos then
+        return order, nil
+    end
+    local target = math.floor(pos + (tonumber(direction) or 0))
+    if target < 1 or target > #order or target == pos then
+        return order, pos
+    end
+    table.remove(order, pos)
+    table.insert(order, target, lk)
+    M.setFrontmatterOrder(order, file)
+    return order, target
 end
 
 local function splitCustomPairs(line)
@@ -2341,6 +2401,8 @@ M.FRONTMATTER_HIDEABLE_KEYS = FRONTMATTER_HIDEABLE_KEYS
 M.getFrontmatterHidden = getFrontmatterHidden
 M.isFrontmatterKeyEnabled = isFrontmatterKeyEnabled
 M.sanitizeFrontmatterOrder = sanitizeFrontmatterOrder
+M.isDefaultFrontmatterOrder = isDefaultFrontmatterOrder
+M.normalizeFrontmatterOrder = normalizeFrontmatterOrder
 M.DEFAULT_INDEX_SECTIONS_ORDER = DEFAULT_INDEX_SECTIONS_ORDER
 M.normalizeIndexSectionsOrder = normalizeIndexSectionsOrder
 M.parseCustomFields = parseCustomFields

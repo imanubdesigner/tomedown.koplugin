@@ -272,7 +272,7 @@ function ReorderPopup:buildRow(row, row_y)
     local gutter = S(4)
 
     local locked = row.locked == true
-    local checked = locked or (row.checked == true)
+    local checked = locked and (row.checked ~= false) or (row.checked == true)
     local tap_x = self.pad + check_col_w + gutter
     local label_w = math.max(S(40), self.inner_w - check_col_w - gutter - 2 * arrow_w - S(6))
     local label_color = checked and black or dark_gray

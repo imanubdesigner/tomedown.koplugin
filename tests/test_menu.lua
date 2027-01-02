@@ -384,13 +384,44 @@ do
             and shared.getSetting("exports", {})[PDF_FILE].hash == "h_b2",
         "3e: unchecking a key per book creates a book override and invalidates only that book's hash")
 
-    -- Edit per-book frontmatter key order
-    local order_dlg = p:editFrontmatterOrder(book_tm, EPUB_FILE)
-    order_dlg.getInputText = function() return "title, author, tags, status" end
-    order_dlg.buttons[2][1].callback()
+    -- Edit per-book frontmatter key order via ReorderPopup
+    local order_pop = p:editFrontmatterOrder(book_tm, EPUB_FILE)
+    local function findPopRow(pop, id)
+        for idx, r in ipairs(pop._rows) do
+            if r.id == id then
+                return r, idx
+            end
+        end
+    end
+    T.check(order_pop ~= nil and #order_pop._rows == #shared.DEFAULT_FRONTMATTER_ORDER,
+        "3f: editFrontmatterOrder opens ReorderPopup with all default frontmatter keys")
+    local pop_title = findPopRow(order_pop, "title")
+    local pop_author = findPopRow(order_pop, "author")
+    local pop_tags = findPopRow(order_pop, "tags")
+    local pop_sidx = findPopRow(order_pop, "series_index")
+    T.check(pop_title and pop_title.locked and pop_title.checked
+            and pop_author and pop_author.locked and pop_author.checked
+            and pop_tags and pop_tags.locked and pop_tags.checked
+            and pop_sidx and pop_sidx.locked and pop_sidx.checked,
+        "3f: title, author, tags, and series_index start locked and checked")
+    pop_tags.on_top(order_pop)
+    local pop_status = findPopRow(order_pop, "status")
+    pop_status.on_top(order_pop)
+    pop_status.on_down(order_pop)
     local ord = shared.getFrontmatterOrder(EPUB_FILE)
-    T.check(ord and ord[1] == "title" and ord[3] == "tags" and ord[4] == "status",
-        "3f: editFrontmatterOrder saves sanitized per-book key order")
+    T.check(ord and ord[1] == "tags" and ord[2] == "status"
+            and order_pop.footer_left.enabled_func(order_pop) == true,
+        "3f: editFrontmatterOrder saves reordered per-book key order and enables Reset")
+    -- Per-book Reset clears only fm_order override
+    order_pop.footer_left.on_tap(order_pop)
+    T.check(shared.getFrontmatterOrder(EPUB_FILE) == nil
+            and shared.isFrontmatterKeyEnabled("genre", EPUB_FILE) == false
+            and order_pop.footer_left.enabled_func(order_pop) == false,
+        "3f: per-book Reset clears only fm_order override")
+    -- Re-apply a per-book order so 3g checks Follow global setting clears it too
+    local pop_tags2 = findPopRow(order_pop, "tags")
+    pop_tags2.on_top(order_pop)
+    order_pop:onClose()
 
     -- Follow global setting clears all per-book frontmatter overrides
     follow_row.callback(book_tm)
@@ -822,6 +853,114 @@ do
     -- Close notifies parent touchmenu
     popup:onClose()
     T.check(refreshed == true, "closing popup refreshes parent touchmenu")
+end
+
+-- 8. Frontmatter key order reorder popup (legacy normalization, pagination & visibility sync)
+do
+    local function findPopRow(pop, id)
+        for idx, r in ipairs(pop._rows) do
+            if r.id == id then
+                return r, idx
+            end
+        end
+    end
+    local orig_fm_order = store.tomedown.fm_order
+    local orig_fm_hidden = store.tomedown.fm_hidden
+    local orig_fm_last_read = store.tomedown.fm_last_read
+    local orig_fm_custom_on = store.tomedown.fm_custom_enabled
+    local orig_fm_custom_fields = store.tomedown.fm_custom_fields
+
+    -- Legacy comma-separated string with explicit custom key "doi" + unreferenced custom key "note"
+    store.tomedown.fm_order = "doi, title, author, tags"
+    store.tomedown.fm_hidden = nil
+    store.tomedown.fm_last_read = nil
+    store.tomedown.fm_custom_enabled = true
+    store.tomedown.fm_custom_fields = "doi: 10.1000/x\nnote: grouped"
+
+    local p = makePlugin()
+    local refreshed_rows = {}
+    local tm = { item_table = refreshed_rows, updateItems = function() end }
+    local pop = p:editFrontmatterOrder(tm, nil)
+    T.check(#pop._rows == #shared.DEFAULT_FRONTMATTER_ORDER + 1
+            and pop._rows[1].id == "doi"
+            and pop._rows[2].id == "title"
+            and findPopRow(pop, "note") == nil
+            and findPopRow(pop, "custom") ~= nil
+            and findPopRow(pop, "published") ~= nil
+            and findPopRow(pop, "last_read") ~= nil,
+        "8a: legacy fm_order string keeps explicit custom key, hides unreferenced custom keys under custom, and appends new default keys")
+
+    -- Toggling series updates locked series_index visual state
+    local series_row = findPopRow(pop, "series")
+    series_row.on_toggle(pop)
+    local sidx_after_off = findPopRow(pop, "series_index")
+    T.check(shared.isFrontmatterKeyEnabled("series") == false
+            and sidx_after_off.locked == true and sidx_after_off.checked == false,
+        "8b: disabling series turns locked series_index row unchecked")
+    local series_row2 = findPopRow(pop, "series")
+    series_row2.on_toggle(pop)
+    local sidx_after_on = findPopRow(pop, "series_index")
+    T.check(sidx_after_on.locked == true and sidx_after_on.checked == true,
+        "8b: re-enabling series turns locked series_index row checked")
+
+    -- Toggling last_read and custom syncs with shared settings
+    local lr_row = findPopRow(pop, "last_read")
+    lr_row.on_toggle(pop)
+    local cust_row = findPopRow(pop, "custom")
+    cust_row.on_toggle(pop)
+    T.check(shared.getFrontmatterLastRead(nil) == true
+            and shared.getCustomFrontmatterEnabled(nil) == false,
+        "8c: toggling last_read and custom updates fm_last_read and fm_custom_enabled")
+
+    -- Cross-page move updates pop.page automatically
+    local per_page = pop.per_page
+    local edge_row = pop._rows[per_page]
+    pop.page = 1
+    edge_row.on_down(pop)
+    T.check(pop.page == 2,
+        "8d: moving last row of page 1 down advances popup to page 2")
+    local first_p2 = pop._rows[per_page + 1]
+    first_p2.on_up(pop)
+    T.check(pop.page == 1,
+        "8d: moving first row of page 2 up returns popup to page 1")
+    local r1 = pop._rows[1]
+    r1.on_bottom(pop)
+    T.check(pop.page == math.ceil(#pop._rows / per_page),
+        "8d: on_bottom jumps popup to last page")
+    local r_last = pop._rows[#pop._rows]
+    r_last.on_top(pop)
+    T.check(pop.page == 1,
+        "8d: on_top jumps popup back to page 1")
+
+    -- Global Reset clears fm_order and jumps back to page 1
+    pop.page = 2
+    pop.footer_left.on_tap(pop)
+    T.check(store.tomedown.fm_order == nil
+            and pop.page == 1
+            and pop.footer_left.enabled_func(pop) == false,
+        "8e: global Reset clears fm_order, resets page to 1, and disables Reset")
+
+    -- Moving a row away and back to default stores nil globally
+    local r_author = findPopRow(pop, "author")
+    r_author.on_up(pop)
+    T.check(store.tomedown.fm_order ~= nil,
+        "8f: reordering from default persists custom global fm_order")
+    local r_author2 = findPopRow(pop, "author")
+    r_author2.on_down(pop)
+    T.check(store.tomedown.fm_order == nil,
+        "8f: moving back to exact default order clears global fm_order to nil")
+
+    -- Close refreshes parent menu item table (reflects custom toggle)
+    pop:onClose()
+    local refreshed_custom = findRow(refreshed_rows, "Custom fields")
+    T.check(refreshed_custom ~= nil and refreshed_custom.checked_func() == false,
+        "8g: closing popup refreshes parent frontmatter menu rows")
+
+    store.tomedown.fm_order = orig_fm_order
+    store.tomedown.fm_hidden = orig_fm_hidden
+    store.tomedown.fm_last_read = orig_fm_last_read
+    store.tomedown.fm_custom_enabled = orig_fm_custom_on
+    store.tomedown.fm_custom_fields = orig_fm_custom_fields
 end
 
 UIManager.show = orig_show
