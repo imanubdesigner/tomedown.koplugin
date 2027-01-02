@@ -225,7 +225,7 @@ end
 -- "YYYY-MM-DD", or nil when the plugin is absent, has no database or
 -- never saw this book. The book is matched by partial_md5_checksum, the
 -- same checksum the statistics plugin stores in its book table.
-function M.dateStarted(file)
+local function statisticsDateStarted(file)
     local checksum = readSetting(docSettings(file), "partial_md5_checksum")
     if type(checksum) ~= "string" or not checksum:match("^[%w]+$") then
         return nil
@@ -258,6 +258,73 @@ function M.dateStarted(file)
         return nil
     end)
     return ok and date or nil
+end
+
+local function extractIsoDate(raw)
+    if type(raw) ~= "string" then
+        return nil
+    end
+    local d = raw:match("^(%d%d%d%d%-%d%d%-%d%d)")
+    if not d then
+        return nil
+    end
+    local m, day = tonumber(d:sub(6, 7)), tonumber(d:sub(9, 10))
+    if not m or m < 1 or m > 12 or not day or day < 1 or day > 31 then
+        return nil
+    end
+    return d
+end
+
+local function earliestItemDate(best, item)
+    if type(item) ~= "table" or item.deleted then
+        return best
+    end
+    local d = extractIsoDate(item.datetime) or extractIsoDate(item.datetime_updated)
+    if d and (not best or d < best) then
+        return d
+    end
+    return best
+end
+
+--- Earliest annotation or bookmark date ("YYYY-MM-DD") in the sidecar,
+-- used as a fallback when the Statistics plugin has no start date.
+local function earliestSidecarDate(file)
+    local ds = docSettings(file)
+    if not ds then
+        return nil
+    end
+    local best
+    local anns = readSetting(ds, "annotations")
+    if type(anns) == "table" then
+        for __, item in ipairs(anns) do
+            best = earliestItemDate(best, item)
+        end
+    end
+    local bms = readSetting(ds, "bookmarks")
+    if type(bms) == "table" then
+        for __, item in pairs(bms) do
+            best = earliestItemDate(best, item)
+        end
+    end
+    if type(anns) ~= "table" then
+        local legacy = readSetting(ds, "highlight")
+        if type(legacy) == "table" then
+            for __, list in pairs(legacy) do
+                if type(list) == "table" then
+                    for ___, item in ipairs(list) do
+                        best = earliestItemDate(best, item)
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+--- The start date for `file` as "YYYY-MM-DD": Statistics database first,
+-- then the earliest annotation/bookmark datetime in the sidecar, else nil.
+function M.dateStarted(file)
+    return statisticsDateStarted(file) or earliestSidecarDate(file)
 end
 
 -- ------------------------------------------------------------ publication
@@ -430,6 +497,7 @@ function M.import(file)
     end
     shared.setBookImported(file, true)
     shared.setBookInfoRemoval(file, false)
+    shared.setBookInfoOptOut(file, false)
     M.saveSnapshot(file)
     return true
 end
@@ -446,6 +514,7 @@ function M.forget(file)
     local tags = M.tags(file)
     shared.setBookImported(file, false)
     shared.setBookInfoRemoval(file, false)
+    shared.setBookInfoOptOut(file, true)
     shared.clearBookOverrides(file)
     shared.clearBookInfoSnapshot(file)
     if #tags > 0 then

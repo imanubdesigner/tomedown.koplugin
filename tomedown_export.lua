@@ -648,17 +648,20 @@ local function parseKeywords(keywords)
     return deduped
 end
 
-local function bookinfoMeta(fields, tags)
+local function bookinfoMeta(fields, tags, fm_hidden)
     if not fields then
         return nil
     end
+    local function hidden(k)
+        return fm_hidden and fm_hidden[k] == true
+    end
     local parts = {
-        tostring(fields.rating or ""),
-        tostring(fields.review or ""),
-        tostring(fields.published or ""),
-        tostring(fields.date_started or ""),
-        tostring(fields.date_finished or ""),
-        table.concat(fields.collections or {}, "\30"),
+        tostring(not hidden("rating") and fields.rating or ""),
+        tostring(not hidden("review") and fields.review or ""),
+        tostring(not hidden("published") and fields.published or ""),
+        tostring(not hidden("date_started") and fields.date_started or ""),
+        tostring(not hidden("date_finished") and fields.date_finished or ""),
+        hidden("collections") and "" or table.concat(fields.collections or {}, "\30"),
         -- the shared keyword list belongs here too: clearing every tag
         -- has to change the hash even when the managed ledger was empty
         table.concat(tags or {}, "\30"),
@@ -920,7 +923,7 @@ function M:openReader(file)
     return nil
 end
 
-function M:buildBook(file, live_annotations)
+function M:buildBook(file, live_annotations, build_opts)
     if self.book_cache and self.book_cache[file] ~= nil then
         return self.book_cache[file]
     end
@@ -1145,6 +1148,14 @@ function M:buildBook(file, live_annotations)
                 -- empty ledger is what tells the merge to drop them.
                 local imported = shared.getBookImported(file)
                 local removing = imported and shared.getBookInfoRemoval(file)
+                if build_opts and build_opts.allow_auto_import
+                        and not imported
+                        and not shared.getBookInfoOptOut(file)
+                        and shared.getAutoImportBookInfo() then
+                    if metadata.import(file) then
+                        imported = true
+                    end
+                end
                 local tags, tags_managed
                 if imported then
                     tags = metadata.tags(file, props)
@@ -1182,9 +1193,12 @@ function M:buildBook(file, live_annotations)
                 -- books: a normal book keeps the 1.2.0 fingerprint, so
                 -- installing 1.3.0 rewrites nothing
                 local bookinfo_meta = imported
-                    and (bookinfoMeta(bookinfo, tags) or "removed") or nil
+                    and (bookinfoMeta(bookinfo, tags, fm_hidden) or "removed") or nil
                 if bookinfo_meta then
                     meta_parts[#meta_parts + 1] = "bookinfo:" .. bookinfo_meta
+                end
+                if shared.getFrontmatterLastRead(file) then
+                    meta_parts[#meta_parts + 1] = "last_read:" .. tostring(last_read or "")
                 end
                 local custom_f = shared.getCustomFrontmatterFields(file)
                 if custom_f and #custom_f > 0 then
@@ -1715,7 +1729,10 @@ runExportBody = function(self, files, opts, silent, state)
     for __, file in ipairs(files) do
         local open = self:openReader(file)
         local live = open and open.annotation and open.annotation.annotations
-        local ok, book = pcall(self.buildBook, self, file, live)
+        local allow_auto_import = (shared.getBookExclusion(file) ~= "none" or opts.force == true)
+            and shared.getAutoImportBookInfo()
+        local ok, book = pcall(self.buildBook, self, file, live,
+            allow_auto_import and { allow_auto_import = true } or nil)
         if not ok then
             logger.err("tomedown: cannot read annotations of", file, book)
             errors[#errors + 1] = ffiUtil.basename(tostring(file))
@@ -1836,6 +1853,7 @@ runExportBody = function(self, files, opts, silent, state)
                         fm_enabled = shared.getFrontmatterEnabled(file),
                         fm_hidden = shared.getFrontmatterHidden(file),
                         fm_order = shared.getFrontmatterOrder(file),
+                        fm_last_read = shared.getFrontmatterLastRead(file),
                         custom_fields = shared.getCustomFrontmatterFields(file),
                         highlight_details = shared.getHighlightDetails(file),
                         chapter_headings = shared.getChapterHeadings(file),
@@ -1957,6 +1975,7 @@ runExportBody = function(self, files, opts, silent, state)
                                 record and record.regions,
                                 { mode = mode, notes_title = getNotesTitle(file),
                                   bookinfo = book.imported,
+                                  last_read_owned = shared.isFrontmatterLastReadManaged(file),
                                   custom_owned = custom_owned })
                             content = merged
                             -- when restored or recovered, the parked file stays in .bak as it is:

@@ -1070,6 +1070,9 @@ end
 -- opts.bookinfo: the book's information is imported, so the keys in
 --             BOOKINFO_OWNED belong to the exporter: a key it no
 --             longer renders is deleted from the front matter
+-- opts.last_read_owned: the optional last_read key is managed by
+--             Tomedown, so turning it off drops it on preserve merges
+--             while leaving untouched installs' manual keys alone
 --
 -- Returns the text to write and info = { reason, edited, backup }:
 -- "overwrite" | "legacy" | "adopt" | "format" | "shape" |
@@ -1085,12 +1088,15 @@ function merge.apply(disk_md, rendered_md, stored_fps, opts)
         disk_md = normalizeText(disk_md)
     end
     local extra_owned
-    if opts.bookinfo or type(opts.custom_owned) == "table" then
+    if opts.bookinfo or opts.last_read_owned or type(opts.custom_owned) == "table" then
         extra_owned = {}
         if opts.bookinfo then
             for k, v in pairs(BOOKINFO_OWNED) do
                 extra_owned[k] = v
             end
+        end
+        if opts.last_read_owned then
+            extra_owned.last_read = true
         end
         if type(opts.custom_owned) == "table" then
             for k, v in pairs(opts.custom_owned) do

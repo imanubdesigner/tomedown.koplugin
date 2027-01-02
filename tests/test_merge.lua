@@ -1125,4 +1125,24 @@ do
         "snapshot highlight preserves user comment across snapshots folder rename and auto <-> all")
 end
 
+-- feat/new-yaml: conditional last_read ownership
+do
+    local disk_lr = renderBook({
+        { text = "Quote.", chapter = "Ch 1", page = "1", date = "01/12/2026" },
+    })
+    disk_lr = disk_lr:gsub("(exported: [^\n]+\n)", "%1last_read: 2025-01-01\n", 1)
+    local render_no_lr = renderBook({
+        { text = "Quote.", chapter = "Ch 1", page = "1", date = "01/12/2026" },
+    })
+
+    local kept_lr = merge.apply(disk_lr, render_no_lr, nil, { mode = "preserve" })
+    T.check(T.contains(kept_lr, "last_read: 2025-01-01"),
+        "without last_read_owned, manual last_read stays untouched on preserve merge")
+
+    local dropped_lr = merge.apply(disk_lr, render_no_lr, nil,
+        { mode = "preserve", last_read_owned = true })
+    T.check(not T.contains(dropped_lr, "last_read:"),
+        "with last_read_owned, stale last_read is removed when turned off")
+end
+
 T.finish("test_merge")

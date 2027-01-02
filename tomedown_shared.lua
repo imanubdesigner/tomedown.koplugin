@@ -160,6 +160,31 @@ function M.setAutoBookInfo(on)
     setSetting("bookinfo_auto", on and true or false)
 end
 
+-- Global opt-in for auto-importing book info whenever a non-imported,
+-- non-opted-out book is exported. Off by default for backward compatibility.
+function M.getAutoImportBookInfo()
+    return getSetting("bookinfo_auto_import", false) == true
+end
+
+function M.setAutoImportBookInfo(on)
+    setSetting("bookinfo_auto_import", on and true or false)
+end
+
+-- Per-book opt-out recorded when the reader runs "Remove imported book info…".
+-- Prevents global auto-import and bulk import from re-importing the book.
+function M.getBookInfoOptOut(file)
+    return file ~= nil and getSetting("bookinfo_opt_out", {})[file] == true
+end
+
+function M.setBookInfoOptOut(file, on)
+    if not file then
+        return
+    end
+    local all = getSetting("bookinfo_opt_out", {})
+    all[file] = on and true or nil
+    setSetting("bookinfo_opt_out", all)
+end
+
 -- Per-field date overrides for an imported book. A nil value means
 -- "use the automatic date"; an empty string is never stored. The map is
 -- keyed by the book file path, then by field name.
@@ -890,6 +915,8 @@ end
 local FRONTMATTER_HIDEABLE_KEYS = {
     "cover", "series", "language", "pages", "exported",
     "highlights", "special", "status", "progress",
+    "published", "rating", "review", "date_started", "date_finished",
+    "collections",
 }
 
 M.DEFAULT_FRONTMATTER_ORDER = {
@@ -897,7 +924,7 @@ M.DEFAULT_FRONTMATTER_ORDER = {
     "language", "pages", "exported", "highlights", "special",
     "status", "progress", "custom",
     "published", "rating", "review", "date_started", "date_finished",
-    "collections", "tags",
+    "last_read", "collections", "tags",
 }
 
 local VALID_HIDEABLE_KEY = {}
@@ -1249,6 +1276,35 @@ function M.setFrontmatterEnabled(enabled)
     else
         setSetting("fm_enabled", nil)
     end
+end
+
+-- Optional last_read YAML frontmatter property. Off by default for backward
+-- compatibility; stores explicit true/false once toggled so preserve merges
+-- can remove it cleanly on ON -> OFF without touching untouched installs.
+function M.getFrontmatterLastRead(file)
+    if file then
+        local override = getBookStyleOverride(file, "fm_last_read")
+        if override ~= nil then
+            return override == true
+        end
+    end
+    return getSetting("fm_last_read", false) == true
+end
+
+function M.setFrontmatterLastRead(enabled, file)
+    local val = enabled and true or false
+    if file then
+        setBookStyleOverride(file, "fm_last_read", val)
+        return
+    end
+    setSetting("fm_last_read", val)
+end
+
+function M.isFrontmatterLastReadManaged(file)
+    if file and getBookStyleOverride(file, "fm_last_read") ~= nil then
+        return true
+    end
+    return getSetting("fm_last_read", nil) ~= nil
 end
 
 function M.getBookCovers(file)

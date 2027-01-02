@@ -1587,3 +1587,30 @@ msgstr "Secciones del índice…"
 
 msgid "Toggle sections and reorder with arrows."
 msgstr "Activa las secciones y reordénalas con las flechas."
+
+msgid "Auto-import book info for new books"
+msgstr "Importar info del libro automáticamente en libros nuevos"
+
+msgid "Book info fields"
+msgstr "Campos de info del libro"
+
+msgid "Publication date (published)"
+msgstr "Fecha de publicación (published)"
+
+msgid "Rating (rating)"
+msgstr "Valoración (rating)"
+
+msgid "Review (review)"
+msgstr "Reseña (review)"
+
+msgid "Started reading (date_started)"
+msgstr "Inicio de lectura (date_started)"
+
+msgid "Finished reading (date_finished)"
+msgstr "Fin de lectura (date_finished)"
+
+msgid "Collections (collections)"
+msgstr "Colecciones (collections)"
+
+msgid "Last read date (last_read)"
+msgstr "Última lectura (last_read)"

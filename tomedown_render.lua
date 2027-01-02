@@ -131,12 +131,14 @@ render.FRONTMATTER_KEYS = {
     "language", "pages", "exported", "highlights", "special",
     "status", "progress", "custom",
     "published", "rating", "review", "date_started", "date_finished",
-    "collections", "tags",
+    "last_read", "collections", "tags",
 }
 
 render.HIDEABLE_FRONTMATTER_KEYS = {
     "cover", "series", "language", "pages", "exported",
     "highlights", "special", "status", "progress",
+    "published", "rating", "review", "date_started", "date_finished",
+    "collections",
 }
 
 local HIDEABLE_FRONTMATTER_SET = {}
@@ -801,6 +803,33 @@ function render.buildBookMd(book, opts)
     if book.progress and not isHidden("progress") then
         fm_blocks.progress = { "progress: " .. yamlQuote(book.progress) }
     end
+    -- Resolve imported book information and optional last_read before
+    -- custom_fields so custom keys with the same name never emit duplicates.
+    if book.published and not isHidden("published") then
+        fm_blocks.published = { "published: " .. yamlQuote(book.published) }
+    end
+    if book.rating and not isHidden("rating") then
+        fm_blocks.rating = { "rating: " .. tostring(book.rating) }
+    end
+    if book.review and not isHidden("review") then
+        fm_blocks.review = { "review: " .. yamlQuote(book.review) }
+    end
+    if book.date_started and not isHidden("date_started") then
+        fm_blocks.date_started = { "date_started: " .. formatYamlDate(book.date_started, false) }
+    end
+    if book.date_finished and not isHidden("date_finished") then
+        fm_blocks.date_finished = { "date_finished: " .. formatYamlDate(book.date_finished, false) }
+    end
+    if book.last_read and opts.fm_last_read == true then
+        fm_blocks.last_read = { "last_read: " .. formatYamlDate(book.last_read, false) }
+    end
+    if book.collections and #book.collections > 0 and not isHidden("collections") then
+        local col_lines = { "collections:" }
+        for __, collection in ipairs(book.collections) do
+            col_lines[#col_lines + 1] = "  - " .. yamlListItem(collection)
+        end
+        fm_blocks.collections = col_lines
+    end
     local explicit_order_set = {}
     if type(opts.fm_order) == "table" then
         for __, k in ipairs(opts.fm_order) do
@@ -839,30 +868,6 @@ function render.buildBookMd(book, opts)
         if #custom_lines > 0 then
             fm_blocks.custom = custom_lines
         end
-    end
-    -- imported book information: only present when the reader imported
-    -- this one book from its menu, so a normal export is unchanged
-    if book.published then
-        fm_blocks.published = { "published: " .. yamlQuote(book.published) }
-    end
-    if book.rating then
-        fm_blocks.rating = { "rating: " .. tostring(book.rating) }
-    end
-    if book.review then
-        fm_blocks.review = { "review: " .. yamlQuote(book.review) }
-    end
-    if book.date_started then
-        fm_blocks.date_started = { "date_started: " .. formatYamlDate(book.date_started, false) }
-    end
-    if book.date_finished then
-        fm_blocks.date_finished = { "date_finished: " .. formatYamlDate(book.date_finished, false) }
-    end
-    if book.collections and #book.collections > 0 then
-        local col_lines = { "collections:" }
-        for __, collection in ipairs(book.collections) do
-            col_lines[#col_lines + 1] = "  - " .. yamlListItem(collection)
-        end
-        fm_blocks.collections = col_lines
     end
     local tag_lines = { "tags:" }
     local seen_tags = {}

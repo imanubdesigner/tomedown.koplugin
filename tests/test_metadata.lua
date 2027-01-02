@@ -130,6 +130,50 @@ T.check(metadata.dateStarted(FILE3) == nil, "no sidecar checksum")
 T.check(metadata.publishedDate(FILE) == nil,
     "an EPUB the stub cannot open has no publication date")
 
+-- date_started fallback when Statistics plugin has no entry
+do
+    local FALLBACK_FILE = "/mnt/us/Books/Fallback.epub"
+    local LEGACY_FILE = "/mnt/us/Books/Legacy.epub"
+    BookList.registry[FALLBACK_FILE] = {
+        doc_props = { title = "Fallback" },
+        annotations = {
+            { text = "Deleted older", deleted = true, datetime = "2020-01-01 08:00:00" },
+            { text = "Updated later", datetime = "2025-03-10 09:00:00", datetime_updated = "2025-04-01 10:00:00" },
+            { text = "Bad date", datetime = "not-a-date" },
+            { text = "Invalid month", datetime = "2024-13-01 00:00:00" },
+            { text = "Earlier bookmark", datetime = "2025-02-14 20:15:00" },
+        },
+    }
+    BookList.registry[LEGACY_FILE] = {
+        doc_props = { title = "Legacy" },
+        highlight = {
+            ["3"] = {
+                { text = "Old highlight", datetime = "2023-07-05 11:00:00" },
+            },
+        },
+        bookmarks = {
+            { text = "Old bookmark", datetime_updated = "2023-06-20 12:00:00" },
+        },
+    }
+    T.check(metadata.dateStarted(FALLBACK_FILE) == "2025-02-14",
+        "dateStarted falls back to earliest non-deleted sidecar annotation/bookmark")
+    shared.setBookOverride(FALLBACK_FILE, "date_started", "2024-01-01")
+    T.check(metadata.effectiveDate(FALLBACK_FILE, "date_started", "reading") == "2024-01-01",
+        "manual date_started override beats sidecar fallback")
+    shared.clearBookOverrides(FALLBACK_FILE)
+    T.check(metadata.dateStarted(LEGACY_FILE) == "2023-06-20",
+        "dateStarted falls back to legacy bookmarks/highlight tables when annotations absent")
+    -- Statistics DB still wins over an earlier annotation datetime
+    BookList.registry[FILE].annotations = {
+        { text = "Earlier than stats", datetime = "2020-01-01 00:00:00" },
+    }
+    T.check(metadata.dateStarted(FILE) == START_DATE,
+        "statistics.sqlite3 takes precedence over sidecar annotations")
+    BookList.registry[FILE].annotations = nil
+    BookList.registry[FALLBACK_FILE] = nil
+    BookList.registry[LEGACY_FILE] = nil
+end
+
 -- ------------------------------------------------------------- the fields
 
 shared.setBookOverride(FILE, "published", "1999-05")
@@ -228,6 +272,7 @@ shared.setBookOverride(FILE, "published", "2001")
 shared.setBookOverride(FILE, "date_started", "2002-03")
 metadata.forget(FILE)
 T.check(not shared.getBookImported(FILE), "forget clears the import flag")
+T.check(shared.getBookInfoOptOut(FILE) == true, "forget records per-book opt-out")
 T.check(shared.getBookOverride(FILE, "published") == nil
         and shared.getBookOverride(FILE, "date_started") == nil,
     "forget clears the date overrides")
@@ -236,6 +281,9 @@ T.check(shared.getBookInfoSnapshot(FILE) == nil,
 local kept = shared.getBookTags(FILE)
 T.check(kept and #kept == 2 and kept[1] == "Uno" and kept[2] == "Due",
     "the tags stay, as the book's own chosen list")
+T.check(metadata.import(FILE), "manual import re-imports an opted-out book")
+T.check(shared.getBookInfoOptOut(FILE) == false, "manual import clears per-book opt-out")
+shared.setBookImported(FILE, false)
 
 -- --------------------------------------------------------- automatic update
 
