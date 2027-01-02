@@ -963,6 +963,98 @@ do
     store.tomedown.fm_custom_fields = orig_fm_custom_fields
 end
 
+-- 9. Page snippet behind handwritten notes (global + per-book tri-state + section reset)
+do
+    local orig_snip = store.tomedown.handwritten_page_snippet
+    local orig_inc = store.tomedown.include_handwritten
+    local orig_bs = store.tomedown.book_style
+    local orig_dirty = store.tomedown.digest_dirty
+    local orig_exports = store.tomedown.exports
+    local orig_doc = Plugin.ui and Plugin.ui.document
+    local orig_ui = Plugin.ui
+
+    store.tomedown.handwritten_page_snippet = nil
+    store.tomedown.include_handwritten = true
+    store.tomedown.book_style = nil
+    store.tomedown.digest_dirty = false
+    store.tomedown.exports = { [EPUB_FILE] = { hash = "abc" } }
+
+    local plugin = makePlugin({ document = { file = EPUB_FILE } })
+    local g_settings = plugin:genSettingsMenu()
+    local nh_menu = findRow(g_settings, "Notes & highlights").sub_item_table
+    local hw_idx, snip_idx
+    for i, row in ipairs(nh_menu) do
+        if row.text == "Handwritten notes" then hw_idx = i end
+        if row.text == "Page snippet behind handwritten notes" then snip_idx = i end
+    end
+    T.check(hw_idx ~= nil and snip_idx == hw_idx + 1,
+        "9a: global Page snippet row sits directly below Handwritten notes")
+    T.check(nh_menu[hw_idx].separator ~= true and nh_menu[snip_idx].separator == true,
+        "9a: separator moved below Page snippet row")
+    T.check(nh_menu[snip_idx].checked_func() == false
+            and nh_menu[snip_idx].enabled_func() == true,
+        "9a: global Page snippet defaults to false and is enabled when Handwritten notes is on")
+
+    nh_menu[snip_idx].callback()
+    T.check(shared.getHandwrittenPageSnippet() == true
+            and store.tomedown.digest_dirty == true
+            and store.tomedown.exports[EPUB_FILE].hash == nil,
+        "9b: toggling global Page snippet enables setting, sets digest_dirty, and invalidates hashes")
+
+    nh_menu[hw_idx].callback()
+    T.check(nh_menu[snip_idx].enabled_func() == false,
+        "9b: disabling global Handwritten notes disables Page snippet row")
+    nh_menu[hw_idx].callback()
+
+    -- Per-book menu tri-state + reset of Notes & highlights section
+    store.tomedown.digest_dirty = false
+    store.tomedown.exports = { [EPUB_FILE] = { hash = "def" } }
+    local bstyle = plugin:genBookStyleMenu(EPUB_FILE)
+    local bnh_row = findRow(bstyle, "Notes & highlights")
+    local bnh = bnh_row.sub_item_table_func()
+    local bhw_row, bsnip_row
+    for __, row in ipairs(bnh) do
+        if row.key == "include_handwritten" then bhw_row = row end
+        if row.key == "handwritten_page_snippet" then bsnip_row = row end
+    end
+    T.check(bsnip_row ~= nil and bsnip_row.enabled_func() == true
+            and bsnip_row.text_func() == "Page snippet behind handwritten notes: Enabled"
+            and bsnip_row.mandatory_func() == "Global",
+        "9c: per-book Page snippet follows global Enabled setting initially")
+    bsnip_row.sub_item_table[3].callback() -- Disabled
+    T.check(shared.getHandwrittenPageSnippet(EPUB_FILE) == false
+            and bsnip_row.mandatory_func() == "Custom"
+            and bsnip_row.text_func() == "Page snippet behind handwritten notes: Disabled"
+            and store.tomedown.digest_dirty == true
+            and store.tomedown.exports[EPUB_FILE].hash == nil,
+        "9c: per-book Disabled overrides global, sets digest_dirty, and invalidates book hash")
+    bhw_row.sub_item_table[3].callback() -- disable handwritten notes for book
+    T.check(bsnip_row.enabled_func() == false,
+        "9c: disabling per-book Handwritten notes disables per-book Page snippet row")
+
+    -- Check nh_keys tracks handwritten_page_snippet override, then reset clears it
+    bhw_row.sub_item_table[1].callback() -- reset handwritten notes to Follow global
+    T.check(bnh_row.mandatory_func() == "Custom",
+        "9d: nh_keys marks Notes & highlights as Custom when only handwritten_page_snippet is overridden")
+    local reset_row = bstyle[#bstyle]
+    T.check(reset_row.key == "reset_book_style" and reset_row.enabled_func() == true,
+        "9d: Reset to global style settings is enabled")
+    reset_row.callback()
+    T.check(bsnip_row.mandatory_func() == "Global"
+            and bnh_row.mandatory_func() == "Global"
+            and shared.getHandwrittenPageSnippet(EPUB_FILE) == true
+            and (store.tomedown.book_style == nil or store.tomedown.book_style[EPUB_FILE] == nil),
+        "9d: reset clears handwritten_page_snippet override back to Global")
+
+    Plugin.ui = orig_ui
+    if Plugin.ui then Plugin.ui.document = orig_doc end
+    store.tomedown.handwritten_page_snippet = orig_snip
+    store.tomedown.include_handwritten = orig_inc
+    store.tomedown.book_style = orig_bs
+    store.tomedown.digest_dirty = orig_dirty
+    store.tomedown.exports = orig_exports
+end
+
 UIManager.show = orig_show
 UIManager.close = orig_close
 UIManager.scheduleIn = orig_schedule

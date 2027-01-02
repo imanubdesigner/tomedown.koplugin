@@ -951,6 +951,9 @@ msgstr "Zeichnungsordner: %1"
 msgid "Handwritten notes: %1"
 msgstr "Handschrift: %1"
 
+msgid "Page snippet behind handwritten notes: %1"
+msgstr "Seitenausschnitt hinter handschriftlichen Notizen: %1"
+
 msgid "by %1"
 msgstr "von %1"
 
@@ -1249,6 +1252,9 @@ msgstr "Jede Markierung ist besonders: %1"
 
 msgid "Handwritten notes"
 msgstr "Handschriftliche Notizen"
+
+msgid "Page snippet behind handwritten notes"
+msgstr "Seitenausschnitt hinter handschriftlichen Notizen"
 
 msgid "Book page"
 msgstr "Buchseite"

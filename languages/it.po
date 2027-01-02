@@ -951,6 +951,9 @@ msgstr "Cartella disegni: %1"
 msgid "Handwritten notes: %1"
 msgstr "Note a mano libera: %1"
 
+msgid "Page snippet behind handwritten notes: %1"
+msgstr "Ritaglio pagina sotto le note a mano libera: %1"
+
 msgid "by %1"
 msgstr "di %1"
 
@@ -1248,6 +1251,9 @@ msgstr "Ogni citazione è speciale: %1"
 
 msgid "Handwritten notes"
 msgstr "Note a mano libera"
+
+msgid "Page snippet behind handwritten notes"
+msgstr "Ritaglio pagina sotto le note a mano libera"
 
 msgid "Book page"
 msgstr "Pagina del libro"

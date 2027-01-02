@@ -951,6 +951,9 @@ msgstr "Pasta de desenhos: %1"
 msgid "Handwritten notes: %1"
 msgstr "Notas manuscritas: %1"
 
+msgid "Page snippet behind handwritten notes: %1"
+msgstr "Recorte de página sob notas manuscritas: %1"
+
 msgid "by %1"
 msgstr "por %1"
 
@@ -1249,6 +1252,9 @@ msgstr "Todo destaque é especial: %1"
 
 msgid "Handwritten notes"
 msgstr "Notas manuscritas"
+
+msgid "Page snippet behind handwritten notes"
+msgstr "Recorte de página sob notas manuscritas"
 
 msgid "Book page"
 msgstr "Página do livro"

@@ -568,6 +568,7 @@ function M:cleanHandwritten(file, ds, raw, document, toc_module, opts)
             drawing_ext = item.drawing_ext or "png",
             drawing_id = drawing_id,
             drawing_digest = item.drawing_digest,
+            snippet_src = item.snippet_src,
             id_seed = item.board and ("board:" .. tostring(drawing_id))
                 or item.datetime or ("hw:" .. tostring(drawing_id)),
             id_pos = pos or ("p:" .. tostring(pageno)),
@@ -1388,6 +1389,7 @@ function M:buildDigestBooks(opts)
     local queued_paths = self.queuedUploadPaths and self:queuedUploadPaths() or nil
     local uploaded_assets = opts and opts.uploaded_assets or nil
     local pending_uploads = opts and opts.pending_uploads or nil
+    local export_records = (opts and opts.export_records) or getSetting("exports", {})
     for __, file in ipairs(self:listBookFiles()) do
         if shared.getBookExclusion(file) == nil then
             local open = self:openReader(file)
@@ -1405,8 +1407,13 @@ function M:buildDigestBooks(opts)
                     readIfExists(digest_cpath))
                 Handwritten.canvasReferencedNames(
                     readIfExists(digest_cpath .. ".bak"), digest_keep_names)
+                local rec = export_records and export_records[file] or nil
                 local hw = Handwritten.ensureDrawings(book, dir, drawings_folder, {
                     prune = getIncludeHandwritten(file),
+                    page_snippet = shared.getHandwrittenPageSnippet(file),
+                    document = open and open.document or nil,
+                    file = file,
+                    prev_hw_assets = rec and rec.hw_assets or nil,
                     keep_stale = Handwritten.hasBoardLink(file)
                         and not Handwritten.findBoardPath(file),
                     keep_names = digest_keep_names,
@@ -1795,12 +1802,16 @@ runExportBody = function(self, files, opts, silent, state)
                     if book_cover and book.base:find("/", 1, true) then
                         book_cover = "../" .. book_cover
                     end
-                    local hw_written, hw_active, hw_has_vector = {}, nil, false
+                    local hw_written, hw_active, hw_has_vector, hw_assets = {}, nil, false, nil
                     if write_md then
                         local linked_bd = Handwritten.findBoardPath(file)
-                        hw_written, hw_active, hw_has_vector = Handwritten.ensureDrawings(
+                        hw_written, hw_active, hw_has_vector, hw_assets = Handwritten.ensureDrawings(
                             book, dir, current_drawings, {
                                 prune = getIncludeHandwritten(file),
+                                page_snippet = shared.getHandwrittenPageSnippet(file),
+                                document = open and open.document or nil,
+                                file = file,
+                                prev_hw_assets = record and record.hw_assets or nil,
                                 keep_stale = Handwritten.hasBoardLink(file)
                                     and (not linked_bd or Handwritten.loadBoard(linked_bd) == nil),
                                 defer_prune = true,
@@ -2302,6 +2313,8 @@ runExportBody = function(self, files, opts, silent, state)
                             canvas_src = canvas_src,
                             canvas_preserved = canvas_preserved,
                             canvas_parked = canvas_parked,
+                            hw_assets = (write_md and hw_assets and next(hw_assets)) and hw_assets
+                                or (not write_md and record and record.hw_assets or nil),
                         }
                         if shared.getBookInfoRemoval(file) then
                             -- the fields are gone from the note: the book
@@ -2467,6 +2480,7 @@ runExportBody = function(self, files, opts, silent, state)
             local digest_books, digest_drawings = self:buildDigestBooks({
                 uploaded_assets = book_uploaded_assets,
                 pending_uploads = pending_uploads,
+                export_records = export_records,
             })
             local digest_is_std = (getMarkdownStyle() ~= "obsidian")
             local digest_raw_marker = getSetting("special_marker", "callout")
