@@ -3,6 +3,18 @@
 All notable changes to Tomedown are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.6.0-beta.2] - 2027-01-02
+
+### Fixed
+
+- **Offline EPUB handwritten snippet alignment** (#82): matched KOReader's layout settings when rendering closed EPUB books in `openRenderedReflowDoc` so page snippets line up more closely with handwritten SVG strokes.
+  - Read `copt_font_size` (scaled via `Screen:scaleBySize`) instead of the non-existent `font_size` key, and scale all four `setPageMargins` values.
+  - Mapped `copt_block_rendering_mode` (`0` to `3`) to KOReader's `BLOCK_RENDERING_FLAGS` bitmasks, including the legacy fallback for books with `last_xpointer` and no `docsettings_reset_done`.
+  - Fixed the inverted `copt_view_mode` mapping (`0` = `"page"`, `1` = `"scroll"`).
+  - Passed `copt_word_spacing` as a `{scale, condense}` table instead of calling `tonumber(...)`.
+  - Passed the resolved base stylesheet path (`css`, `copt_css` / `copt_fb2_css`, or `default_css`) to `setStyleSheet`, and applied `copt_status_line`, `header_font`, fractional font positioning, CJK width scaling, and global `G_reader_settings` fallbacks.
+  - Added regression test `5h` in `tests/test_handwritten.lua`.
+
 ## [3.6.0-beta.1] - 2027-01-02
 
 ### Added
@@ -58,5 +70,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Rejected 0-byte derived sticker PNGs during freshness checks and post-encode validation.
 - Fixed the broken `#install` anchor link in `TUTORIAL.md` to point to `README.md#installation`.
 
+[3.6.0-beta.2]: https://github.com/imanubdesigner/tomedown.koplugin/compare/v3.6.0-beta.1...v3.6.0-beta.2
 [3.6.0-beta.1]: https://github.com/imanubdesigner/tomedown.koplugin/compare/v3.5.0...v3.6.0-beta.1
 [3.5.0]: https://github.com/imanubdesigner/tomedown.koplugin/compare/v3.4.1...v3.5.0
