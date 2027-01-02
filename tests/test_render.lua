@@ -3045,4 +3045,97 @@ do
     }), "standard markdown style respects index_sections_order")
 end
 
+-- feat/new-yaml: duplicate YAML keys fix, hideable book info fields, and last_read
+do
+    local yaml_book = {
+        title = "Duplicate Check",
+        author = "Author",
+        exported = "2026-12-01",
+        published = nil,
+        rating = 4,
+        review = "Great read",
+        date_started = "2026-11-01",
+        date_finished = "2026-11-20",
+        last_read = "2026-12-02",
+        collections = { "Favorites" },
+        annotations = { { text = "Quote", page = "1" } },
+    }
+    local function countKey(md, key)
+        local fm = md:match("^%-%-%-\n(.-)\n%-%-%-\n") or ""
+        local n = 0
+        for line in (fm .. "\n"):gmatch("(.-)\n") do
+            if line:match("^" .. key .. ":") then
+                n = n + 1
+            end
+        end
+        return n
+    end
+
+    local dedup_md = render.buildBookMd(yaml_book, {
+        custom_fields = {
+            { key = "Rating", val = "5" },
+            { key = "review", val = "Old review" },
+            { key = "published", val = "2020" },
+            { key = "mood", val = "tense" },
+        },
+    })
+    T.check(countKey(dedup_md, "rating") == 1 and countKey(dedup_md, "Rating") == 0
+            and T.contains(dedup_md, "\nrating: 4\n"),
+        "book info rating wins over case-insensitive custom field without duplicate")
+    T.check(countKey(dedup_md, "review") == 1
+            and T.contains(dedup_md, '\nreview: "Great read"\n'),
+        "book info review wins over custom field without duplicate")
+    T.check(countKey(dedup_md, "published") == 1
+            and T.contains(dedup_md, "\npublished: 2020\n"),
+        "custom published field emits when book info published is absent")
+    T.check(T.contains(dedup_md, '\nmood: "tense"\n'),
+        "unrelated custom field still emits alongside book info")
+    T.check(not T.contains(dedup_md, "\nlast_read:"),
+        "last_read is omitted by default when fm_last_read is not enabled")
+
+    local dedup_ord = render.buildBookMd(yaml_book, {
+        fm_order = { "title", "rating", "review", "tags" },
+        custom_fields = {
+            { key = "rating", val = "1" },
+            { key = "review", val = "Custom" },
+        },
+    })
+    T.check(countKey(dedup_ord, "rating") == 1 and T.contains(dedup_ord, "\nrating: 4\n")
+            and countKey(dedup_ord, "review") == 1 and T.contains(dedup_ord, '\nreview: "Great read"\n'),
+        "book info wins over custom fields even when keys are in explicit fm_order")
+
+    local hidden_bi = render.buildBookMd(yaml_book, {
+        fm_hidden = {
+            published = true,
+            rating = true,
+            review = true,
+            date_started = true,
+            date_finished = true,
+            collections = true,
+        },
+        custom_fields = {
+            { key = "rating", val = "5" },
+            { key = "published", val = "2020" },
+        },
+    })
+    for __, k in ipairs({ "published", "rating", "review", "date_started", "date_finished", "collections" }) do
+        T.check(countKey(hidden_bi, k) == 0,
+            "hideable book info field omitted when hidden: " .. k)
+    end
+
+    local lr_md = render.buildBookMd(yaml_book, {
+        fm_last_read = true,
+        custom_fields = { { key = "last_read", val = "2020-01-01" } },
+    })
+    local lr_fm = lr_md:match("^%-%-%-\n(.-)\n%-%-%-\n") or ""
+    T.check(countKey(lr_md, "last_read") == 1
+            and T.contains(lr_fm, "\nlast_read: 2026-12-02\n"),
+        "fm_last_read emits unquoted ISO last_read and skips duplicate custom field")
+    local p_fin = lr_fm:find("\ndate_finished:", 1, true)
+    local p_lr = lr_fm:find("\nlast_read:", 1, true)
+    local p_col = lr_fm:find("\ncollections:", 1, true)
+    T.check(p_fin and p_lr and p_col and p_fin < p_lr and p_lr < p_col,
+        "last_read sits between date_finished and collections")
+end
+
 T.finish("test_render")

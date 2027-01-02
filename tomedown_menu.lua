@@ -1429,12 +1429,14 @@ function M:genFrontmatterFieldsMenu(file, live_ref)
             separator = true,
             checked_func = function()
                 return getBookStyleOverride(file, "fm_hidden") == nil
+                    and getBookStyleOverride(file, "fm_last_read") == nil
                     and getBookStyleOverride(file, "fm_custom_enabled") == nil
                     and getBookStyleOverride(file, "fm_custom_fields") == nil
                     and getBookStyleOverride(file, "fm_order") == nil
             end,
             callback = function(touchmenu)
                 setBookStyleOverride(file, "fm_hidden", nil)
+                setBookStyleOverride(file, "fm_last_read", nil)
                 setBookStyleOverride(file, "fm_custom_enabled", nil)
                 setBookStyleOverride(file, "fm_custom_fields", nil)
                 setBookStyleOverride(file, "fm_order", nil)
@@ -1517,6 +1519,78 @@ function M:genFrontmatterFieldsMenu(file, live_ref)
             }
         end
     end
+
+    local bookinfo_fm_defs = {
+        { key = "published",     text = _("Publication date (published)") },
+        { key = "rating",        text = _("Rating (rating)") },
+        { key = "review",        text = _("Review (review)") },
+        { key = "date_started",  text = _("Started reading (date_started)") },
+        { key = "date_finished", text = _("Finished reading (date_finished)") },
+        { key = "collections",   text = _("Collections (collections)") },
+    }
+    local function buildBookInfoFieldRows()
+        local sub = {}
+        for __, def in ipairs(bookinfo_fm_defs) do
+            local k = def.key
+            sub[#sub + 1] = {
+                key = k,
+                text = def.text,
+                enabled_func = not file and function()
+                    return getFrontmatterEnabled()
+                end or nil,
+                checked_func = function()
+                    return isFrontmatterKeyEnabled(k, file)
+                end,
+                keep_menu_open = true,
+                callback = function()
+                    setFrontmatterKeyEnabled(k, not isFrontmatterKeyEnabled(k, file), file)
+                    if file then
+                        self:invalidateExportHash(file)
+                    else
+                        self:invalidateExportHashes()
+                    end
+                end,
+            }
+        end
+        return sub
+    end
+    rows[#rows + 1] = {
+        key = "bookinfo_fields",
+        text = _("Book info fields"),
+        enabled_func = not file and function()
+            return getFrontmatterEnabled()
+        end or nil,
+        mandatory_func = function()
+            local enabled_count = 0
+            for __, def in ipairs(bookinfo_fm_defs) do
+                if isFrontmatterKeyEnabled(def.key, file) then
+                    enabled_count = enabled_count + 1
+                end
+            end
+            return string.format("%d/%d", enabled_count, #bookinfo_fm_defs)
+        end,
+        sub_item_table_func = buildBookInfoFieldRows,
+    }
+    rows[#rows + 1] = {
+        key = "last_read",
+        text = _("Last read date (last_read)"),
+        separator = true,
+        enabled_func = not file and function()
+            return getFrontmatterEnabled()
+        end or nil,
+        checked_func = function()
+            return shared.getFrontmatterLastRead(file)
+        end,
+        keep_menu_open = true,
+        callback = function()
+            shared.setFrontmatterLastRead(not shared.getFrontmatterLastRead(file), file)
+            if file then
+                self:invalidateExportHash(file)
+            else
+                self:invalidateExportHashes()
+            end
+        end,
+    }
 
     local custom_on = getCustomFrontmatterEnabled(file)
     rows[#rows + 1] = {
@@ -4122,7 +4196,8 @@ function M:genSettingsMenu()
     local function importableBookInfoFiles()
         local files = {}
         for __, file in ipairs(self:listBookFiles()) do
-            if getBookExclusion(file) ~= "none" then
+            if getBookExclusion(file) ~= "none"
+                    and not shared.getBookInfoOptOut(file) then
                 files[#files + 1] = file
             end
         end
@@ -4142,6 +4217,35 @@ function M:genSettingsMenu()
         self:runExport(imported, { only_updated = true })
     end
     local bookinfo = {
+        {
+            text = _("Auto-import book info for new books"),
+            checked_func = function()
+                return shared.getAutoImportBookInfo()
+            end,
+            keep_menu_open = true,
+            callback = function()
+                local next_val = not shared.getAutoImportBookInfo()
+                shared.setAutoImportBookInfo(next_val)
+                if next_val then
+                    local records = getSetting("exports", {})
+                    local changed = false
+                    for f, record in pairs(records) do
+                        if type(record) == "table" and record.hash ~= nil
+                                and not getBookImported(f)
+                                and not shared.getBookInfoOptOut(f) then
+                            record.hash = nil
+                            changed = true
+                        end
+                    end
+                    if changed then
+                        if self.book_cache then
+                            self.book_cache = {}
+                        end
+                        setSetting("exports", records)
+                    end
+                end
+            end,
+        },
         {
             text = _("Update book info automatically"),
             checked_func = function()
@@ -7215,10 +7319,11 @@ function M:genBookStyleMenu(file, target_table)
             separator = true,
             mandatory_func = function()
                 local has_hidden = getBookStyleOverride(file, "fm_hidden") ~= nil
+                local has_last_read = getBookStyleOverride(file, "fm_last_read") ~= nil
                 local has_custom_on = getBookStyleOverride(file, "fm_custom_enabled") ~= nil
                 local has_custom = getBookStyleOverride(file, "fm_custom_fields") ~= nil
                 local has_order = getBookStyleOverride(file, "fm_order") ~= nil
-                return (not has_hidden and not has_custom_on and not has_custom and not has_order)
+                return (not has_hidden and not has_last_read and not has_custom_on and not has_custom and not has_order)
                     and _("Global") or _("Custom")
             end,
             sub_item_table = sub_fields,

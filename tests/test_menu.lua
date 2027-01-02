@@ -399,6 +399,32 @@ do
             and shared.isFrontmatterKeyEnabled("genre", EPUB_FILE) == true,
         "3g: Follow global setting resets all per-book frontmatter overrides")
 
+    -- Book info fields submenu and last_read toggle (global and per book)
+    local bi_row = findRow(book_rows, "Book info fields")
+    local lr_row = findRow(book_rows, "Last read date (last_read)")
+    T.check(bi_row and bi_row.mandatory_func() == "6/6"
+            and lr_row and lr_row.checked_func() == false,
+        "3h: Book info fields starts at 6/6 and last_read starts disabled")
+    local bi_sub = bi_row.sub_item_table_func()
+    local rating_row = findRow(bi_sub, "Rating (rating)")
+    T.check(#bi_sub == 6 and rating_row ~= nil,
+        "3i: Book info fields submenu lists all 6 hideable fields")
+    rating_row.callback()
+    lr_row.callback()
+    T.check(bi_row.mandatory_func() == "5/6"
+            and shared.isFrontmatterKeyEnabled("rating", EPUB_FILE) == false
+            and shared.isFrontmatterKeyEnabled("rating", PDF_FILE) == true
+            and shared.getFrontmatterLastRead(EPUB_FILE) == true
+            and shared.getFrontmatterLastRead(PDF_FILE) == false
+            and follow_row.checked_func() == false,
+        "3j: per-book Book info field and last_read toggles stay scoped to the book")
+    follow_row.callback(book_tm)
+    T.check(follow_row.checked_func() == true
+            and bi_row.mandatory_func() == "6/6"
+            and shared.getFrontmatterLastRead(EPUB_FILE) == false
+            and shared.isFrontmatterLastReadManaged(EPUB_FILE) == false,
+        "3k: Follow global setting resets Book info hidden fields and fm_last_read")
+
     shared.setCustomFrontmatterFields("", nil)
     shared.setCustomFrontmatterEnabled(false, nil)
     shared.setSetting("exports", {})

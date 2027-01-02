@@ -4982,6 +4982,8 @@ do
     -- and the excluded book is left exactly as it was
     BookList.registry[FILE3].summary = { rating = 5, status = "reading" }
     store.tomedown.bookinfo_imported = nil
+    store.tomedown.bookinfo_auto_import = nil
+    store.tomedown.bookinfo_opt_out = nil
     store.tomedown.bookinfo_dates = nil
     store.tomedown.bookinfo_snapshot = nil
     store.tomedown.bookinfo_removal = nil
@@ -4996,16 +4998,29 @@ do
     T.check(bookinfo_group.text == "\xEF\x81\x9A  Book info",
         "26: the Book info group keeps its glyph")
     local bookinfo_rows = bookinfo_group.sub_item_table
-    T.check(#bookinfo_rows == 2, "26: two rows in the Book info group")
-    T.check(bookinfo_rows[1].text == "Update book info automatically"
-            and bookinfo_rows[1].checked_func() == true,
+    T.check(#bookinfo_rows == 3, "26: three rows in the Book info group")
+    T.check(bookinfo_rows[1].text == "Auto-import book info for new books"
+            and bookinfo_rows[1].checked_func() == false,
+        "26: auto-import book info is off by default")
+    T.check(bookinfo_rows[2].text == "Update book info automatically"
+            and bookinfo_rows[2].checked_func() == true,
         "26: automatic updates are on by default")
-    T.check(bookinfo_rows[2].text == "\xEF\x80\xAD  Import book info for all books…",
+    T.check(bookinfo_rows[3].text == "\xEF\x80\xAD  Import book info for all books…",
         "26: the bulk import has its own glyph: "
-            .. bookinfo_rows[2].text)
+            .. bookinfo_rows[3].text)
+    -- opt out FILE3 before bulk import to verify bulk respects opt-out
+    shared.setBookInfoOptOut(FILE3, true)
     local closed = false
     ConfirmBox.last = nil
-    bookinfo_rows[2].callback({ closeMenu = function()
+    bookinfo_rows[3].callback({ closeMenu = function()
+        closed = true
+    end })
+    T.check(ConfirmBox.last ~= nil
+            and T.contains(ConfirmBox.last.text or "", "all 1 books"),
+        "26: the bulk import skips excluded and opted-out books")
+    shared.setBookInfoOptOut(FILE3, false)
+    ConfirmBox.last = nil
+    bookinfo_rows[3].callback({ closeMenu = function()
         closed = true
     end })
     T.check(ConfirmBox.last ~= nil
@@ -5034,12 +5049,49 @@ do
         "26: only the imported books are written: "
             .. tostring(Notification.last_text))
 
+    -- global auto-import on export respects opt-out
+    store.tomedown.bookinfo_imported = nil
+    store.tomedown.bookinfo_opt_out = nil
+    store.tomedown.bookinfo_snapshot = nil
+    shared.setBookInfoOptOut(FILE3, true)
+    bookinfo_rows[1].callback()
+    T.check(shared.getAutoImportBookInfo() == true,
+        "26: auto-import toggle enables bookinfo_auto_import")
+    plugin:runExport({ FILE, FILE3 }, { only_updated = true })
+    UIManager:runPending()
+    T.check(shared.getBookImported(FILE) == true,
+        "26: auto-import imports non-opted-out book on export")
+    T.check(shared.getBookImported(FILE3) == false,
+        "26: auto-import skips opted-out book on export")
+    -- hidden book info field does not change export hash when its value moves
+    plugin.book_cache = {}
+    local hash_before = plugin:buildBook(FILE).hash
+    shared.setFrontmatterKeyEnabled("rating", false, FILE)
+    plugin.book_cache = {}
+    local hash_hidden_1 = plugin:buildBook(FILE).hash
+    local prev_summary = BookList.registry[FILE].summary
+    BookList.registry[FILE].summary = {
+        rating = 1,
+        note = prev_summary and prev_summary.note,
+        status = prev_summary and prev_summary.status,
+        modified = prev_summary and prev_summary.modified,
+    }
+    plugin.book_cache = {}
+    local hash_hidden_2 = plugin:buildBook(FILE).hash
+    T.check(hash_hidden_1 ~= hash_before and hash_hidden_1 == hash_hidden_2,
+        "26: hiding rating masks it in bookinfoMeta hash")
+    BookList.registry[FILE].summary = prev_summary
+    shared.setBookStyleOverride(FILE, "fm_hidden", nil)
+    shared.setAutoImportBookInfo(false)
+
     ui.document = nil
     os.remove(COLLECTION)
     os.remove(DATA .. "/statistics.sqlite3")
     SQ3.reset()
     store.tomedown.preserve = false
     store.tomedown.bookinfo_imported = nil
+    store.tomedown.bookinfo_auto_import = nil
+    store.tomedown.bookinfo_opt_out = nil
     store.tomedown.bookinfo_dates = nil
     store.tomedown.bookinfo_snapshot = nil
     store.tomedown.bookinfo_removal = nil
@@ -5221,11 +5273,15 @@ do
     T.check(fm_menu and fm_menu.text == "Frontmatter fields",
         "28: Frontmatter fields submenu in Settings -> Export")
     local fm_rows = fm_menu.sub_item_table
-    T.check(#fm_rows == 12,
-        "28: 1 YAML toggle + 9 hideable field checkboxes + Custom fields (off by default) + order entry")
-    T.check(fm_rows[11].key == "custom"
-            and fm_rows[11].text == "Custom fields"
-            and fm_rows[11].checked_func() == false,
+    T.check(#fm_rows == 14,
+        "28: 1 YAML toggle + 9 hideable fields + Book info fields + last_read + Custom fields + order entry")
+    T.check(fm_rows[11].key == "bookinfo_fields"
+            and fm_rows[12].key == "last_read"
+            and fm_rows[12].checked_func() == false,
+        "28: Book info fields submenu and opt-in last_read toggle appear before Custom fields")
+    T.check(fm_rows[13].key == "custom"
+            and fm_rows[13].text == "Custom fields"
+            and fm_rows[13].checked_func() == false,
         "28: Custom fields is unchecked by default and named cleanly")
 
     -- Toggle off 'progress' and 'special' via menu callbacks
@@ -5244,7 +5300,7 @@ do
         "28: tomedown key cannot be disabled")
 
     -- Custom frontmatter order via dialog
-    local order_row = fm_rows[12]
+    local order_row = fm_rows[14]
     local dlg = order_row.callback()
     T.check(dlg ~= nil, "28: Frontmatter key order opens InputDialog")
     dlg:setText("tags, status, title, author")
@@ -5465,21 +5521,21 @@ do
     do
         -- Test Custom Frontmatter fields: progressive disclosure, global -> per-book checkboxes, and book-only custom fields
         local global_fm_rows = plugin:genSettingsMenu()[1].sub_item_table[5].sub_item_table
-        T.check(#global_fm_rows == 12 and global_fm_rows[11].key == "custom"
-                and global_fm_rows[11].checked_func() == false,
-            "28: Custom fields starts unchecked with 12 rows")
+        T.check(#global_fm_rows == 14 and global_fm_rows[13].key == "custom"
+                and global_fm_rows[13].checked_func() == false,
+            "28: Custom fields starts unchecked with 14 rows")
         -- Check 'Custom fields' in Global -> 'Custom frontmatter fields…' appears in place
-        global_fm_rows[11].callback()
-        T.check(global_fm_rows[11].checked_func() == true
-                and #global_fm_rows == 13
-                and global_fm_rows[12].key == "edit_custom",
+        global_fm_rows[13].callback()
+        T.check(global_fm_rows[13].checked_func() == true
+                and #global_fm_rows == 15
+                and global_fm_rows[14].key == "edit_custom",
             "28: checking Custom fields reveals Custom frontmatter fields… in place")
-        local cf_dlg = global_fm_rows[12].callback()
+        local cf_dlg = global_fm_rows[14].callback()
         cf_dlg:setText("genre: sci-fi\nproject: test")
         cf_dlg:simulateSave()
-        T.check(#global_fm_rows == 15
-                and global_fm_rows[12].key == "genre"
-                and global_fm_rows[13].key == "project",
+        T.check(#global_fm_rows == 17
+                and global_fm_rows[14].key == "genre"
+                and global_fm_rows[15].key == "project",
             "28: saving global custom fields adds individual checkboxes in Global menu")
 
         -- Open Current book -> Format & layout -> Frontmatter fields: global custom keys appear as checkboxes
@@ -5494,16 +5550,16 @@ do
             "28: unchecking a global custom key in Current book disables it for FILE only")
 
         -- Enable book-specific Custom fields in Current book and add 'doi: 10.1234/test'
-        T.check(book_fm_rows[13].key == "custom" and book_fm_rows[13].checked_func() == false,
+        T.check(book_fm_rows[15].key == "custom" and book_fm_rows[15].checked_func() == false,
             "28: per-book Custom fields is unchecked by default")
-        book_fm_rows[13].callback()
-        T.check(book_fm_rows[13].checked_func() == true
-                and book_fm_rows[14].key == "edit_custom",
+        book_fm_rows[15].callback()
+        T.check(book_fm_rows[15].checked_func() == true
+                and book_fm_rows[16].key == "edit_custom",
             "28: checking per-book Custom fields reveals per-book Custom frontmatter fields…")
-        local book_cf_dlg = book_fm_rows[14].callback()
+        local book_cf_dlg = book_fm_rows[16].callback()
         book_cf_dlg:setText("doi: 10.1234/test")
         book_cf_dlg:simulateSave()
-        T.check(book_fm_rows[14].key == "doi" and book_fm_rows[14].checked_func() == true,
+        T.check(book_fm_rows[16].key == "doi" and book_fm_rows[16].checked_func() == true,
             "28: book-specific custom key appears as checkbox in Current book")
         -- Verify 'doi' does NOT appear in Global or FILE2
         local file2_fm_rows = plugin:genBookStyleMenu(FILE2)[5].sub_item_table
