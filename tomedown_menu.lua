@@ -3783,7 +3783,6 @@ function M:genSettingsMenu()
         },
         {
             text = _("Handwritten notes"),
-            separator = true,
             checked_func = function()
                 return getSetting("include_handwritten", true) ~= false
             end,
@@ -3791,6 +3790,23 @@ function M:genSettingsMenu()
             callback = function()
                 local cur = getSetting("include_handwritten", true) ~= false
                 setSetting("include_handwritten", not cur and true or false)
+                self:invalidateExportHashes()
+            end,
+        },
+        {
+            text = _("Page snippet behind handwritten notes"),
+            separator = true,
+            enabled_func = function()
+                return getSetting("include_handwritten", true) ~= false
+            end,
+            checked_func = function()
+                return shared.getHandwrittenPageSnippet()
+            end,
+            keep_menu_open = true,
+            callback = function()
+                local cur = shared.getHandwrittenPageSnippet()
+                shared.setHandwrittenPageSnippet(not cur)
+                setSetting("digest_dirty", true)
                 self:invalidateExportHashes()
             end,
         },
@@ -6342,7 +6358,7 @@ function M:genBookStyleMenu(file, target_table)
     local nh_keys = {
         "special_marker", "highlight_details", "highlight_context",
         "highlight_color", "highlight_separator", "list_item_highlights", "block_ids", "callout", "note_style",
-        "chapter_headings", "include_bookmarks", "include_handwritten",
+        "chapter_headings", "include_bookmarks", "include_handwritten", "handwritten_page_snippet",
     }
     if showBoardMenu(self) then
         for __, k in ipairs(BOARD_OVERRIDE_KEYS) do
@@ -6766,6 +6782,28 @@ function M:genBookStyleMenu(file, target_table)
                 setSetting("digest_dirty", true)
             end
         )
+
+        local snip_row = choiceRow(
+            _("Page snippet behind handwritten notes: %1"),
+            "handwritten_page_snippet",
+            shared.getHandwrittenPageSnippet,
+            {
+                [true] = _("Enabled"),
+                [false] = _("Disabled"),
+            },
+            {
+                { val = true,  text = _("Enabled") },
+                { val = false, text = _("Disabled") },
+            },
+            false,
+            function()
+                setSetting("digest_dirty", true)
+            end
+        )
+        snip_row.enabled_func = function()
+            return shared.getIncludeHandwritten(file)
+        end
+        nh_rows[#nh_rows + 1] = snip_row
 
         -- Board in note: one row with exactly the global submenu, writing the
         -- per-book overrides behind the same labels. Shown only when the Ink

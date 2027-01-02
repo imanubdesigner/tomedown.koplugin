@@ -1397,6 +1397,28 @@ function M.getIncludeHandwritten(file)
     return getSetting("include_handwritten", true) ~= false
 end
 
+function M.getHandwrittenPageSnippet(file)
+    if file then
+        local override = getBookStyleOverride(file, "handwritten_page_snippet")
+        if override ~= nil then
+            return override == true
+        end
+    end
+    return getSetting("handwritten_page_snippet", false) == true
+end
+
+function M.setHandwrittenPageSnippet(enabled, file)
+    if file then
+        if enabled == nil then
+            setBookStyleOverride(file, "handwritten_page_snippet", nil)
+        else
+            setBookStyleOverride(file, "handwritten_page_snippet", enabled == true)
+        end
+        return
+    end
+    setSetting("handwritten_page_snippet", enabled == true and true or nil)
+end
+
 local function getBoardCanvas(file)
     if file then
         local override = getBookStyleOverride(file, "board_canvas")

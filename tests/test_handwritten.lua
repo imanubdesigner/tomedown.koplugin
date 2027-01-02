@@ -3823,4 +3823,438 @@ do
     T.rmrf(root)
 end
 
+-- ---------------------------------------------------------------------------
+-- 5. Page snippet background behind handwritten SVG notes
+-- ---------------------------------------------------------------------------
+do
+    local snip_root = WORK .. "/snippet_tests"
+    local snip_vault = snip_root .. "/vault"
+    T.rmrf(snip_root)
+    util.makePath(snip_vault .. "/drawings")
+
+    -- 5a. SVG background geometry, xmlns:xlink, white backdrop, opacity 0.82, marker
+    local strokes = {
+        { points = { { x = 10, y = 20 }, { x = 90, y = 60 } }, width = 2, color = "#000000" },
+    }
+    local plain = Handwritten.renderStrokesToSvg(strokes)
+    T.check(not T.contains(plain, "xmlns:xlink")
+            and not T.contains(plain, "<image")
+            and not T.contains(plain, "<rect"),
+        "5a: plain SVG omits xmlns:xlink, rect, and image")
+    local with_bg = Handwritten.renderStrokesToSvg(strokes, nil, nil, {
+        bg = {
+            b64 = "iVBORw0KGgo=",
+            x = 0,
+            y = 4.5,
+            w = 110,
+            h = 72.25,
+            opacity = 0.82,
+            marker = "<!-- td:s1:abcd1234 -->",
+        },
+    })
+    local _, vx, vy, vw, vh = Handwritten.computeStrokesViewBox(strokes)
+    T.check(T.contains(with_bg, 'xmlns:xlink="http://www.w3.org/1999/xlink"'),
+        "5a: hybrid SVG declares xmlns:xlink namespace")
+    T.check(T.contains(with_bg, "<!-- td:s1:abcd1234 -->"),
+        "5a: hybrid SVG embeds deterministic s1 marker")
+    T.check(T.contains(with_bg, string.format('<rect x="%d" y="%d" width="%d" height="%d" fill="#ffffff"/>',
+            vx, vy, vw, vh)),
+        "5a: hybrid SVG draws white rect backdrop matching viewBox")
+    T.check(T.contains(with_bg,
+            '<image x="0" y="4.5" width="110" height="72.25" preserveAspectRatio="none" opacity="0.82" href="data:image/png;base64,iVBORw0KGgo=" xlink:href="data:image/png;base64,iVBORw0KGgo="/>'),
+        "5a: hybrid SVG places image with exact coords, opacity 0.82, href and xlink:href")
+    local rect_pos = with_bg:find("<rect", 1, true)
+    local img_pos = with_bg:find("<image", 1, true)
+    local path_pos = with_bg:find("<path", 1, true)
+    T.check(rect_pos and img_pos and path_pos and rect_pos < img_pos and img_pos < path_pos,
+        "5a: layering order is rect -> image -> path strokes")
+
+    -- 5b. snippet_src tagging & strict exclusion of nb-*, board-*, room, offblk, idx, pencil, stylus_annotations
+    local pdf_path = snip_root .. "/Paper.pdf"
+    local pdf_sdr = pdf_path .. ".sdr"
+    util.makePath(pdf_sdr)
+    writeBytes(pdf_path, "%PDF-1.4\n%%EOF\n")
+    writeBytes(pdf_sdr .. "/pencil_p9.png", "\137PNG\r\n\26\npencil")
+    writeBytes(pdf_sdr .. "/inkaway.lua", [[return {
+        items = {
+            { a = { page = 3, x = 20, y = 40 }, op = { kind = "ink", pts = { 0, 0, 40, 20 }, width = 2 } },
+            { a = { room = "r1", rx = 10, ry = 10 }, op = { kind = "ink", pts = { 0, 0, 30, 10 }, width = 2 } },
+            { a = { xp0 = "/body/DocFragment[1]/body/p[1]/text().0" }, op = { kind = "ink", pts = { 0, 0, 20, 10 }, width = 2 } },
+        },
+    }]])
+    local ds_pdf = {
+        readSetting = function(_, key)
+            if key == "stylus_annotations" then
+                return {
+                    { pageno = 5, strokes = { { { 5, 5 }, { 25, 25 } } } },
+                }
+            end
+            return nil
+        end,
+    }
+    local pdf_items = Handwritten.collect(pdf_path, ds_pdf, {}, nil, nil)
+    local found_paged, bad_excl = false, nil
+    for __, it in ipairs(pdf_items) do
+        if it.pageno == 3 and it.drawing_strokes then
+            found_paged = type(it.snippet_src) == "table"
+                and it.snippet_src.kind == "paged"
+                and it.snippet_src.page == 3
+        elseif it.snippet_src ~= nil then
+            bad_excl = it.drawing_id
+        end
+    end
+    T.check(found_paged, "5b: fixed PDF page bucket gets snippet_src kind=paged")
+    T.check(bad_excl == nil, "5b: room, offblk, pencil PNG, stylus_annotations excluded (bad=" .. tostring(bad_excl) .. ")")
+
+    -- EPUB xp0, pxp, pg (in-range vs out-of-range), nb-*, board-*
+    local epub_path = snip_root .. "/Book.epub"
+    local epub_sdr = epub_path .. ".sdr"
+    local nb_path = snip_root .. "/nb.inkaway"
+    util.makePath(epub_sdr)
+    writeBytes(epub_path, "PK\3\4fake")
+    writeBytes(nb_path, [[return {
+        pages = { { id = 1, title = "Notes", ops = { { kind = "ink", pts = { 0, 0, 30, 30 }, width = 2 } } } },
+    }]])
+    writeBytes(epub_sdr .. "/inkaway.lua", 'return { notes = "' .. nb_path .. '", items = {'
+        .. '{ a = { xp0 = "/body/p[1]/text().0", xp1 = "/body/p[1]/text().5" }, op = { kind = "ink", pts = { 0, 0, 40, 20 }, width = 2 } },'
+        .. '{ a = { pxp = "/body/p[2]/text().0", dx = 20, dy = 400 }, op = { kind = "ink", pts = { 0, 0, 40, 20 }, width = 2 } },'
+        .. '{ a = { pg = 2, fx = 0.2, fy = 0.3 }, op = { kind = "ink", pts = { 0, 0, 40, 20 }, width = 2 } },'
+        .. '{ a = { pg = 99, fx = 0.2, fy = 0.3 }, op = { kind = "ink", pts = { 0, 0, 40, 20 }, width = 2 } },'
+        .. '} }\n')
+    local mock_epub_doc = {
+        getPageCount = function() return 10 end,
+        getToc = function() return { { title = "Ch1", page = 1 } } end,
+        getScreenWidth = function() return 600 end,
+        getScreenHeight = function() return 800 end,
+        getPageFromXPointer = function(_, xp)
+            if xp:find("p[2]", 1, true) then return 4 end
+            return 1
+        end,
+        getCurrentPage = function() return 1 end,
+        gotoPage = function() end,
+        getScreenBoxesFromPositions = function()
+            return { { x = 40, y = 100, w = 80, h = 20 } }
+        end,
+    }
+    local epub_items = Handwritten.collect(epub_path, nil, {}, mock_epub_doc, nil)
+    local got_xp, got_pxp, got_pg, got_pg_oor, got_nb = false, false, false, nil, nil
+    for __, it in ipairs(epub_items) do
+        if it.drawing_id and it.drawing_id:match("^nb%-") then
+            got_nb = it.snippet_src
+        elseif it.drawing_id == "pg2" then
+            got_pg = type(it.snippet_src) == "table" and it.snippet_src.kind == "cre" and it.snippet_src.page == 2
+        elseif it.drawing_id == "pg99" then
+            got_pg_oor = it.snippet_src
+        elseif it.pageno == 1 and it.drawing_strokes then
+            got_xp = type(it.snippet_src) == "table" and it.snippet_src.kind == "cre" and it.snippet_src.page == 1
+        elseif it.pageno == 4 and it.drawing_strokes then
+            got_pxp = type(it.snippet_src) == "table" and it.snippet_src.kind == "cre" and it.snippet_src.page == 4
+        end
+    end
+    T.check(got_xp and got_pxp and got_pg, "5b: EPUB xp0, pxp, and in-range pg all receive snippet_src kind=cre")
+    T.check(got_pg_oor == nil, "5b: out-of-range EPUB a.pg (99 > 10) gets nil snippet_src")
+    T.check(got_nb == nil, "5b: linked notebook nb-* is excluded from snippet_src")
+
+    -- 5c. Paged snippet rendering: zoom cap 2.0/1000px, TYPE_BBRGB32 vs TYPE_BB8, Base64 fallback, close order, tmp cleanup
+    local saved_bb = package.loaded["ffi/blitbuffer"]
+    local saved_dc = package.loaded["ffi/drawcontext"]
+    local saved_ri = package.loaded["ui/renderimage"]
+    local saved_dr = package.loaded["document/documentregistry"]
+    local saved_sha_l = package.loaded["ffi/sha2"]
+    local saved_sha_p = package.preload["ffi/sha2"]
+
+    local events = {}
+    local allocs = {}
+    local scaled_calls = 0
+    local fail_write = false
+    local draw_zoom, draw_rotate, draw_sx, draw_sy
+    local fake_png = "\137PNG\r\n\26\nSNIP"
+    local expected_b64 = "iVBORw0KGgpTTklQ"
+
+    local function makeFakeBb(w, h, bb_type)
+        local rec = { w = w, h = h, bb_type = bb_type, freed = false, blits = 0 }
+        allocs[#allocs + 1] = rec
+        return {
+            w = w, h = h, bb_type = bb_type,
+            getWidth = function() return w end,
+            getHeight = function() return h end,
+            fill = function() end,
+            blitFrom = function() rec.blits = rec.blits + 1 end,
+            viewport = function() error("viewport forbidden") end,
+            writeToFile = function(_, path)
+                if fail_write then error("disk full") end
+                writeBytes(path, fake_png)
+                events[#events + 1] = "tmp:" .. path
+                return true
+            end,
+            free = function()
+                rec.freed = true
+                events[#events + 1] = "bb_free"
+            end,
+        }
+    end
+
+    package.loaded["ffi/blitbuffer"] = {
+        COLOR_WHITE = -1,
+        TYPE_BB8 = "BB8",
+        TYPE_BBRGB32 = "RGB32",
+        new = function(w, h, bb_type) return makeFakeBb(w, h, bb_type) end,
+    }
+    package.loaded["ffi/drawcontext"] = {
+        new = function()
+            local dc = { rotate = 0, zoom = 1 }
+            function dc:setZoom(z) self.zoom = z end
+            return dc
+        end,
+    }
+    package.loaded["ui/renderimage"] = {
+        scaleBlitBuffer = function(_, bb, dw, dh)
+            scaled_calls = scaled_calls + 1
+            return makeFakeBb(dw, dh, bb.bb_type)
+        end,
+    }
+    -- Strip bin_to_base64 to exercise pure-Lua Base64 fallback
+    package.loaded["ffi/sha2"] = nil
+    package.preload["ffi/sha2"] = function()
+        return { md5 = saved_sha_l and saved_sha_l.md5 or function() return "0" end }
+    end
+
+    local fake_paged_doc = {
+        render_color = true,
+        getPageCount = function() return 10 end,
+        close = function() events[#events + 1] = "doc_close" end,
+        _document = {
+            openPage = function()
+                events[#events + 1] = "page_open"
+                return {
+                    getSize = function(_, dc)
+                        T.check(dc.rotate == 0, "5c: page:getSize receives fresh DrawContext with rotate=0")
+                        return 600, 800
+                    end,
+                    draw = function(_, dc, bb, sx, sy, rot)
+                        draw_zoom = dc.zoom
+                        draw_rotate = rot
+                        draw_sx, draw_sy = sx, sy
+                    end,
+                    close = function() events[#events + 1] = "page_close" end,
+                }
+            end,
+        },
+    }
+    package.loaded["document/documentregistry"] = {
+        openDocument = function() return fake_paged_doc end,
+    }
+
+    local book_paged = {
+        file = pdf_path,
+        base = "Paper",
+        annotations = {
+            {
+                handwritten = true,
+                drawing_id = "p3-1",
+                drawing_ext = "svg",
+                drawing_strokes = {
+                    { points = { { x = 0, y = 20 }, { x = 100, y = 120 } }, width = 2, color = "#000000" },
+                },
+                snippet_src = { kind = "paged", page = 3 },
+            },
+        },
+    }
+
+    local w1, _, _, hw_assets1 = Handwritten.ensureDrawings(book_paged, snip_vault, "drawings", {
+        page_snippet = true,
+        file = pdf_path,
+    })
+    local svg_path = w1[1]
+    local svg1 = T.readFile(svg_path) or ""
+    local pc_idx, dc_idx
+    for i, e in ipairs(events) do
+        if e == "page_close" then pc_idx = i end
+        if e == "doc_close" then dc_idx = i end
+    end
+    T.check(T.contains(svg1, "data:image/png;base64," .. expected_b64),
+        "5c: pure-Lua Base64 fallback encodes PNG bytes correctly")
+    T.check(draw_zoom == 2.0 and draw_rotate == 0,
+        "5c: paged snippet draws at 2.0x zoom with rotate=0")
+    T.check(allocs[1] and allocs[1].bb_type == "RGB32" and allocs[1].freed == true,
+        "5c: color paged doc uses TYPE_BBRGB32 and frees crop_bb")
+    T.check(T.contains(svg1, 'x="0" y="3" width="117" height="134"') or (draw_sx == 0 and draw_sy == 6),
+        "5c: clamped edge crop uses exact sx/zoom, sy/zoom coordinates")
+    T.check(pc_idx and dc_idx and pc_idx < dc_idx,
+        "5c: page:close() runs strictly before opened_doc:close()")
+    T.check(lfs.attributes(svg_path .. ".snip.tmp.png") == nil,
+        "5c: temporary PNG inside output dir is removed after encoding")
+    T.check(hw_assets1 and hw_assets1["drawings/Paper - p3-1.svg"]
+            and hw_assets1["drawings/Paper - p3-1.svg"]:match("^s1:%x+$") ~= nil,
+        "5c: ensureDrawings returns s1:<adler32> tag in hw_assets")
+
+    -- Local O(1) cache hit: marker match skips opening doc / allocating Blitbuffer
+    local prev_alloc_cnt = #allocs
+    events = {}
+    Handwritten.ensureDrawings(book_paged, snip_vault, "drawings", {
+        page_snippet = true,
+        file = pdf_path,
+    })
+    T.check(#allocs == prev_alloc_cnt and #events == 0,
+        "5d: local SVG with matching td:s1 marker skips doc open and Blitbuffer allocation")
+
+    -- Remote O(1) cache hit when file deleted after upload
+    os.remove(svg_path)
+    local uploaded_map = { ["drawings/Paper - p3-1.svg"] = "remote-md5" }
+    local rem_w, _, _, rem_assets = Handwritten.ensureDrawings(book_paged, snip_vault, "drawings", {
+        page_snippet = true,
+        file = pdf_path,
+        uploaded_assets = uploaded_map,
+        prev_hw_assets = hw_assets1,
+    })
+    T.check(#rem_w == 0 and #allocs == prev_alloc_cnt
+            and rem_assets["drawings/Paper - p3-1.svg"] == hw_assets1["drawings/Paper - p3-1.svg"],
+        "5d: matching prev_hw_assets skips re-render and re-upload when SVG only lives on cloud")
+
+    -- Changing strokes invalidates remote cache and triggers re-render
+    book_paged.annotations[1].drawing_strokes[1].points[2].x = 140
+    local changed_w, _, _, changed_assets = Handwritten.ensureDrawings(book_paged, snip_vault, "drawings", {
+        page_snippet = true,
+        file = pdf_path,
+        uploaded_assets = uploaded_map,
+        prev_hw_assets = hw_assets1,
+    })
+    T.check(#changed_w == 1 and #allocs > prev_alloc_cnt
+            and changed_assets["drawings/Paper - p3-1.svg"] ~= hw_assets1["drawings/Paper - p3-1.svg"],
+        "5d: changing strokes invalidates s1 marker and triggers snippet regeneration")
+
+    -- Grayscale doc uses TYPE_BB8
+    allocs = {}
+    fake_paged_doc.render_color = false
+    Handwritten.ensureDrawings(book_paged, snip_vault, "drawings", {
+        page_snippet = true,
+        file = pdf_path,
+        force = true,
+    })
+    T.check(allocs[1] and allocs[1].bb_type == "BB8",
+        "5e: grayscale paged doc uses TYPE_BB8")
+
+    -- Toggling snippet OFF replaces SVG with plain SVG (no <image>) and updates tag to s0:*
+    local _, _, _, off_assets = Handwritten.ensureDrawings(book_paged, snip_vault, "drawings", {
+        page_snippet = false,
+        file = pdf_path,
+    })
+    local off_svg = T.readFile(svg_path) or ""
+    T.check(not T.contains(off_svg, "<image") and not T.contains(off_svg, "xmlns:xlink")
+            and off_assets["drawings/Paper - p3-1.svg"]:match("^s0:%x+$") ~= nil,
+        "5e: turning page_snippet off rewrites plain SVG and emits s0 tag")
+
+    -- 5f. Error cleanup: writeToFile failure still frees crop_bb, removes tmp png, closes page before doc
+    fail_write = true
+    events = {}
+    allocs = {}
+    Handwritten.ensureDrawings(book_paged, snip_vault, "drawings", {
+        page_snippet = true,
+        file = pdf_path,
+        force = true,
+    })
+    local fc_idx, fd_idx
+    for i, e in ipairs(events) do
+        if e == "page_close" then fc_idx = i end
+        if e == "doc_close" then fd_idx = i end
+    end
+    T.check(allocs[1] and allocs[1].freed == true
+            and fc_idx and fd_idx and fc_idx < fd_idx
+            and lfs.attributes(svg_path .. ".snip.tmp.png") == nil,
+        "5f: write error frees crop_bb, removes tmp png, and closes page before doc")
+    fail_write = false
+
+    -- 5g. EPUB CreDocument: single reused page_bb, downscale >1000px, SCROLL_VIEW_MODE + saved_xp restored on error
+    allocs = {}
+    scaled_calls = 0
+    local restored_mode, restored_xp
+    local draw_pages = {}
+    local throw_on_p2 = false
+    local fake_cre = {
+        SCROLL_VIEW_MODE = "scroll",
+        PAGE_VIEW_MODE = "page",
+        _view_mode = "scroll",
+        render_color = false,
+        getScreenWidth = function() return 1200 end,
+        getScreenHeight = function() return 1600 end,
+        getPageCount = function() return 5 end,
+        getXPointer = function() return "/body/p[9]/text().0" end,
+        setViewMode = function(self, m)
+            self._view_mode = m
+            restored_mode = m
+        end,
+        gotoXPointer = function(_, xp) restored_xp = xp end,
+        gotoPage = function(_, p) draw_pages[#draw_pages + 1] = p end,
+        _document = {
+            drawCurrentPage = function()
+                if throw_on_p2 and draw_pages[#draw_pages] == 2 then
+                    error("cre draw boom")
+                end
+            end,
+        },
+    }
+    local book_cre = {
+        file = epub_path,
+        base = "Book",
+        annotations = {
+            {
+                handwritten = true,
+                drawing_id = "ink-a",
+                drawing_ext = "svg",
+                drawing_strokes = {
+                    { points = { { x = 10, y = 10 }, { x = 1150, y = 1200 } }, width = 2, color = "#000000" },
+                },
+                snippet_src = { kind = "cre", page = 1, sw = 1200, sh = 1600 },
+            },
+            {
+                handwritten = true,
+                drawing_id = "ink-b",
+                drawing_ext = "svg",
+                drawing_strokes = {
+                    { points = { { x = 50, y = 50 }, { x = 150, y = 150 } }, width = 2, color = "#000000" },
+                },
+                snippet_src = { kind = "cre", page = 2, sw = 1200, sh = 1600 },
+            },
+        },
+    }
+    Handwritten.ensureDrawings(book_cre, snip_vault, "drawings", {
+        page_snippet = true,
+        file = epub_path,
+        document = fake_cre,
+        force = true,
+    })
+    -- Expect exactly 1 page_bb (1200x1600), 2 crop_bb, 1 scaled_bb (for >1000px crop)
+    local page_bbs = 0
+    for __, a in ipairs(allocs) do
+        if a.w == 1200 and a.h == 1600 then page_bbs = page_bbs + 1 end
+        T.check(a.freed == true, "5g: every Blitbuffer allocated for EPUB snippets is freed")
+    end
+    T.check(page_bbs == 1 and scaled_calls == 1,
+        "5g: EPUB allocates single reused page_bb and downscales crop >1000px via scaleBlitBuffer")
+    T.check(restored_mode == "scroll" and restored_xp == "/body/p[9]/text().0",
+        "5g: SCROLL_VIEW_MODE and saved_xp restored after EPUB snippet render")
+
+    -- Verify restoration still runs on drawCurrentPage error
+    restored_mode, restored_xp = nil, nil
+    throw_on_p2 = true
+    allocs = {}
+    Handwritten.ensureDrawings(book_cre, snip_vault, "drawings", {
+        page_snippet = true,
+        file = epub_path,
+        document = fake_cre,
+        force = true,
+    })
+    T.check(restored_mode == "scroll" and restored_xp == "/body/p[9]/text().0"
+            and allocs[1] and allocs[1].freed == true,
+        "5g: SCROLL_VIEW_MODE, saved_xp, and page_bb restored even when drawCurrentPage errors")
+
+    package.loaded["ffi/blitbuffer"] = saved_bb
+    package.loaded["ffi/drawcontext"] = saved_dc
+    package.loaded["ui/renderimage"] = saved_ri
+    package.loaded["document/documentregistry"] = saved_dr
+    package.loaded["ffi/sha2"] = saved_sha_l
+    package.preload["ffi/sha2"] = saved_sha_p
+    T.rmrf(snip_root)
+end
+
 T.finish("test_handwritten")

@@ -951,6 +951,9 @@ msgstr "Dossier des dessins : %1"
 msgid "Handwritten notes: %1"
 msgstr "Notes manuscrites : %1"
 
+msgid "Page snippet behind handwritten notes: %1"
+msgstr "Extrait de page sous les notes manuscrites : %1"
+
 msgid "by %1"
 msgstr "par %1"
 
@@ -1249,6 +1252,9 @@ msgstr "Chaque surlignage est spécial : %1"
 
 msgid "Handwritten notes"
 msgstr "Notes manuscrites"
+
+msgid "Page snippet behind handwritten notes"
+msgstr "Extrait de page sous les notes manuscrites"
 
 msgid "Book page"
 msgstr "Page du livre"

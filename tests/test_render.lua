@@ -3138,4 +3138,33 @@ do
         "last_read sits between date_finished and collections")
 end
 
+-- Handwritten hybrid SVG notes render with normal image embed markdown
+do
+    local hw_book = {
+        title = "Margin Sketches",
+        author = "Tester",
+        count = 1,
+        annotations = {
+            {
+                text = "Handwritten note",
+                handwritten = true,
+                drawing = "drawings/Tester - Margin Sketches - p4-1.svg",
+                drawing_vault_rel = "drawings/Tester - Margin Sketches - p4-1.svg",
+                page = "4",
+                date = "2026-12-02 10:00",
+                id_seed = "hw:p4-1",
+                id_pos = "p:4",
+                id_text = "handwritten:p4-1",
+            },
+        },
+        bookmarks = {},
+    }
+    local md = render.buildBookMd(hw_book, { markdown_style = "obsidian" })
+    T.check(T.contains(md, "![Handwritten note · p. 4](drawings/Tester%20-%20Margin%20Sketches%20-%20p4-1.svg)"),
+        "hybrid snippet SVG keeps standard Markdown image embed syntax in Obsidian mode")
+    local std_md = render.buildBookMd(hw_book, { markdown_style = "standard" })
+    T.check(T.contains(std_md, "![Handwritten note · p. 4](drawings/Tester%20-%20Margin%20Sketches%20-%20p4-1.svg)"),
+        "hybrid snippet SVG keeps standard Markdown image embed syntax in standard mode")
+end
+
 T.finish("test_render")

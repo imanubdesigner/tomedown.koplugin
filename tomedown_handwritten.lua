@@ -293,14 +293,56 @@ local function loadLuaDataFile(path, max_bytes)
     return data, nil
 end
 
---- Serialize a list of vector strokes into a standalone SVG string.
--- Automatically computes a tight bounding box with padding when explicit
--- canvas dimensions (`width`, `height`) are not provided.
--- @tparam table strokes list of strokes
--- @tparam[opt] number width canvas width
--- @tparam[opt] number height canvas height
--- @treturn string|nil SVG document string, or nil when no valid points exist
-function handwritten.renderStrokesToSvg(strokes, width, height)
+local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local SNIPPET_OPACITY = 0.82
+local SNIPPET_MAX_ZOOM = 2.0
+local SNIPPET_MAX_DIM = 1000
+
+local function fmtSnippetCoord(n)
+    local rounded = math.floor(n * 100 + 0.5) / 100
+    if rounded == math.floor(rounded) then
+        return tostring(math.floor(rounded))
+    end
+    return (string.format("%.2f", rounded):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+local function base64EncodeLua(data)
+    local out = {}
+    local len = #data
+    local i = 1
+    while i <= len do
+        local b1 = data:byte(i)
+        local b2 = (i + 1 <= len) and data:byte(i + 1) or nil
+        local b3 = (i + 2 <= len) and data:byte(i + 2) or nil
+        local n = b1 * 65536 + (b2 or 0) * 256 + (b3 or 0)
+        local c1 = math.floor(n / 262144) % 64
+        local c2 = math.floor(n / 4096) % 64
+        local c3 = math.floor(n / 64) % 64
+        local c4 = n % 64
+        out[#out + 1] = B64_CHARS:sub(c1 + 1, c1 + 1)
+            .. B64_CHARS:sub(c2 + 1, c2 + 1)
+            .. (b2 and B64_CHARS:sub(c3 + 1, c3 + 1) or "=")
+            .. (b3 and B64_CHARS:sub(c4 + 1, c4 + 1) or "=")
+        i = i + 3
+    end
+    return table.concat(out)
+end
+
+local function binToBase64(bytes)
+    if type(bytes) ~= "string" then
+        return nil
+    end
+    local ok, sha2 = pcall(require, "ffi/sha2")
+    if ok and type(sha2) == "table" and type(sha2.bin_to_base64) == "function" then
+        local ok_b, enc = pcall(sha2.bin_to_base64, bytes)
+        if ok_b and type(enc) == "string" then
+            return enc
+        end
+    end
+    return base64EncodeLua(bytes)
+end
+
+local function computeStrokesViewBox(strokes, width, height)
     if type(strokes) ~= "table" or #strokes == 0 then
         return nil
     end
@@ -350,12 +392,56 @@ function handwritten.renderStrokesToSvg(strokes, width, height)
         vw = math.max(32, math.ceil((max_x - min_x) + pad * 2))
         vh = math.max(32, math.ceil((max_y - min_y) + pad * 2))
     end
+    return norm_strokes, vx, vy, vw, vh
+end
+handwritten.computeStrokesViewBox = computeStrokesViewBox
 
+--- Serialize a list of vector strokes into a standalone SVG string.
+-- Automatically computes a tight bounding box with padding when explicit
+-- canvas dimensions (`width`, `height`) are not provided.
+-- When `opts.bg` is supplied (`{ b64, x, y, w, h, opacity, marker }`), embeds
+-- the cropped page snippet underneath the vector strokes on a white backdrop.
+-- @tparam table strokes list of strokes
+-- @tparam[opt] number width canvas width
+-- @tparam[opt] number height canvas height
+-- @tparam[opt] table opts optional rendering settings (`bg`)
+-- @treturn string|nil SVG document string, or nil when no valid points exist
+function handwritten.renderStrokesToSvg(strokes, width, height, opts)
+    local norm_strokes, vx, vy, vw, vh = computeStrokesViewBox(strokes, width, height)
+    if not norm_strokes then
+        return nil
+    end
+
+    local bg = opts and opts.bg
+    local has_bg = type(bg) == "table" and type(bg.b64) == "string" and bg.b64 ~= ""
     local lines = {
-        string.format(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="%d %d %d %d" width="%d" height="%d">',
-            vx, vy, vw, vh, vw, vh),
+        has_bg
+            and string.format(
+                '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="%d %d %d %d" width="%d" height="%d">',
+                vx, vy, vw, vh, vw, vh)
+            or string.format(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="%d %d %d %d" width="%d" height="%d">',
+                vx, vy, vw, vh, vw, vh),
     }
+    if has_bg then
+        if type(bg.marker) == "string" and bg.marker ~= "" then
+            lines[#lines + 1] = "  " .. bg.marker
+        end
+        lines[#lines + 1] = string.format(
+            '  <rect x="%d" y="%d" width="%d" height="%d" fill="#ffffff"/>',
+            vx, vy, vw, vh)
+        local op = tonumber(bg.opacity)
+        local op_attr = (op and op >= 0 and op < 1) and string.format(' opacity="%.2f"', op) or ""
+        lines[#lines + 1] = string.format(
+            '  <image x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="none"%s href="data:image/png;base64,%s" xlink:href="data:image/png;base64,%s"/>',
+            fmtSnippetCoord(tonumber(bg.x) or vx),
+            fmtSnippetCoord(tonumber(bg.y) or vy),
+            fmtSnippetCoord(tonumber(bg.w) or vw),
+            fmtSnippetCoord(tonumber(bg.h) or vh),
+            op_attr,
+            bg.b64,
+            bg.b64)
+    end
     for __, s in ipairs(norm_strokes) do
         local color = tostring(s.color):gsub('"', "")
         local w_str = fmtCoord(s.width)
@@ -1147,6 +1233,9 @@ local function clusterPlacedPieces(pieces)
                                 cl.pos0 = pc.pos0
                             end
                         end
+                        if not cl.snippet_src and pc.snippet_src then
+                            cl.snippet_src = pc.snippet_src
+                        end
                     else
                         -- pc bridged two existing clusters: fold ci into merged_idx
                         local target = clusters[merged_idx]
@@ -1157,6 +1246,9 @@ local function clusterPlacedPieces(pieces)
                         if target.pageno == 0 and cl.pageno > 0 then target.pageno = cl.pageno end
                         if cl.pos0 and (not target.pos0 or xpCompare(xpTokens(cl.pos0), xpTokens(target.pos0)) < 0) then
                             target.pos0 = cl.pos0
+                        end
+                        if not target.snippet_src and cl.snippet_src then
+                            target.snippet_src = cl.snippet_src
                         end
                         cl.folded = true
                     end
@@ -1176,6 +1268,7 @@ local function clusterPlacedPieces(pieces)
                 pos0 = pc.pos0,
                 is_fixed = pc.is_fixed,
                 id_prefix = pc.id_prefix,
+                snippet_src = pc.snippet_src,
                 min_y = pc.min_y,
                 max_y = pc.max_y,
                 strokes = st_copy,
@@ -1254,6 +1347,10 @@ local function openRenderedReflowDoc(file, ds)
             end)
         end
         if ds and type(ds.readSetting) == "function" then
+            local sw, sh = detectScreenSize(nil, nil)
+            if sw and sh and type(temp_doc.setViewDimen) == "function" then
+                pcall(temp_doc.setViewDimen, temp_doc, { w = sw, h = sh })
+            end
             local dom_v = ds:readSetting("cre_dom_version")
             if dom_v and type(temp_doc.requestDomVersion) == "function" then
                 pcall(temp_doc.requestDomVersion, temp_doc, dom_v)
@@ -1281,6 +1378,59 @@ local function openRenderedReflowDoc(file, ds)
             local lspace = tonumber(ds:readSetting("copt_line_spacing"))
             if lspace and lspace > 0 and type(temp_doc.setInterlineSpacePercent) == "function" then
                 pcall(temp_doc.setInterlineSpacePercent, temp_doc, lspace)
+            end
+            local emb_css = ds:readSetting("copt_embedded_css")
+            if emb_css ~= nil and type(temp_doc.setEmbeddedStyleSheet) == "function" then
+                pcall(temp_doc.setEmbeddedStyleSheet, temp_doc, emb_css)
+            end
+            local emb_fonts = ds:readSetting("copt_embedded_fonts")
+            if emb_fonts ~= nil and type(temp_doc.setEmbeddedFonts) == "function" then
+                pcall(temp_doc.setEmbeddedFonts, temp_doc, emb_fonts)
+            end
+            local vmode = ds:readSetting("copt_view_mode")
+            if vmode ~= nil and type(temp_doc.setViewMode) == "function" then
+                local mode_val = (vmode == 0 or vmode == "scroll") and (temp_doc.SCROLL_VIEW_MODE or "scroll")
+                    or (temp_doc.PAGE_VIEW_MODE or "page")
+                pcall(temp_doc.setViewMode, temp_doc, mode_val)
+            end
+            local vpages = tonumber(ds:readSetting("copt_visible_pages"))
+            if vpages and vpages > 0 and type(temp_doc.setVisiblePageCount) == "function" then
+                pcall(temp_doc.setVisiblePageCount, temp_doc, vpages)
+            end
+            local render_dpi = tonumber(ds:readSetting("copt_render_dpi"))
+            if render_dpi and render_dpi > 0 and type(temp_doc.setRenderDPI) == "function" then
+                pcall(temp_doc.setRenderDPI, temp_doc, render_dpi)
+            end
+            local blk_mode = ds:readSetting("copt_block_rendering_mode")
+            if blk_mode ~= nil and type(temp_doc.setBlockRenderingFlags) == "function" then
+                pcall(temp_doc.setBlockRenderingFlags, temp_doc, blk_mode)
+            end
+            local fweight = tonumber(ds:readSetting("copt_font_base_weight"))
+            if fweight ~= nil and type(temp_doc.setFontBaseWeight) == "function" then
+                pcall(temp_doc.setFontBaseWeight, temp_doc, fweight)
+            end
+            local fhint = ds:readSetting("copt_font_hinting")
+            if fhint ~= nil and type(temp_doc.setFontHinting) == "function" then
+                pcall(temp_doc.setFontHinting, temp_doc, fhint)
+            end
+            local fkern = ds:readSetting("copt_font_kerning")
+            if fkern ~= nil and type(temp_doc.setFontKerning) == "function" then
+                pcall(temp_doc.setFontKerning, temp_doc, fkern)
+            end
+            local wsp = tonumber(ds:readSetting("copt_word_spacing"))
+            if wsp ~= nil and type(temp_doc.setWordSpacing) == "function" then
+                pcall(temp_doc.setWordSpacing, temp_doc, wsp)
+            end
+            local wexp = tonumber(ds:readSetting("copt_word_expansion"))
+            if wexp ~= nil and type(temp_doc.setWordExpansion) == "function" then
+                pcall(temp_doc.setWordExpansion, temp_doc, wexp)
+            end
+            local tweaks = ds:readSetting("copt_style_tweaks")
+            if tweaks == nil then
+                tweaks = ds:readSetting("style_tweaks_in_dispatcher")
+            end
+            if type(tweaks) == "string" and tweaks ~= "" and type(temp_doc.setStyleSheet) == "function" then
+                pcall(temp_doc.setStyleSheet, temp_doc, tweaks)
             end
         end
         local ok_ld, loaded = pcall(temp_doc.loadDocument, temp_doc, true)
@@ -1806,6 +1956,13 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
 
     local screen_w, screen_h = detectScreenSize(work_doc, nb)
     local has_box_api = work_doc ~= nil and type(work_doc.getScreenBoxesFromPositions) == "function"
+    local doc_page_count
+    if work_doc and type(work_doc.getPageCount) == "function" then
+        local ok_pc, pc = pcall(work_doc.getPageCount, work_doc)
+        if ok_pc and type(pc) == "number" and pc > 0 then
+            doc_page_count = pc
+        end
+    end
 
     local saved_page, saved_xp
     if has_box_api and not owns_doc then
@@ -1932,17 +2089,23 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
     for __, ri in ipairs(raw_items) do
         local a = ri.a
         local bkey
-        local ox, oy, is_fixed, id_prefix = 0, 0, false, nil
+        local ox, oy, is_fixed, id_prefix, snippet_src = 0, 0, false, nil, nil
         if type(a.page) == "number" then
             bkey = "page:" .. tostring(a.page)
             ox = tonumber(a.x) or 0
             oy = tonumber(a.y) or 0
             is_fixed = true
+            if a.page >= 1 and (not doc_page_count or a.page <= doc_page_count) then
+                snippet_src = { kind = "paged", page = math.floor(a.page) }
+            end
         elseif type(a.pg) == "number" then
             bkey = "pg:" .. tostring(a.pg)
             ox = (tonumber(a.fx) or 0) * screen_w
             oy = (tonumber(a.fy) or 0) * screen_h
             id_prefix = "pg" .. tostring(a.pg)
+            if a.pg >= 1 and (not doc_page_count or a.pg <= doc_page_count) then
+                snippet_src = { kind = "cre", page = math.floor(a.pg), sw = screen_w, sh = screen_h }
+            end
         elseif a.room and not a.xp0 then
             bkey = "room:" .. tostring(a.room)
             ox = tonumber(a.rx) or 0
@@ -1964,10 +2127,16 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
             else
                 oy = (tonumber(box.y) or 0) + (tonumber(a.dy) or tonumber(a.ry) or 0)
             end
+            if ri.pageno >= 1 and (not doc_page_count or ri.pageno <= doc_page_count) then
+                snippet_src = { kind = "cre", page = math.floor(ri.pageno), sw = screen_w, sh = screen_h }
+            end
         elseif type(a.pxp) == "string" and ri.pageno > 0 and has_box_api then
             bkey = "epub_page:" .. tostring(ri.pageno)
             ox = tonumber(a.dx) or 0
             oy = tonumber(a.dy) or 0
+            if ri.pageno >= 1 and (not doc_page_count or ri.pageno <= doc_page_count) then
+                snippet_src = { kind = "cre", page = math.floor(ri.pageno), sw = screen_w, sh = screen_h }
+            end
         elseif ri.off_blk then
             local grp, pb = ri.off_blk.grp, ri.off_blk.pb
             bkey = grp.id
@@ -2013,6 +2182,7 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
                 pos0 = ri.pos0,
                 is_fixed = is_fixed,
                 id_prefix = id_prefix,
+                snippet_src = snippet_src,
                 min_y = min_y,
                 max_y = max_y,
                 strokes = p_strokes,
@@ -2058,6 +2228,7 @@ local function collectInkAway(file, ds, sdr_dir, raw, document, addEntry)
                     pageno = cl.pageno,
                     pos0 = cl.pos0,
                     drawing_id = custom_id,
+                    snippet_src = cl.snippet_src,
                     datetime = fallback_dt,
                     note = note,
                 }, #cl.strokes > 0 and cl.strokes or nil)
@@ -2486,6 +2657,7 @@ function handwritten.collect(file, ds, raw, document, toc_module)
             drawing_ext = ext,
             drawing_id = drawing_id,
             drawing_digest = digest,
+            snippet_src = item.snippet_src,
         }
     end
 
@@ -2694,6 +2866,432 @@ local function copyBinaryFile(src, dst)
     return true
 end
 
+local function isColorRender(doc)
+    if type(doc) == "table" and doc.render_color ~= nil then
+        return doc.render_color == true
+    end
+    local ok_dev, Device = pcall(require, "device")
+    if ok_dev and Device and Device.screen and type(Device.screen.isColorScreen) == "function" then
+        local ok_c, is_c = pcall(Device.screen.isColorScreen, Device.screen)
+        if ok_c then
+            return is_c == true
+        end
+    end
+    return false
+end
+
+local function encodeBlitbufferToBase64(bb, tmp_png)
+    if not bb or type(bb.writeToFile) ~= "function" or type(tmp_png) ~= "string" then
+        return nil
+    end
+    local parent = tmp_png:match("^(.*)/[^/]+$")
+    if parent then
+        util.makePath(parent)
+    end
+    local b64
+    local ok, err = pcall(function()
+        local ok_w = bb:writeToFile(tmp_png, "png")
+        if not ok_w or lfs.attributes(tmp_png, "mode") ~= "file" then
+            error("writeToFile failed")
+        end
+        local bytes = readFileBytes(tmp_png)
+        if not bytes or bytes == "" then
+            error("empty png output")
+        end
+        b64 = binToBase64(bytes)
+    end)
+    os.remove(tmp_png)
+    if not ok then
+        logger.warn("tomedown: page snippet PNG encode failed:", tmp_png, err)
+        return nil
+    end
+    return b64
+end
+
+local function encodeCropWithCap(crop_bb, cw, ch, abs_target)
+    local scaled_bb
+    local out_bb = crop_bb
+    if cw > SNIPPET_MAX_DIM or ch > SNIPPET_MAX_DIM then
+        local scale = SNIPPET_MAX_DIM / math.max(cw, ch)
+        local dw = math.max(1, math.floor(cw * scale + 0.5))
+        local dh = math.max(1, math.floor(ch * scale + 0.5))
+        local ok_ri, RenderImage = pcall(require, "ui/renderimage")
+        if ok_ri and type(RenderImage) == "table" and type(RenderImage.scaleBlitBuffer) == "function" then
+            local ok_s, res = pcall(RenderImage.scaleBlitBuffer, RenderImage, crop_bb, dw, dh, false)
+            if ok_s and res then
+                scaled_bb = res
+                out_bb = scaled_bb
+            end
+        end
+    end
+    local b64 = encodeBlitbufferToBase64(out_bb, abs_target .. ".snip.tmp.png")
+    if scaled_bb and type(scaled_bb.free) == "function" then
+        pcall(scaled_bb.free, scaled_bb)
+    end
+    return b64
+end
+
+local function openDocSettingsSafe(file)
+    if type(file) ~= "string" or file == "" then
+        return nil
+    end
+    local ok_ds, ds = pcall(DocSettings.open, DocSettings, file)
+    if ok_ds and type(ds) == "table" and type(ds.readSetting) == "function" then
+        return ds
+    end
+    return nil
+end
+
+local function renderPagedSnippetJobs(jobs, file, doc_opt)
+    if #jobs == 0 then
+        return
+    end
+    local ok_bb, Blitbuffer = pcall(require, "ffi/blitbuffer")
+    local ok_dc, DrawContext = pcall(require, "ffi/drawcontext")
+    if not (ok_bb and Blitbuffer and ok_dc and DrawContext) then
+        return
+    end
+
+    local work_doc = (doc_opt and not doc_opt.is_locked and doc_opt._document
+        and type(doc_opt._document.openPage) == "function") and doc_opt or nil
+    local owns_doc = false
+    if not work_doc and type(file) == "string" and file ~= "" and lfs.attributes(file, "mode") == "file" then
+        local ok_dr, DocumentRegistry = pcall(require, "document/documentregistry")
+        if ok_dr and DocumentRegistry and type(DocumentRegistry.openDocument) == "function" then
+            local ok_d, opened = pcall(DocumentRegistry.openDocument, DocumentRegistry, file)
+            if ok_d and opened and not opened.is_locked and opened._document
+                    and type(opened._document.openPage) == "function" then
+                work_doc = opened
+                owns_doc = true
+            elseif ok_d and opened and type(opened.close) == "function" then
+                pcall(opened.close, opened)
+            end
+        end
+    end
+    if not work_doc then
+        return
+    end
+
+    local ok_outer, err_outer = pcall(function()
+        local use_color = isColorRender(work_doc)
+        local bb_type = use_color
+            and (work_doc.color_bb_type or Blitbuffer.TYPE_BBRGB32)
+            or (Blitbuffer.TYPE_BB8 or Blitbuffer.TYPE_BBRGB32)
+        local page_count
+        if type(work_doc.getPageCount) == "function" then
+            local ok_pc, pc = pcall(work_doc.getPageCount, work_doc)
+            if ok_pc and type(pc) == "number" and pc > 0 then
+                page_count = pc
+            end
+        end
+
+        local by_page = {}
+        local sorted_pages = {}
+        for __, job in ipairs(jobs) do
+            local p = math.floor(tonumber(job.snippet_src.page) or 0)
+            if p >= 1 and (not page_count or p <= page_count) then
+                if not by_page[p] then
+                    by_page[p] = {}
+                    sorted_pages[#sorted_pages + 1] = p
+                end
+                local list = by_page[p]
+                list[#list + 1] = job
+            end
+        end
+        table.sort(sorted_pages)
+
+        for __, p in ipairs(sorted_pages) do
+            local page = work_doc._document:openPage(p)
+            if page then
+                local ok_p, err_p = pcall(function()
+                    local dc_size = DrawContext.new()
+                    local pw, ph = page:getSize(dc_size)
+                    pw = tonumber(pw) or 0
+                    ph = tonumber(ph) or 0
+                    if pw <= 0 or ph <= 0 then
+                        return
+                    end
+                    for ___, job in ipairs(by_page[p]) do
+                        local rx0 = math.max(0, job.vx)
+                        local ry0 = math.max(0, job.vy)
+                        local rx1 = math.min(pw, job.vx + job.vw)
+                        local ry1 = math.min(ph, job.vy + job.vh)
+                        local rw = rx1 - rx0
+                        local rh = ry1 - ry0
+                        if rw > 0 and rh > 0 then
+                            local zoom = SNIPPET_MAX_ZOOM
+                            if rw * zoom > SNIPPET_MAX_DIM then
+                                zoom = SNIPPET_MAX_DIM / rw
+                            end
+                            if rh * zoom > SNIPPET_MAX_DIM then
+                                zoom = math.min(zoom, SNIPPET_MAX_DIM / rh)
+                            end
+                            zoom = math.max(0.1, math.min(SNIPPET_MAX_ZOOM, zoom))
+                            local out_w = math.max(1, math.floor(rw * zoom + 0.5))
+                            local out_h = math.max(1, math.floor(rh * zoom + 0.5))
+                            local sx = math.floor(rx0 * zoom + 0.5)
+                            local sy = math.floor(ry0 * zoom + 0.5)
+                            local crop_bb = Blitbuffer.new(out_w, out_h, bb_type)
+                            if crop_bb then
+                                local b64
+                                local ok_j, err_j = pcall(function()
+                                    if crop_bb.fill and Blitbuffer.COLOR_WHITE then
+                                        crop_bb:fill(Blitbuffer.COLOR_WHITE)
+                                    end
+                                    local dc = DrawContext.new()
+                                    dc:setZoom(zoom)
+                                    page:draw(dc, crop_bb, sx, sy, 0)
+                                    b64 = encodeCropWithCap(crop_bb, out_w, out_h, job.abs_target)
+                                end)
+                                if type(crop_bb.free) == "function" then
+                                    pcall(crop_bb.free, crop_bb)
+                                end
+                                if not ok_j then
+                                    logger.warn("tomedown: paged snippet draw failed:", job.abs_target, err_j)
+                                elseif b64 then
+                                    job.bg = {
+                                        b64 = b64,
+                                        x = sx / zoom,
+                                        y = sy / zoom,
+                                        w = out_w / zoom,
+                                        h = out_h / zoom,
+                                        opacity = SNIPPET_OPACITY,
+                                        marker = job.marker,
+                                    }
+                                end
+                            end
+                        end
+                    end
+                end)
+                if type(page.close) == "function" then
+                    pcall(page.close, page)
+                end
+                if not ok_p then
+                    logger.warn("tomedown: paged snippet page failed:", p, err_p)
+                end
+            end
+        end
+    end)
+
+    if owns_doc and type(work_doc.close) == "function" then
+        pcall(work_doc.close, work_doc)
+    end
+    if not ok_outer then
+        logger.warn("tomedown: paged snippet batch failed:", err_outer)
+    end
+end
+
+local function renderCreSnippetJobs(jobs, file, doc_opt)
+    if #jobs == 0 then
+        return
+    end
+    local ok_bb, Blitbuffer = pcall(require, "ffi/blitbuffer")
+    if not (ok_bb and Blitbuffer) then
+        return
+    end
+
+    local work_doc = (doc_opt and not doc_opt.is_locked and doc_opt._document
+        and type(doc_opt._document.drawCurrentPage) == "function"
+        and type(doc_opt.gotoPage) == "function") and doc_opt or nil
+    local owns_doc = false
+    if not work_doc and type(file) == "string" and file ~= "" and lfs.attributes(file, "mode") == "file" then
+        local ds = openDocSettingsSafe(file)
+        local opened = openRenderedReflowDoc(file, ds)
+        if opened and opened._document and type(opened._document.drawCurrentPage) == "function"
+                and type(opened.gotoPage) == "function" then
+            work_doc = opened
+            owns_doc = true
+        elseif opened and type(opened.close) == "function" then
+            pcall(opened.close, opened)
+        end
+    end
+    if not work_doc then
+        return
+    end
+
+    local saved_view_mode, saved_xp, saved_page
+    local page_bb
+    if not owns_doc then
+        if work_doc._view_mode ~= nil and work_doc.SCROLL_VIEW_MODE ~= nil
+                and work_doc._view_mode == work_doc.SCROLL_VIEW_MODE then
+            saved_view_mode = work_doc._view_mode
+            if type(work_doc.getXPointer) == "function" then
+                local ok_x, xp = pcall(work_doc.getXPointer, work_doc)
+                if ok_x and type(xp) == "string" then
+                    saved_xp = xp
+                end
+            end
+        elseif type(work_doc.getCurrentPage) == "function" then
+            local ok_cp, cp = pcall(work_doc.getCurrentPage, work_doc, true)
+            if ok_cp and tonumber(cp) then
+                saved_page = tonumber(cp)
+            end
+        end
+    end
+
+    local ok_outer, err_outer = pcall(function()
+        if saved_view_mode ~= nil and type(work_doc.setViewMode) == "function" then
+            local pm = work_doc.PAGE_VIEW_MODE
+            if pm ~= nil then
+                pcall(work_doc.setViewMode, work_doc, pm)
+            end
+        end
+
+        local page_count
+        if type(work_doc.getPageCount) == "function" then
+            local ok_pc, pc = pcall(work_doc.getPageCount, work_doc)
+            if ok_pc and type(pc) == "number" and pc > 0 then
+                page_count = pc
+            end
+        end
+
+        local by_page = {}
+        local sorted_pages = {}
+        for __, job in ipairs(jobs) do
+            local p = math.floor(tonumber(job.snippet_src.page) or 0)
+            if p >= 1 and (not page_count or p <= page_count) then
+                if not by_page[p] then
+                    by_page[p] = {}
+                    sorted_pages[#sorted_pages + 1] = p
+                end
+                local list = by_page[p]
+                list[#list + 1] = job
+            end
+        end
+        table.sort(sorted_pages)
+        if #sorted_pages == 0 then
+            return
+        end
+
+        local bw, bh
+        if type(work_doc.getScreenWidth) == "function" then
+            local ok_w, rw = pcall(work_doc.getScreenWidth, work_doc)
+            if ok_w and tonumber(rw) and tonumber(rw) > 0 then bw = math.floor(tonumber(rw)) end
+        end
+        if type(work_doc.getScreenHeight) == "function" then
+            local ok_h, rh = pcall(work_doc.getScreenHeight, work_doc)
+            if ok_h and tonumber(rh) and tonumber(rh) > 0 then bh = math.floor(tonumber(rh)) end
+        end
+        if not bw or not bh then
+            local first = jobs[1].snippet_src
+            if not bw and tonumber(first.sw) and tonumber(first.sw) > 0 then bw = math.floor(tonumber(first.sw)) end
+            if not bh and tonumber(first.sh) and tonumber(first.sh) > 0 then bh = math.floor(tonumber(first.sh)) end
+        end
+        if not bw or not bh then
+            local dw, dh = detectScreenSize(work_doc, nil)
+            bw = bw or math.floor(dw)
+            bh = bh or math.floor(dh)
+        end
+        if bw <= 0 or bh <= 0 then
+            return
+        end
+
+        local use_color = isColorRender(work_doc)
+        local bb_type = use_color
+            and (Blitbuffer.TYPE_BBRGB32 or Blitbuffer.TYPE_BB8)
+            or (Blitbuffer.TYPE_BB8 or Blitbuffer.TYPE_BBRGB32)
+        page_bb = Blitbuffer.new(bw, bh, bb_type)
+        if not page_bb then
+            return
+        end
+        local smooth = work_doc.smooth_scaling == true
+
+        for __, p in ipairs(sorted_pages) do
+            local ok_p, err_p = pcall(function()
+                work_doc:gotoPage(p)
+                if page_bb.fill and Blitbuffer.COLOR_WHITE then
+                    page_bb:fill(Blitbuffer.COLOR_WHITE)
+                end
+                work_doc._document:drawCurrentPage(page_bb, use_color, false, smooth, false)
+                for ___, job in ipairs(by_page[p]) do
+                    local sw = (tonumber(job.snippet_src.sw) and tonumber(job.snippet_src.sw) > 0)
+                        and tonumber(job.snippet_src.sw) or bw
+                    local sh = (tonumber(job.snippet_src.sh) and tonumber(job.snippet_src.sh) > 0)
+                        and tonumber(job.snippet_src.sh) or bh
+                    local scale_x = bw / sw
+                    local scale_y = bh / sh
+                    local rx0 = math.max(0, math.floor(job.vx * scale_x))
+                    local ry0 = math.max(0, math.floor(job.vy * scale_y))
+                    local rx1 = math.min(bw, math.ceil((job.vx + job.vw) * scale_x))
+                    local ry1 = math.min(bh, math.ceil((job.vy + job.vh) * scale_y))
+                    local cw = rx1 - rx0
+                    local ch = ry1 - ry0
+                    if cw > 0 and ch > 0 then
+                        local crop_bb = Blitbuffer.new(cw, ch, bb_type)
+                        if crop_bb then
+                            local b64
+                            local ok_j, err_j = pcall(function()
+                                crop_bb:blitFrom(page_bb, 0, 0, rx0, ry0, cw, ch)
+                                b64 = encodeCropWithCap(crop_bb, cw, ch, job.abs_target)
+                            end)
+                            if type(crop_bb.free) == "function" then
+                                pcall(crop_bb.free, crop_bb)
+                            end
+                            if not ok_j then
+                                logger.warn("tomedown: reflow snippet crop failed:", job.abs_target, err_j)
+                            elseif b64 then
+                                job.bg = {
+                                    b64 = b64,
+                                    x = rx0 / scale_x,
+                                    y = ry0 / scale_y,
+                                    w = cw / scale_x,
+                                    h = ch / scale_y,
+                                    opacity = SNIPPET_OPACITY,
+                                    marker = job.marker,
+                                }
+                            end
+                        end
+                    end
+                end
+            end)
+            if not ok_p then
+                logger.warn("tomedown: reflow snippet page failed:", p, err_p)
+            end
+        end
+    end)
+
+    if page_bb and type(page_bb.free) == "function" then
+        pcall(page_bb.free, page_bb)
+    end
+    if owns_doc then
+        if type(work_doc.close) == "function" then
+            pcall(work_doc.close, work_doc)
+        end
+    else
+        if saved_view_mode ~= nil and type(work_doc.setViewMode) == "function" then
+            pcall(work_doc.setViewMode, work_doc, saved_view_mode)
+        end
+        if saved_xp and type(work_doc.gotoXPointer) == "function" then
+            pcall(work_doc.gotoXPointer, work_doc, saved_xp)
+        elseif saved_page and type(work_doc.gotoPage) == "function" then
+            pcall(work_doc.gotoPage, work_doc, saved_page, true)
+        end
+    end
+    if not ok_outer then
+        logger.warn("tomedown: reflow snippet batch failed:", err_outer)
+    end
+end
+
+local function renderPendingSnippets(jobs, file, doc_opt)
+    if #jobs == 0 then
+        return
+    end
+    local paged_jobs, cre_jobs = {}, {}
+    for __, job in ipairs(jobs) do
+        if job.snippet_src.kind == "paged" then
+            paged_jobs[#paged_jobs + 1] = job
+        elseif job.snippet_src.kind == "cre" then
+            cre_jobs[#cre_jobs + 1] = job
+        end
+    end
+    if #paged_jobs > 0 then
+        renderPagedSnippetJobs(paged_jobs, file, doc_opt)
+    end
+    if #cre_jobs > 0 then
+        renderCreSnippetJobs(cre_jobs, file, doc_opt)
+    end
+end
+
 --- Copy or serialize all handwritten drawings of `book` into `<dir>/<folder>/`.
 -- Updates each handwritten annotation's `drawing` (vault-relative for the book
 -- note, accounting for subfolder layout) and `drawing_vault_rel` (root-relative
@@ -2712,10 +3310,26 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
     local leaf = base:match("([^/]+)$") or base
     local in_subdir = base:find("/", 1, true) ~= nil
     local active_files = {}
+    local hw_assets = {}
+    local pending_snippets = {}
     local has_vector = false
     local force = opts and opts.force == true
+    local page_snippet = opts and opts.page_snippet == true
     local uploaded_assets = not force and opts and opts.uploaded_assets or nil
     local pending_uploads = opts and opts.pending_uploads or nil
+    local prev_hw_assets = opts and opts.prev_hw_assets or nil
+
+    local function finalizeDrawing(a, rel, abs_target, ok_file, already_remote)
+        if already_remote then
+            a.drawing_vault_rel = rel
+            a.drawing = in_subdir and ("../" .. rel) or rel
+        elseif ok_file then
+            active_files[abs_target] = true
+            a.drawing_vault_rel = rel
+            a.drawing = in_subdir and ("../" .. rel) or rel
+            written[#written + 1] = abs_target
+        end
+    end
 
     local function processDrawing(a)
         if a.handwritten and a.drawing_id then
@@ -2740,34 +3354,69 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
                 end
             elseif a.drawing_strokes then
                 has_vector = true
-                local svg = handwritten.renderStrokesToSvg(
+                local plain_svg = handwritten.renderStrokesToSvg(
                     a.drawing_strokes, a.drawing_width, a.drawing_height)
-                if svg then
-                    if not ok_file and uploaded_assets
-                            and not (pending_uploads and pending_uploads[abs_target])
-                            and uploaded_assets[rel] == md5(svg) then
-                        already_remote = true
-                    else
-                        local existing = ok_file and readFileBytes(abs_target) or nil
-                        if existing ~= svg then
-                            if target_dir then
-                                util.makePath(target_dir)
+                if plain_svg then
+                    local strokes_sig = adler32Hex(plain_svg) or "0"
+                    local want_snip = page_snippet and type(a.snippet_src) == "table"
+                    if want_snip then
+                        local want_tag = "s1:" .. strokes_sig
+                        local marker = "<!-- td:" .. want_tag .. " -->"
+                        if not force and not ok_file and uploaded_assets
+                                and not (pending_uploads and pending_uploads[abs_target])
+                                and prev_hw_assets and prev_hw_assets[rel] == want_tag
+                                and uploaded_assets[rel] ~= nil then
+                            already_remote = true
+                            hw_assets[rel] = want_tag
+                        else
+                            local existing = (not force and ok_file) and readFileBytes(abs_target) or nil
+                            if existing and existing:find(marker, 1, true) then
+                                hw_assets[rel] = want_tag
+                            else
+                                local norm_s, vx, vy, vw, vh = computeStrokesViewBox(
+                                    a.drawing_strokes, a.drawing_width, a.drawing_height)
+                                if norm_s then
+                                    pending_snippets[#pending_snippets + 1] = {
+                                        a = a,
+                                        rel = rel,
+                                        abs_target = abs_target,
+                                        target_dir = target_dir,
+                                        plain_svg = plain_svg,
+                                        strokes_sig = strokes_sig,
+                                        want_tag = want_tag,
+                                        marker = marker,
+                                        existing = ok_file and (existing or readFileBytes(abs_target)) or nil,
+                                        snippet_src = a.snippet_src,
+                                        vx = vx, vy = vy, vw = vw, vh = vh,
+                                    }
+                                    return
+                                end
                             end
-                            local ok_w = util.writeToFile(svg, abs_target, true, false, true)
-                            ok_file = ok_w == true and lfs.attributes(abs_target, "mode") == "file"
+                        end
+                    else
+                        local want_tag = "s0:" .. strokes_sig
+                        if not ok_file and uploaded_assets
+                                and not (pending_uploads and pending_uploads[abs_target])
+                                and uploaded_assets[rel] == md5(plain_svg) then
+                            already_remote = true
+                            hw_assets[rel] = want_tag
+                        else
+                            local existing = ok_file and readFileBytes(abs_target) or nil
+                            if existing ~= plain_svg then
+                                if target_dir then
+                                    util.makePath(target_dir)
+                                end
+                                local ok_w = util.writeToFile(plain_svg, abs_target, true, false, true)
+                                ok_file = ok_w == true and lfs.attributes(abs_target, "mode") == "file"
+                            end
+                            if ok_file then
+                                hw_assets[rel] = want_tag
+                            end
                         end
                     end
                 end
             end
-            if already_remote then
-                a.drawing_vault_rel = rel
-                a.drawing = in_subdir and ("../" .. rel) or rel
-            elseif ok_file then
-                active_files[abs_target] = true
-                a.drawing_vault_rel = rel
-                a.drawing = in_subdir and ("../" .. rel) or rel
-                written[#written + 1] = abs_target
-            end
+            finalizeDrawing(a, rel, abs_target, ok_file, already_remote)
         end
     end
 
@@ -2783,6 +3432,44 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
         end
     end
 
+    if #pending_snippets > 0 then
+        local target_file = (opts and opts.file) or book.file
+        renderPendingSnippets(pending_snippets, target_file, opts and opts.document or nil)
+        for __, job in ipairs(pending_snippets) do
+            local svg = job.plain_svg
+            local actual_tag = "s0:" .. job.strokes_sig
+            if job.bg then
+                local with_bg = handwritten.renderStrokesToSvg(
+                    job.a.drawing_strokes, job.a.drawing_width, job.a.drawing_height,
+                    { bg = job.bg })
+                if with_bg then
+                    svg = with_bg
+                    actual_tag = job.want_tag
+                end
+            end
+            local ok_file = lfs.attributes(job.abs_target, "mode") == "file"
+            local already_remote = false
+            if not force and not job.bg and not ok_file and uploaded_assets
+                    and not (pending_uploads and pending_uploads[job.abs_target])
+                    and uploaded_assets[job.rel] == md5(svg) then
+                already_remote = true
+                hw_assets[job.rel] = actual_tag
+            else
+                if job.existing ~= svg or not ok_file then
+                    if job.target_dir then
+                        util.makePath(job.target_dir)
+                    end
+                    local ok_w = util.writeToFile(svg, job.abs_target, true, false, true)
+                    ok_file = ok_w == true and lfs.attributes(job.abs_target, "mode") == "file"
+                end
+                if ok_file then
+                    hw_assets[job.rel] = actual_tag
+                end
+            end
+            finalizeDrawing(job.a, job.rel, job.abs_target, ok_file, already_remote)
+        end
+    end
+
     if not (opts and opts.defer_prune) then
         handwritten.pruneDrawings(book, dir, folder, {
             prune = opts and opts.prune == true,
@@ -2794,7 +3481,7 @@ function handwritten.ensureDrawings(book, dir, folder, opts)
         })
     end
 
-    return written, active_files, has_vector
+    return written, active_files, has_vector, hw_assets
 end
 
 --- Remove stale drawing files for `book` that are not active, queued, or
