@@ -5299,15 +5299,25 @@ do
     T.check(shared.isFrontmatterKeyEnabled("tomedown") == true,
         "28: tomedown key cannot be disabled")
 
-    -- Custom frontmatter order via dialog
+    -- Custom frontmatter order via ReorderPopup
     local order_row = fm_rows[14]
-    local dlg = order_row.callback()
-    T.check(dlg ~= nil, "28: Frontmatter key order opens InputDialog")
-    dlg:setText("tags, status, title, author")
-    dlg:simulateSave()
+    local pop = order_row.callback()
+    T.check(pop ~= nil and type(pop._rows) == "table",
+        "28: Frontmatter key order opens ReorderPopup")
+    local function findPopRow(id)
+        for __, r in ipairs(pop._rows) do
+            if r.id == id then
+                return r
+            end
+        end
+    end
+    findPopRow("tags").on_top(pop)
+    findPopRow("status").on_top(pop)
+    findPopRow("status").on_down(pop)
+    pop:onClose()
     local saved_order = shared.getFrontmatterOrder()
     T.check(saved_order and saved_order[1] == "tags" and saved_order[2] == "status",
-        "28: frontmatter order saved from dialog")
+        "28: frontmatter order saved from popup")
 
     -- Export with Preserve ON: stale 'progress:' and 'special:' are removed from disk note
     plugin:runExport({ FILE }, {})

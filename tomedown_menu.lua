@@ -60,7 +60,6 @@ local setIndexLinks = shared.setIndexLinks
 local getNoteStyle = shared.getNoteStyle
 local setNoteStyle = shared.setNoteStyle
 local BACKUP_SLOTS = shared.BACKUP_SLOTS
-local DEFAULT_FRONTMATTER_ORDER = shared.DEFAULT_FRONTMATTER_ORDER
 local isFrontmatterKeyEnabled = shared.isFrontmatterKeyEnabled
 local setFrontmatterKeyEnabled = shared.setFrontmatterKeyEnabled
 local getFrontmatterOrder = shared.getFrontmatterOrder
@@ -1320,46 +1319,144 @@ function M:openIndexSectionsEditor(touchmenu)
     return popup
 end
 
-function M:editFrontmatterOrder(touchmenu, file)
-    local current_order = getFrontmatterOrder(file) or DEFAULT_FRONTMATTER_ORDER
-    local dialog
-    dialog = InputDialog:new{
-        title = _("Frontmatter key order"),
-        input = table.concat(current_order, ", "),
-        hint = file and _("comma-separated keys; leave empty to follow global order")
-            or _("comma-separated keys; leave empty for default order"),
-        buttons = {
-            {
-                {
-                    text = _("Cancel"),
-                    id = "close",
-                    callback = function()
-                        UIManager:close(dialog)
-                    end,
-                },
-            },
-            {
-                {
-                    text = _("Save"),
-                    callback = function()
-                        local value = dialog:getInputText() or ""
-                        setFrontmatterOrder(value, file)
-                        if file then
-                            self:invalidateExportHash(file)
-                        else
-                            self:invalidateExportHashes()
-                        end
-                        UIManager:close(dialog)
-                        if touchmenu and touchmenu.updateItems then
-                            touchmenu:updateItems()
-                        end
-                    end,
-                },
-            },
-        },
+local function frontmatterStdDefs()
+    return {
+        { key = "cover",      text = _("Book cover (cover)") },
+        { key = "series",     text = _("Series (series, series_index)") },
+        { key = "language",   text = _("Language (language)") },
+        { key = "pages",      text = _("Page count (pages)") },
+        { key = "exported",   text = _("Export date (exported)") },
+        { key = "highlights", text = _("Highlight count (highlights)") },
+        { key = "special",    text = _("Special highlight count (special)") },
+        { key = "status",     text = _("Reading status (status)") },
+        { key = "progress",   text = _("Reading progress (progress)") },
     }
-    UIManager:show(dialog)
-    return dialog
+end
+
+local function frontmatterBookInfoDefs()
+    return {
+        { key = "published",     text = _("Publication date (published)") },
+        { key = "rating",        text = _("Rating (rating)") },
+        { key = "review",        text = _("Review (review)") },
+        { key = "date_started",  text = _("Started reading (date_started)") },
+        { key = "date_finished", text = _("Finished reading (date_finished)") },
+        { key = "collections",   text = _("Collections (collections)") },
+    }
+end
+
+function M:editFrontmatterOrder(touchmenu, file)
+    local ReorderPopup = require("tomedown_reorder_popup")
+    local labels = {
+        title = _("Title") .. " (title)",
+        author = _("Author") .. " (author)",
+        series_index = _("Series index (series_index)"),
+        custom = _("Custom fields") .. " (custom)",
+        last_read = _("Last read date (last_read)"),
+        tags = _("Tags") .. " (tags)",
+    }
+    for __, def in ipairs(frontmatterStdDefs()) do
+        labels[def.key] = def.text
+    end
+    for __, def in ipairs(frontmatterBookInfoDefs()) do
+        labels[def.key] = def.text
+    end
+
+    local function invalidate()
+        if file then
+            self:invalidateExportHash(file)
+        else
+            self:invalidateExportHashes()
+        end
+    end
+
+    local popup = ReorderPopup:new{
+        title = _("Frontmatter key order"),
+        hint = _("Toggle keys and reorder with arrows."),
+        get_rows = function()
+            local order = shared.normalizeFrontmatterOrder(getFrontmatterOrder(file))
+            local rows = {}
+            for pos, key in ipairs(order) do
+                local is_core = (key == "title" or key == "author" or key == "tags")
+                local is_series_idx = (key == "series_index")
+                local is_last_read = (key == "last_read")
+                local is_custom = (key == "custom")
+                local locked = is_core or is_series_idx
+                local checked
+                if is_core then
+                    checked = true
+                elseif is_series_idx then
+                    checked = isFrontmatterKeyEnabled("series", file)
+                elseif is_last_read then
+                    checked = shared.getFrontmatterLastRead(file)
+                elseif is_custom then
+                    checked = getCustomFrontmatterEnabled(file)
+                else
+                    checked = isFrontmatterKeyEnabled(key, file)
+                end
+                local function move(pop, delta)
+                    local __, new_pos = shared.moveFrontmatterKey(key, delta, file)
+                    invalidate()
+                    local per_page = pop.per_page or #order
+                    if new_pos and per_page > 0 then
+                        pop.page = math.max(1, math.ceil(new_pos / per_page))
+                    end
+                    pop:rebuild()
+                end
+                rows[#rows + 1] = {
+                    id = key,
+                    label = T("%1. %2", pos, labels[key] or key),
+                    checked = checked,
+                    locked = locked,
+                    can_up = pos > 1,
+                    can_down = pos < #order,
+                    on_toggle = (not locked) and function(pop)
+                        if is_last_read then
+                            shared.setFrontmatterLastRead(
+                                not shared.getFrontmatterLastRead(file), file)
+                        elseif is_custom then
+                            setCustomFrontmatterEnabled(
+                                not getCustomFrontmatterEnabled(file), file)
+                        else
+                            setFrontmatterKeyEnabled(
+                                key, not isFrontmatterKeyEnabled(key, file), file)
+                        end
+                        invalidate()
+                        pop:rebuild()
+                    end or nil,
+                    on_up = function(pop) move(pop, -1) end,
+                    on_down = function(pop) move(pop, 1) end,
+                    on_top = function(pop) move(pop, -(pos - 1)) end,
+                    on_bottom = function(pop) move(pop, #order - pos) end,
+                }
+            end
+            return rows
+        end,
+        footer_left = {
+            text = _("Reset"),
+            enabled_func = function()
+                if file then
+                    return getBookStyleOverride(file, "fm_order") ~= nil
+                end
+                return not shared.isDefaultFrontmatterOrder(
+                    shared.normalizeFrontmatterOrder(getFrontmatterOrder(nil)))
+            end,
+            on_tap = function(pop)
+                setFrontmatterOrder(nil, file)
+                invalidate()
+                pop.page = 1
+                pop:rebuild()
+            end,
+        },
+        on_close = function()
+            if touchmenu and touchmenu.item_table then
+                self:refreshFrontmatterFieldsMenu(touchmenu, file)
+            elseif touchmenu and touchmenu.updateItems then
+                touchmenu:updateItems()
+            end
+        end,
+    }
+    UIManager:show(popup)
+    return popup
 end
 
 function M:editCustomFrontmatterFields(touchmenu, file)
@@ -1409,17 +1506,7 @@ function M:genFrontmatterFieldsMenu(file, live_ref)
         rows[i] = nil
     end
 
-    local fm_defs = {
-        { key = "cover",      text = _("Book cover (cover)") },
-        { key = "series",     text = _("Series (series, series_index)") },
-        { key = "language",   text = _("Language (language)") },
-        { key = "pages",      text = _("Page count (pages)") },
-        { key = "exported",   text = _("Export date (exported)") },
-        { key = "highlights", text = _("Highlight count (highlights)") },
-        { key = "special",    text = _("Special highlight count (special)") },
-        { key = "status",     text = _("Reading status (status)") },
-        { key = "progress",   text = _("Reading progress (progress)") },
-    }
+    local fm_defs = frontmatterStdDefs()
 
     if file then
         rows[#rows + 1] = {
@@ -1520,14 +1607,7 @@ function M:genFrontmatterFieldsMenu(file, live_ref)
         end
     end
 
-    local bookinfo_fm_defs = {
-        { key = "published",     text = _("Publication date (published)") },
-        { key = "rating",        text = _("Rating (rating)") },
-        { key = "review",        text = _("Review (review)") },
-        { key = "date_started",  text = _("Started reading (date_started)") },
-        { key = "date_finished", text = _("Finished reading (date_finished)") },
-        { key = "collections",   text = _("Collections (collections)") },
-    }
+    local bookinfo_fm_defs = frontmatterBookInfoDefs()
     local function buildBookInfoFieldRows()
         local sub = {}
         for __, def in ipairs(bookinfo_fm_defs) do

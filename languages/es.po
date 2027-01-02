@@ -840,9 +840,6 @@ msgstr "Orden de claves del frontmatter…"
 msgid "Frontmatter key order"
 msgstr "Orden de claves del frontmatter"
 
-msgid "comma-separated keys; leave empty for default order"
-msgstr "claves separadas por comas; dejar vacío para el orden predeterminado"
-
 msgid "Context:"
 msgstr "Contexto:"
 
@@ -929,9 +926,6 @@ msgstr "Campos de frontmatter personalizados"
 
 msgid "Custom frontmatter fields…"
 msgstr "Campos custom frontmatter…"
-
-msgid "comma-separated keys; leave empty to follow global order"
-msgstr "claves separadas por comas; dejar vacío para seguir el orden global"
 
 msgid "key: value (one per line); leave empty for none"
 msgstr "clave: valor (uno por línea); dejar vacío para ninguno"
@@ -1587,6 +1581,12 @@ msgstr "Secciones del índice…"
 
 msgid "Toggle sections and reorder with arrows."
 msgstr "Activa las secciones y reordénalas con las flechas."
+
+msgid "Toggle keys and reorder with arrows."
+msgstr "Activa las claves y reordénalas con las flechas."
+
+msgid "Series index (series_index)"
+msgstr "Número de serie (series_index)"
 
 msgid "Auto-import book info for new books"
 msgstr "Importar info del libro automáticamente en libros nuevos"
