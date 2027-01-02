@@ -1979,6 +1979,36 @@ only with opts.show_covers. Tags either sit under the book title, with
 a rule between the two (the default), or in a column of their own; the
 date can be folded into the status cell for the narrow column layout.
 ]]
+local DEFAULT_INDEX_SECTIONS_ORDER = {
+    "dashboard",
+    "tag_cloud",
+    "completed",
+    "reading_now",
+    "books",
+}
+
+local function normalizeIndexSectionsOrder(raw)
+    local valid, seen, out = {}, {}, {}
+    for __, id in ipairs(DEFAULT_INDEX_SECTIONS_ORDER) do
+        valid[id] = true
+    end
+    if type(raw) == "table" then
+        for __, id in ipairs(raw) do
+            if type(id) == "string" and valid[id] and not seen[id] then
+                seen[id] = true
+                out[#out + 1] = id
+            end
+        end
+    end
+    for __, id in ipairs(DEFAULT_INDEX_SECTIONS_ORDER) do
+        if not seen[id] then
+            seen[id] = true
+            out[#out + 1] = id
+        end
+    end
+    return out
+end
+
 function render.buildIndexMd(books, opts)
     opts = opts or {}
     -- see buildBookMd: no handles behind preserve off
@@ -2058,66 +2088,8 @@ function render.buildIndexMd(books, opts)
     if idx_style ~= "emoji" and idx_style ~= "badges" and idx_style ~= "editorial" then
         idx_style = "minimal"
     end
-    if opts.index_dashboard == true then
-        local pfx = idx_std and "- " or "> "
-        if idx_std then
-            add("### " .. _("Library dashboard"))
-            add("")
-        else
-            add("> [!summary] " .. _("Library dashboard"))
-        end
-        local b_line, h_line
-        if idx_style == "badges" then
-            b_line = "`" .. (books_txt:gsub("%%1", tostring(#books))):upper() .. "`"
-            if completed_count > 0 then
-                b_line = b_line .. " · `" .. tostring(completed_count) .. " " .. _("Complete"):upper() .. "`"
-            end
-            if reading_count > 0 then
-                b_line = b_line .. " · `" .. tostring(reading_count) .. " " .. _("Reading"):upper() .. "`"
-            end
-            h_line = "`" .. (highlights_txt:gsub("%%1", tostring(total_highlights))):upper() .. "`"
-            if total_special > 0 then
-                h_line = h_line .. " · `★ "
-                    .. (_("%1 special"):gsub("%%1", tostring(total_special))):upper() .. "`"
-            end
-        elseif idx_style == "editorial" then
-            b_line = "**" .. (books_txt:gsub("%%1", tostring(#books))) .. "**"
-            if completed_count > 0 then
-                b_line = b_line .. " · **" .. tostring(completed_count) .. " " .. _("Complete") .. "**"
-            end
-            if reading_count > 0 then
-                b_line = b_line .. " · **" .. tostring(reading_count) .. " " .. _("Reading") .. "**"
-            end
-            h_line = "**" .. (highlights_txt:gsub("%%1", tostring(total_highlights))) .. "**"
-            if total_special > 0 then
-                h_line = h_line .. " · **"
-                    .. (_("%1 special"):gsub("%%1", tostring(total_special))) .. "**"
-            end
-        else
-            local c_ico = idx_style == "minimal" and "● " or "🟢 "
-            local r_ico = idx_style == "minimal" and "◐ " or "🟡 "
-            b_line = "**" .. (books_txt:gsub("%%1", tostring(#books))) .. "**"
-            if completed_count > 0 then
-                b_line = b_line .. " · **" .. c_ico .. tostring(completed_count) .. " " .. _("Complete") .. "**"
-            end
-            if reading_count > 0 then
-                b_line = b_line .. " · **" .. r_ico .. tostring(reading_count) .. " " .. _("Reading") .. "**"
-            end
-            h_line = "**" .. (highlights_txt:gsub("%%1", tostring(total_highlights))) .. "**"
-            if total_special > 0 then
-                h_line = h_line .. " · **★ "
-                    .. (_("%1 special"):gsub("%%1", tostring(total_special))) .. "**"
-            end
-        end
-        add(pfx .. b_line)
-        add(pfx .. h_line)
-        if opts.with_digest ~= false then
-            local digest_link = render.bookLink("00 - Reading Digest", _("Reading digest") .. " →",
-                idx_std and "markdown" or opts.index_links, false)
-            add(pfx .. digest_link)
-        end
-        add("")
-    else
+    local section_emitters = {}
+    if opts.index_dashboard ~= true then
         if opts.with_digest == true then
             local digest_link = render.bookLink("00 - Reading Digest", _("Reading digest") .. " →",
                 idx_std and "markdown" or opts.index_links, false)
@@ -2126,83 +2098,146 @@ function render.buildIndexMd(books, opts)
             add(stats)
         end
         add("")
+    else
+        section_emitters.dashboard = function()
+            local pfx = idx_std and "- " or "> "
+            if idx_std then
+                add("### " .. _("Library dashboard"))
+                add("")
+            else
+                add("> [!summary] " .. _("Library dashboard"))
+            end
+            local b_line, h_line
+            if idx_style == "badges" then
+                b_line = "`" .. (books_txt:gsub("%%1", tostring(#books))):upper() .. "`"
+                if completed_count > 0 then
+                    b_line = b_line .. " · `" .. tostring(completed_count) .. " " .. _("Complete"):upper() .. "`"
+                end
+                if reading_count > 0 then
+                    b_line = b_line .. " · `" .. tostring(reading_count) .. " " .. _("Reading"):upper() .. "`"
+                end
+                h_line = "`" .. (highlights_txt:gsub("%%1", tostring(total_highlights))):upper() .. "`"
+                if total_special > 0 then
+                    h_line = h_line .. " · `★ "
+                        .. (_("%1 special"):gsub("%%1", tostring(total_special))):upper() .. "`"
+                end
+            elseif idx_style == "editorial" then
+                b_line = "**" .. (books_txt:gsub("%%1", tostring(#books))) .. "**"
+                if completed_count > 0 then
+                    b_line = b_line .. " · **" .. tostring(completed_count) .. " " .. _("Complete") .. "**"
+                end
+                if reading_count > 0 then
+                    b_line = b_line .. " · **" .. tostring(reading_count) .. " " .. _("Reading") .. "**"
+                end
+                h_line = "**" .. (highlights_txt:gsub("%%1", tostring(total_highlights))) .. "**"
+                if total_special > 0 then
+                    h_line = h_line .. " · **"
+                        .. (_("%1 special"):gsub("%%1", tostring(total_special))) .. "**"
+                end
+            else
+                local c_ico = idx_style == "minimal" and "● " or "🟢 "
+                local r_ico = idx_style == "minimal" and "◐ " or "🟡 "
+                b_line = "**" .. (books_txt:gsub("%%1", tostring(#books))) .. "**"
+                if completed_count > 0 then
+                    b_line = b_line .. " · **" .. c_ico .. tostring(completed_count) .. " " .. _("Complete") .. "**"
+                end
+                if reading_count > 0 then
+                    b_line = b_line .. " · **" .. r_ico .. tostring(reading_count) .. " " .. _("Reading") .. "**"
+                end
+                h_line = "**" .. (highlights_txt:gsub("%%1", tostring(total_highlights))) .. "**"
+                if total_special > 0 then
+                    h_line = h_line .. " · **★ "
+                        .. (_("%1 special"):gsub("%%1", tostring(total_special))) .. "**"
+                end
+            end
+            add(pfx .. b_line)
+            add(pfx .. h_line)
+            if opts.with_digest ~= false then
+                local digest_link = render.bookLink("00 - Reading Digest", _("Reading digest") .. " →",
+                    idx_std and "markdown" or opts.index_links, false)
+                add(pfx .. digest_link)
+            end
+            add("")
+        end
     end
 
     if opts.index_tag_cloud == true then
-        local tag_counts, tag_names = {}, {}
-        for __, b in ipairs(books) do
-            local seen_in_book = {}
-            for ___, raw_t in ipairs(b.tags or {}) do
-                for ____, st in ipairs(render.parseTagList(tostring(raw_t or ""))) do
-                    local k = st:lower()
-                    if not seen_in_book[k] then
-                        seen_in_book[k] = true
-                        tag_counts[k] = (tag_counts[k] or 0) + 1
-                        if not tag_names[k] then
-                            tag_names[k] = st
+        section_emitters.tag_cloud = function()
+            local tag_counts, tag_names = {}, {}
+            for __, b in ipairs(books) do
+                local seen_in_book = {}
+                for ___, raw_t in ipairs(b.tags or {}) do
+                    for ____, st in ipairs(render.parseTagList(tostring(raw_t or ""))) do
+                        local k = st:lower()
+                        if not seen_in_book[k] then
+                            seen_in_book[k] = true
+                            tag_counts[k] = (tag_counts[k] or 0) + 1
+                            if not tag_names[k] then
+                                tag_names[k] = st
+                            end
                         end
                     end
                 end
             end
-        end
-        local sorted_tags = {}
-        for k, cnt in pairs(tag_counts) do
-            sorted_tags[#sorted_tags + 1] = { key = k, name = tag_names[k], count = cnt }
-        end
-        table.sort(sorted_tags, function(a, b)
-            if a.count ~= b.count then
-                return a.count > b.count
+            local sorted_tags = {}
+            for k, cnt in pairs(tag_counts) do
+                sorted_tags[#sorted_tags + 1] = { key = k, name = tag_names[k], count = cnt }
             end
-            return a.key < b.key
-        end)
-        if #sorted_tags > 0 then
-            local cloud_parts = {}
-            if idx_std then
-                if idx_style == "badges" then
-                    for __, item in ipairs(sorted_tags) do
-                        cloud_parts[#cloud_parts + 1] = "`" .. item.name .. " (" .. tostring(item.count) .. ")`"
-                    end
-                    add("> " .. table.concat(cloud_parts, " "))
-                elseif idx_style == "editorial" then
-                    for __, item in ipairs(sorted_tags) do
-                        cloud_parts[#cloud_parts + 1] = "#" .. item.name .. " " .. idx_em .. "(" .. tostring(item.count) .. ")" .. idx_em
-                    end
-                    add("> " .. idx_em .. _("Tags") .. ":" .. idx_em .. " " .. table.concat(cloud_parts, " · "))
-                elseif idx_style == "emoji" then
-                    for __, item in ipairs(sorted_tags) do
-                        cloud_parts[#cloud_parts + 1] = "#" .. item.name .. " (" .. tostring(item.count) .. ")"
-                    end
-                    add("> 🏷️ " .. table.concat(cloud_parts, " · "))
-                else
-                    for __, item in ipairs(sorted_tags) do
-                        cloud_parts[#cloud_parts + 1] = idx_em .. "#" .. item.name .. idx_em .. " (" .. tostring(item.count) .. ")"
-                    end
-                    add("> ▪ " .. table.concat(cloud_parts, " · "))
+            table.sort(sorted_tags, function(a, b)
+                if a.count ~= b.count then
+                    return a.count > b.count
                 end
-            else
-                if idx_style == "badges" then
-                    for __, item in ipairs(sorted_tags) do
-                        cloud_parts[#cloud_parts + 1] = "`#" .. item.name .. " (" .. tostring(item.count) .. ")`"
+                return a.key < b.key
+            end)
+            if #sorted_tags > 0 then
+                local cloud_parts = {}
+                if idx_std then
+                    if idx_style == "badges" then
+                        for __, item in ipairs(sorted_tags) do
+                            cloud_parts[#cloud_parts + 1] = "`" .. item.name .. " (" .. tostring(item.count) .. ")`"
+                        end
+                        add("> " .. table.concat(cloud_parts, " "))
+                    elseif idx_style == "editorial" then
+                        for __, item in ipairs(sorted_tags) do
+                            cloud_parts[#cloud_parts + 1] = "#" .. item.name .. " " .. idx_em .. "(" .. tostring(item.count) .. ")" .. idx_em
+                        end
+                        add("> " .. idx_em .. _("Tags") .. ":" .. idx_em .. " " .. table.concat(cloud_parts, " · "))
+                    elseif idx_style == "emoji" then
+                        for __, item in ipairs(sorted_tags) do
+                            cloud_parts[#cloud_parts + 1] = "#" .. item.name .. " (" .. tostring(item.count) .. ")"
+                        end
+                        add("> 🏷️ " .. table.concat(cloud_parts, " · "))
+                    else
+                        for __, item in ipairs(sorted_tags) do
+                            cloud_parts[#cloud_parts + 1] = idx_em .. "#" .. item.name .. idx_em .. " (" .. tostring(item.count) .. ")"
+                        end
+                        add("> ▪ " .. table.concat(cloud_parts, " · "))
                     end
-                    add(table.concat(cloud_parts, " "))
-                elseif idx_style == "editorial" then
-                    for __, item in ipairs(sorted_tags) do
-                        cloud_parts[#cloud_parts + 1] = "#" .. item.name .. " *(" .. tostring(item.count) .. ")*"
-                    end
-                    add("*" .. _("Tags") .. ":* " .. table.concat(cloud_parts, " · "))
-                elseif idx_style == "emoji" then
-                    for __, item in ipairs(sorted_tags) do
-                        cloud_parts[#cloud_parts + 1] = "#" .. item.name .. " (" .. tostring(item.count) .. ")"
-                    end
-                    add("🏷️ " .. table.concat(cloud_parts, " · "))
                 else
-                    for __, item in ipairs(sorted_tags) do
-                        cloud_parts[#cloud_parts + 1] = "*#" .. item.name .. "* (" .. tostring(item.count) .. ")"
+                    if idx_style == "badges" then
+                        for __, item in ipairs(sorted_tags) do
+                            cloud_parts[#cloud_parts + 1] = "`#" .. item.name .. " (" .. tostring(item.count) .. ")`"
+                        end
+                        add(table.concat(cloud_parts, " "))
+                    elseif idx_style == "editorial" then
+                        for __, item in ipairs(sorted_tags) do
+                            cloud_parts[#cloud_parts + 1] = "#" .. item.name .. " *(" .. tostring(item.count) .. ")*"
+                        end
+                        add("*" .. _("Tags") .. ":* " .. table.concat(cloud_parts, " · "))
+                    elseif idx_style == "emoji" then
+                        for __, item in ipairs(sorted_tags) do
+                            cloud_parts[#cloud_parts + 1] = "#" .. item.name .. " (" .. tostring(item.count) .. ")"
+                        end
+                        add("🏷️ " .. table.concat(cloud_parts, " · "))
+                    else
+                        for __, item in ipairs(sorted_tags) do
+                            cloud_parts[#cloud_parts + 1] = "*#" .. item.name .. "* (" .. tostring(item.count) .. ")"
+                        end
+                        add("▪ " .. table.concat(cloud_parts, " · "))
                     end
-                    add("▪ " .. table.concat(cloud_parts, " · "))
                 end
+                add("")
             end
-            add("")
         end
     end
 
@@ -2716,63 +2751,77 @@ function render.buildIndexMd(books, opts)
     end
 
     if opts.completed_books == true then
-        local completed = {}
-        for __, b in ipairs(books) do
-            if b.status == "complete" then
-                completed[#completed + 1] = b
+        section_emitters.completed = function()
+            local completed = {}
+            for __, b in ipairs(books) do
+                if b.status == "complete" then
+                    completed[#completed + 1] = b
+                end
             end
-        end
-        table.sort(completed, function(a, b)
-            local aa = tonumber(a.last_read_sort) or 0
-            local bb = tonumber(b.last_read_sort) or 0
-            if aa ~= bb then
-                return aa > bb
+            table.sort(completed, function(a, b)
+                local aa = tonumber(a.last_read_sort) or 0
+                local bb = tonumber(b.last_read_sort) or 0
+                if aa ~= bb then
+                    return aa > bb
+                end
+                return byAuthor(a, b)
+            end)
+            if #completed > 0 then
+                addSectionHeading("🟢", "✓", _("Completed books"), #completed)
+                addTable(completed, any_filled(completed, "series"))
+                add("")
             end
-            return byAuthor(a, b)
-        end)
-        if #completed > 0 then
-            addSectionHeading("🟢", "✓", _("Completed books"), #completed)
-            addTable(completed, any_filled(completed, "series"))
-            add("")
         end
     end
 
     -- A shortcut for the books being read: same table, repeated on
-    -- purpose, sorted by the last time they were opened. It sits above
-    -- the full index and disappears when nothing is being read.
+    -- purpose, sorted by the last time they were opened. It disappears
+    -- when nothing is being read.
     if opts.reading_now ~= false then
-        local reading = {}
-        for __, b in ipairs(books) do
-            if b.status == "reading" then
-                reading[#reading + 1] = b
+        section_emitters.reading_now = function()
+            local reading = {}
+            for __, b in ipairs(books) do
+                if b.status == "reading" then
+                    reading[#reading + 1] = b
+                end
             end
-        end
-        table.sort(reading, function(a, b)
-            local aa = tonumber(a.last_read_sort) or 0
-            local bb = tonumber(b.last_read_sort) or 0
-            if aa ~= bb then
-                return aa > bb
+            table.sort(reading, function(a, b)
+                local aa = tonumber(a.last_read_sort) or 0
+                local bb = tonumber(b.last_read_sort) or 0
+                if aa ~= bb then
+                    return aa > bb
+                end
+                return byAuthor(a, b)
+            end)
+            if #reading > 0 then
+                addSectionHeading("🟡", "▸", _("Reading now"), #reading)
+                addTable(reading, any_filled(reading, "series"))
+                add("")
             end
-            return byAuthor(a, b)
-        end)
-        if #reading > 0 then
-            addSectionHeading("🟡", "▸", _("Reading now"), #reading)
-            addTable(reading, any_filled(reading, "series"))
-            add("")
         end
     end
 
     -- Each group keeps a heading even when it is alone: the second
     -- table used to arrive with no title at all, which looked like a
     -- duplicate of the one above.
-    if #series_books > 0 then
-        addSectionHeading("📚", "§", _("Series books"), #series_books)
-        addTable(series_books, true)
-        add("")
+    section_emitters.books = function()
+        if #series_books > 0 then
+            addSectionHeading("📚", "§", _("Series books"), #series_books)
+            addTable(series_books, true)
+            add("")
+        end
+        if #plain_books > 0 then
+            addSectionHeading("📖", "▪", _("My books"), #plain_books)
+            addTable(plain_books, false)
+            add("")
+        end
     end
-    if #plain_books > 0 then
-        addSectionHeading("📖", "▪", _("My books"), #plain_books)
-        addTable(plain_books, false)
+
+    for __, sec_id in ipairs(normalizeIndexSectionsOrder(opts.index_sections_order)) do
+        local emit = section_emitters[sec_id]
+        if emit then
+            emit()
+        end
     end
 
     -- the region closes on a blank line, the file ends on the marker

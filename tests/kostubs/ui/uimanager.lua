@@ -27,6 +27,7 @@ function UIManager:close(widget)
 end
 
 function UIManager:forceRePaint() end
+function UIManager:setDirty() end
 
 function UIManager:scheduleIn(delay, fn)
     self.scheduled[#self.scheduled + 1] = { delay = delay, fn = fn }

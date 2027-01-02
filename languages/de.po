@@ -1232,9 +1232,6 @@ msgstr "Indexnotiz (%1)"
 msgid "Tags display: %1"
 msgstr "Tag-Anzeige: %1"
 
-msgid "Reading now section"
-msgstr "Abschnitt „Gerade gelesen“"
-
 msgid "Tag cloud"
 msgstr "Tag-Wolke"
 
@@ -1578,3 +1575,15 @@ msgstr "Ausblenden"
 
 msgid "Raw text"
 msgstr "Rohtext"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Index sections"
+msgstr "Index-Abschnitte"
+
+msgid "Index sections…"
+msgstr "Index-Abschnitte…"
+
+msgid "Toggle sections and reorder with arrows."
+msgstr "Abschnitte umschalten und mit Pfeilen sortieren."

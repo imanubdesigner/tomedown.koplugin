@@ -1,10 +1,7 @@
 -- stub of ui/widget/container/inputcontainer.lua
-local InputContainer = {}
-
-function InputContainer:new(o)
-    o = o or {}
-    o.__widget = "InputContainer"
-    return o
-end
+local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local InputContainer = WidgetContainer:extend{
+    __widget = "InputContainer",
+}
 
 return InputContainer

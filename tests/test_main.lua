@@ -1210,10 +1210,10 @@ T.check(#files == 11 and files[8].text_func() == "Digest style: Follow book styl
 files[7].callback()
 T.check(#files == 10, "Digest style hides again when Reading digest is unchecked")
 
--- Index & library: ten static rows
+-- Index & library: seven static rows (4 section checkboxes moved into Index sections…)
 do
     local index_group = settings[2].sub_item_table
-    T.check(#index_group == 10, "index rows: " .. #index_group)
+    T.check(#index_group == 7, "index rows: " .. #index_group)
     T.check(index_group[1].text == "Index note (00 - Index.md)",
         "index entry with the file name")
     T.check(index_group[2].text_func() == "Index order: Author",
@@ -1286,9 +1286,51 @@ do
     end
     T.check(index_group[4].text_func() == "Index links: Obsidian wikilink",
         "index links entry")
-    T.check(index_group[7].text == "Reading now section",
-        "Reading now entry")
-    T.check(index_group[7].checked_func() == true, "Reading now on by default")
+    T.check(index_group[7].text == "Index sections…",
+        "Index sections entry replaces the 4 section checkboxes")
+    local shared = require("tomedown_shared")
+    T.check(shared.getReadingNow() == true, "Reading now on by default")
+    T.check(#index_group == 7, "Index & library has 7 rows after replacing 4 checkboxes")
+
+    -- Index section order helpers: default, normalize, move, roundtrip, backup
+    store.tomedown.index_sections_order = nil
+    local def_ord = shared.getIndexSectionsOrder()
+    T.check(table.concat(def_ord, ",") == "dashboard,tag_cloud,completed,reading_now,books",
+        "default index section order preserves backward compatibility")
+    local norm = shared.normalizeIndexSectionsOrder({
+        "reading_now", "bogus", 42, "reading_now", "books",
+    })
+    T.check(table.concat(norm, ",") == "reading_now,books,dashboard,tag_cloud,completed",
+        "normalize drops unknown/non-string/duplicate entries and appends missing in default order")
+    shared.setIndexSectionsOrder({ "dashboard", "tag_cloud", "completed", "reading_now", "books" })
+    T.check(store.tomedown.index_sections_order == nil,
+        "saving default order stores nil")
+    shared.moveIndexSection("reading_now", -1)
+    T.check(table.concat(shared.getIndexSectionsOrder(), ",")
+        == "dashboard,tag_cloud,reading_now,completed,books",
+        "moveIndexSection swaps up")
+    shared.moveIndexSection("dashboard", -1)
+    T.check(shared.getIndexSectionsOrder()[1] == "dashboard",
+        "moveIndexSection is no-op at start")
+    shared.moveIndexSection("books", 1)
+    T.check(shared.getIndexSectionsOrder()[5] == "books",
+        "moveIndexSection is no-op at end")
+    shared.setReadingNow(false)
+    T.check(shared.getReadingNow() == false and store.tomedown.reading_now == false,
+        "setReadingNow(false) persists explicit false")
+    shared.setReadingNow(true)
+    T.check(shared.getReadingNow() == true, "setReadingNow(true) re-enables section")
+    -- Backup/restore preserves index_sections_order list
+    local bak_file = DataStorage:getSettingsDir() .. "/test_idx_order_backup.lua"
+    T.check(shared.exportSettingsToFile(bak_file), "exportSettingsToFile with index_sections_order")
+    store.tomedown.index_sections_order = nil
+    T.check(shared.restoreSettingsFromFile(bak_file), "restoreSettingsFromFile succeeds")
+    T.check(table.concat(shared.getIndexSectionsOrder(), ",")
+        == "dashboard,tag_cloud,reading_now,completed,books",
+        "restored index_sections_order matches exported order")
+    shared.setIndexSectionsOrder(nil)
+    T.check(store.tomedown.index_sections_order == nil, "setIndexSectionsOrder(nil) resets to default")
+    os.remove(bak_file)
 end
 
 -- Notes & highlights: 15 rows by default (Board in note hidden without Ink Away)
@@ -5715,7 +5757,7 @@ do
         T.check(plugin:genSettingsMenu()[2].sub_item_table[3].enabled_func() == false
                 and plugin:genSettingsMenu()[2].sub_item_table[4].enabled_func() == false,
             "30: Index layout and Index links rows are disabled in Standard Markdown mode")
-        T.check(plugin:genSettingsMenu()[2].sub_item_table[10].enabled_func() == true,
+        T.check(plugin:genSettingsMenu()[2].sub_item_table[5].enabled_func() == true,
             "30: Index style row is enabled in Standard Markdown mode too")
         local tags_row = plugin:genSettingsMenu()[2].sub_item_table[6]
         local std_tags_sub = tags_row.sub_item_table_func()

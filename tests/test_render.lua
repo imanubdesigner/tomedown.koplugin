@@ -2920,4 +2920,129 @@ do
     }), "stickers order callout: sticker stays before context, text stays in callout")
 end
 
+-- Index section order (index_sections_order)
+do
+    local function inOrder(haystack, needles)
+        local last = 0
+        for __, n in ipairs(needles) do
+            local pos = haystack:find(n, last + 1, true)
+            if not pos then
+                return false
+            end
+            last = pos
+        end
+        return true
+    end
+
+    local sec_books = {
+        {
+            link = "A - Done",
+            title = "Done",
+            author = "A",
+            status = "complete",
+            count = 2,
+            tags = { "History" },
+            last_read_sort = 10,
+        },
+        {
+            link = "B - Now",
+            title = "Now",
+            author = "B",
+            status = "reading",
+            count = 3,
+            series = "Saga",
+            tags = { "SciFi" },
+            last_read_sort = 20,
+        },
+        {
+            link = "C - Plain",
+            title = "Plain",
+            author = "C",
+            status = "abandoned",
+            count = 1,
+            tags = { "History" },
+        },
+    }
+
+    local md_def = render.buildIndexMd(sec_books, {
+        index_dashboard = true,
+        index_tag_cloud = true,
+        completed_books = true,
+        reading_now = true,
+    })
+    T.check(inOrder(md_def, {
+        "> [!summary] Library dashboard",
+        "▪ *#History* (2) · *#SciFi* (1)",
+        "### ✓ Completed books (1)",
+        "### ▸ Reading now (1)",
+        "### § Series books (1)",
+        "### ▪ My books (2)",
+    }), "default index section order: dashboard, tag_cloud, completed, reading_now, books")
+
+    local md_swapped = render.buildIndexMd(sec_books, {
+        index_dashboard = true,
+        index_tag_cloud = true,
+        completed_books = true,
+        reading_now = true,
+        index_sections_order = { "reading_now", "books", "completed", "tag_cloud", "dashboard" },
+    })
+    T.check(inOrder(md_swapped, {
+        "### ▸ Reading now (1)",
+        "### § Series books (1)",
+        "### ▪ My books (2)",
+        "### ✓ Completed books (1)",
+        "▪ *#History* (2) · *#SciFi* (1)",
+        "> [!summary] Library dashboard",
+    }), "custom index_sections_order rearranges all 5 sections")
+
+    local md_corrupt = render.buildIndexMd(sec_books, {
+        index_dashboard = true,
+        index_tag_cloud = true,
+        completed_books = true,
+        reading_now = true,
+        index_sections_order = { "unknown", 99, "reading_now", "reading_now" },
+    })
+    T.check(inOrder(md_corrupt, {
+        "### ▸ Reading now (1)",
+        "> [!summary] Library dashboard",
+        "▪ *#History* (2) · *#SciFi* (1)",
+        "### ✓ Completed books (1)",
+        "### § Series books (1)",
+        "### ▪ My books (2)",
+    }), "corrupt/duplicate/partial index_sections_order falls back cleanly without hiding sections")
+
+    local md_nodash = render.buildIndexMd(sec_books, {
+        index_dashboard = false,
+        index_tag_cloud = true,
+        completed_books = true,
+        reading_now = true,
+        index_sections_order = { "books", "reading_now", "completed", "tag_cloud", "dashboard" },
+    })
+    T.check(inOrder(md_nodash, {
+        "**3 books** · **6 highlights**",
+        "### § Series books (1)",
+        "### ▪ My books (2)",
+        "### ▸ Reading now (1)",
+        "### ✓ Completed books (1)",
+        "▪ *#History* (2) · *#SciFi* (1)",
+    }), "compact stats line stays pinned at top when dashboard is off")
+
+    local md_std = render.buildIndexMd(sec_books, {
+        markdown_style = "standard",
+        index_dashboard = true,
+        index_tag_cloud = true,
+        completed_books = true,
+        reading_now = true,
+        index_sections_order = { "reading_now", "completed", "dashboard", "books", "tag_cloud" },
+    })
+    T.check(inOrder(md_std, {
+        "## ▸ Reading now (1)",
+        "## ✓ Completed books (1)",
+        "### Library dashboard",
+        "## § Series books (1)",
+        "## ▪ My books (2)",
+        "> ▪ *#History*",
+    }), "standard markdown style respects index_sections_order")
+end
+
 T.finish("test_render")

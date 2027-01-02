@@ -1231,9 +1231,6 @@ msgstr "Nota indice (%1)"
 msgid "Tags display: %1"
 msgstr "Visualizzazione tag: %1"
 
-msgid "Reading now section"
-msgstr "Sezione In lettura ora"
-
 msgid "Tag cloud"
 msgstr "Nuvola dei tag"
 
@@ -1577,3 +1574,15 @@ msgstr "Nascondi"
 
 msgid "Raw text"
 msgstr "Testo grezzo"
+
+msgid "Done"
+msgstr "Fatto"
+
+msgid "Index sections"
+msgstr "Sezioni dell'indice"
+
+msgid "Index sections…"
+msgstr "Sezioni dell'indice…"
+
+msgid "Toggle sections and reorder with arrows."
+msgstr "Attiva le sezioni e riordinalle con le frecce."
