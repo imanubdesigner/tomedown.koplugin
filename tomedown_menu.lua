@@ -1218,6 +1218,108 @@ function M:editStickersFolder(touchmenu)
     return dialog
 end
 
+function M:openIndexSectionsEditor(touchmenu)
+    local ReorderPopup = require("tomedown_reorder_popup")
+    local labels = {
+        dashboard = _("Library dashboard"),
+        tag_cloud = _("Tag cloud"),
+        completed = _("Completed books"),
+        reading_now = _("Reading now"),
+        books = _("Books"),
+    }
+    local getters = {
+        dashboard = shared.getIndexDashboard,
+        tag_cloud = shared.getIndexTagCloud,
+        completed = shared.getCompletedBooks,
+        reading_now = shared.getReadingNow,
+    }
+    local setters = {
+        dashboard = shared.setIndexDashboard,
+        tag_cloud = shared.setIndexTagCloud,
+        completed = shared.setCompletedBooks,
+        reading_now = shared.setReadingNow,
+    }
+    local function isDefaultOrder()
+        local order = shared.getIndexSectionsOrder()
+        local def = shared.DEFAULT_INDEX_SECTIONS_ORDER
+        if #order ~= #def then
+            return false
+        end
+        for i, id in ipairs(def) do
+            if order[i] ~= id then
+                return false
+            end
+        end
+        return true
+    end
+    local popup = ReorderPopup:new{
+        title = _("Index sections"),
+        hint = _("Toggle sections and reorder with arrows."),
+        get_rows = function()
+            local order = shared.getIndexSectionsOrder()
+            local rows = {}
+            for pos, id in ipairs(order) do
+                local locked = (id == "books")
+                local getter = getters[id]
+                local setter = setters[id]
+                local checked = locked or (getter and getter() == true)
+                rows[#rows + 1] = {
+                    id = id,
+                    label = T("%1. %2", pos, labels[id] or id),
+                    checked = checked,
+                    locked = locked,
+                    can_up = pos > 1,
+                    can_down = pos < #order,
+                    on_toggle = (not locked and setter) and function(pop)
+                        setter(not getter())
+                        setSetting("index_dirty", true)
+                        pop:rebuild()
+                    end or nil,
+                    on_up = function(pop)
+                        shared.moveIndexSection(id, -1)
+                        setSetting("index_dirty", true)
+                        pop:rebuild()
+                    end,
+                    on_down = function(pop)
+                        shared.moveIndexSection(id, 1)
+                        setSetting("index_dirty", true)
+                        pop:rebuild()
+                    end,
+                    on_top = function(pop)
+                        shared.moveIndexSection(id, -(pos - 1))
+                        setSetting("index_dirty", true)
+                        pop:rebuild()
+                    end,
+                    on_bottom = function(pop)
+                        shared.moveIndexSection(id, #order - pos)
+                        setSetting("index_dirty", true)
+                        pop:rebuild()
+                    end,
+                }
+            end
+            return rows
+        end,
+        footer_left = {
+            text = _("Reset"),
+            enabled_func = function()
+                return not isDefaultOrder()
+            end,
+            on_tap = function(pop)
+                shared.setIndexSectionsOrder(nil)
+                setSetting("index_dirty", true)
+                pop:rebuild()
+            end,
+        },
+        on_close = function()
+            if touchmenu and touchmenu.updateItems then
+                touchmenu:updateItems()
+            end
+        end,
+    }
+    UIManager:show(popup)
+    return popup
+end
+
 function M:editFrontmatterOrder(touchmenu, file)
     local current_order = getFrontmatterOrder(file) or DEFAULT_FRONTMATTER_ORDER
     local dialog
@@ -2667,59 +2769,13 @@ function M:genSettingsMenu()
             end,
         },
         {
-            text = _("Reading now section"),
+            text = _("Index sections…"),
             enabled_func = function()
                 return getSetting("with_index", true)
             end,
-            checked_func = function()
-                return getSetting("reading_now", true)
-            end,
             keep_menu_open = true,
-            callback = function()
-                setSetting("reading_now", not getSetting("reading_now", true))
-                setSetting("index_dirty", true)
-            end,
-        },
-        {
-            text = _("Completed books"),
-            enabled_func = function()
-                return getSetting("with_index", true)
-            end,
-            checked_func = function()
-                return shared.getCompletedBooks()
-            end,
-            keep_menu_open = true,
-            callback = function()
-                shared.setCompletedBooks(not shared.getCompletedBooks())
-                setSetting("index_dirty", true)
-            end,
-        },
-        {
-            text = _("Library dashboard"),
-            enabled_func = function()
-                return getSetting("with_index", true)
-            end,
-            checked_func = function()
-                return shared.getIndexDashboard()
-            end,
-            keep_menu_open = true,
-            callback = function()
-                shared.setIndexDashboard(not shared.getIndexDashboard())
-                setSetting("index_dirty", true)
-            end,
-        },
-        {
-            text = _("Tag cloud"),
-            enabled_func = function()
-                return getSetting("with_index", true)
-            end,
-            checked_func = function()
-                return shared.getIndexTagCloud()
-            end,
-            keep_menu_open = true,
-            callback = function()
-                shared.setIndexTagCloud(not shared.getIndexTagCloud())
-                setSetting("index_dirty", true)
+            callback = function(touchmenu_instance)
+                self:openIndexSectionsEditor(touchmenu_instance)
             end,
         },
     }

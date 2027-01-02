@@ -2335,10 +2335,11 @@ runExportBody = function(self, files, opts, silent, state)
                 index_style = shared.getEffectiveIndexStyle(),
                 index_tags_mode = shared.getIndexTagsMode(),
                 hidden_books = hidden,
-                reading_now = getSetting("reading_now", true),
+                reading_now = shared.getReadingNow(),
                 completed_books = shared.getCompletedBooks(),
                 index_dashboard = shared.getIndexDashboard(),
                 index_tag_cloud = shared.getIndexTagCloud(),
+                index_sections_order = shared.getIndexSectionsOrder(),
                 with_digest = getSetting("with_digest", false),
             })
             -- the index is a region too: the reader may have annotated it

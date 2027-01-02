@@ -2046,6 +2046,14 @@ function M.setSpecialShowcase(enabled)
     setSetting("special_showcase", enabled and true or nil)
 end
 
+function M.getReadingNow()
+    return getSetting("reading_now", true) ~= false
+end
+
+function M.setReadingNow(enabled)
+    setSetting("reading_now", enabled and true or false)
+end
+
 function M.getCompletedBooks()
     return getSetting("completed_books", false) == true
 end
@@ -2068,6 +2076,84 @@ end
 
 function M.setIndexTagCloud(enabled)
     setSetting("index_tag_cloud", enabled and true or nil)
+end
+
+local DEFAULT_INDEX_SECTIONS_ORDER = {
+    "dashboard",
+    "tag_cloud",
+    "completed",
+    "reading_now",
+    "books",
+}
+local VALID_INDEX_SECTIONS = {}
+for __, id in ipairs(DEFAULT_INDEX_SECTIONS_ORDER) do
+    VALID_INDEX_SECTIONS[id] = true
+end
+
+local function normalizeIndexSectionsOrder(raw)
+    local out, seen = {}, {}
+    if type(raw) == "table" then
+        for __, id in ipairs(raw) do
+            if type(id) == "string" and VALID_INDEX_SECTIONS[id] and not seen[id] then
+                seen[id] = true
+                out[#out + 1] = id
+            end
+        end
+    end
+    for __, id in ipairs(DEFAULT_INDEX_SECTIONS_ORDER) do
+        if not seen[id] then
+            seen[id] = true
+            out[#out + 1] = id
+        end
+    end
+    return out
+end
+
+local function isDefaultIndexSectionsOrder(order)
+    if type(order) ~= "table" or #order ~= #DEFAULT_INDEX_SECTIONS_ORDER then
+        return false
+    end
+    for i, id in ipairs(DEFAULT_INDEX_SECTIONS_ORDER) do
+        if order[i] ~= id then
+            return false
+        end
+    end
+    return true
+end
+
+function M.getIndexSectionsOrder()
+    return normalizeIndexSectionsOrder(getSetting("index_sections_order", nil))
+end
+
+function M.setIndexSectionsOrder(raw)
+    local clean = normalizeIndexSectionsOrder(raw)
+    if isDefaultIndexSectionsOrder(clean) then
+        setSetting("index_sections_order", nil)
+    else
+        setSetting("index_sections_order", clean)
+    end
+    return clean
+end
+
+function M.moveIndexSection(section_id, direction)
+    local order = M.getIndexSectionsOrder()
+    local pos
+    for i, id in ipairs(order) do
+        if id == section_id then
+            pos = i
+            break
+        end
+    end
+    if not pos then
+        return order
+    end
+    local target = math.floor(pos + (tonumber(direction) or 0))
+    if target < 1 or target > #order or target == pos then
+        return order
+    end
+    table.remove(order, pos)
+    table.insert(order, target, section_id)
+    return M.setIndexSectionsOrder(order)
 end
 
 M.SETTINGS_BACKUP_FILENAME = "tomedown_settings_backup.lua"
@@ -2199,6 +2285,8 @@ M.FRONTMATTER_HIDEABLE_KEYS = FRONTMATTER_HIDEABLE_KEYS
 M.getFrontmatterHidden = getFrontmatterHidden
 M.isFrontmatterKeyEnabled = isFrontmatterKeyEnabled
 M.sanitizeFrontmatterOrder = sanitizeFrontmatterOrder
+M.DEFAULT_INDEX_SECTIONS_ORDER = DEFAULT_INDEX_SECTIONS_ORDER
+M.normalizeIndexSectionsOrder = normalizeIndexSectionsOrder
 M.parseCustomFields = parseCustomFields
 M.serializeCustomFields = serializeCustomFields
 M.getCustomFrontmatterEnabled = getCustomFrontmatterEnabled

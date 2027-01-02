@@ -736,6 +736,68 @@ do
     Konnotation.setExportSession(false)
 end
 
+-- 7. Index sections reorder popup (FloatDict-style)
+do
+    store.tomedown.index_sections_order = nil
+    store.tomedown.index_dashboard = nil
+    store.tomedown.index_tag_cloud = nil
+    store.tomedown.completed_books = nil
+    store.tomedown.reading_now = nil
+    store.tomedown.index_dirty = nil
+
+    local refreshed = false
+    local fake_touchmenu = {
+        updateItems = function() refreshed = true end,
+    }
+    local p = makePlugin()
+    local popup = p:openIndexSectionsEditor(fake_touchmenu)
+    T.check(popup ~= nil and #popup._rows == 5, "index sections popup opens with 5 rows")
+    T.check(popup._rows[1].id == "dashboard" and popup._rows[1].checked == false
+            and popup._rows[1].can_up == false and popup._rows[1].can_down == true,
+        "dashboard starts first, unchecked, cannot move up")
+    T.check(popup._rows[4].id == "reading_now" and popup._rows[4].checked == true,
+        "reading_now starts checked")
+    T.check(popup._rows[5].id == "books" and popup._rows[5].locked == true
+            and popup._rows[5].checked == true and popup._rows[5].can_down == false,
+        "books row is locked checked and starts last")
+    T.check(popup.footer_left.enabled_func(popup) == false,
+        "reset button disabled when already at default order")
+
+    -- Toggle completed_books on via popup row callback
+    popup._rows[3].on_toggle(popup)
+    T.check(shared.getCompletedBooks() == true and store.tomedown.index_dirty == true,
+        "toggling completed row enables completed_books and marks index_dirty")
+    T.check(popup._rows[3].checked == true, "popup rebuilt with completed checked")
+
+    -- Move reading_now up above completed
+    store.tomedown.index_dirty = nil
+    popup._rows[4].on_up(popup)
+    T.check(table.concat(shared.getIndexSectionsOrder(), ",")
+        == "dashboard,tag_cloud,reading_now,completed,books",
+        "moving reading_now up swaps it above completed")
+    T.check(store.tomedown.index_dirty == true, "reordering marks index_dirty")
+    T.check(popup.footer_left.enabled_func(popup) == true,
+        "reset button enabled after reordering")
+
+    -- Hold jump to top / bottom
+    popup._rows[3].on_top(popup)
+    T.check(shared.getIndexSectionsOrder()[1] == "reading_now",
+        "on_top jumps reading_now to position 1")
+    popup._rows[1].on_bottom(popup)
+    T.check(shared.getIndexSectionsOrder()[5] == "reading_now",
+        "on_bottom jumps reading_now to position 5")
+
+    -- Reset restores default order
+    popup.footer_left.on_tap(popup)
+    T.check(store.tomedown.index_sections_order == nil
+            and popup.footer_left.enabled_func(popup) == false,
+        "reset clears saved order and disables reset button")
+
+    -- Close notifies parent touchmenu
+    popup:onClose()
+    T.check(refreshed == true, "closing popup refreshes parent touchmenu")
+end
+
 UIManager.show = orig_show
 UIManager.close = orig_close
 UIManager.scheduleIn = orig_schedule
